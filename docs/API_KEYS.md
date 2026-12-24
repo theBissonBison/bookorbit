@@ -27,6 +27,15 @@ curl -H "X-Api-Key: $BOOKORBIT_API_KEY" https://books.example.com/api/v1/auth/me
 - `GET /api/v1/auth/me` reports `authenticationMethod: "api_key"` and the permissions the key actually has, which is a quick way to check what a key can do.
 - Socket.IO connections accept a key as `auth.token` in the handshake, the same place a session token goes. Connect with the path `/api/v1/socket.io`, so everything an app needs is under `/api`. The default path, `/socket.io`, works too.
 
+## Word lookup and voices
+
+An app needs no service of its own for these two, only this server:
+
+- **Dictionary.** `GET /api/v1/dictionary?word=candelabras&lang=en` answers with the meanings of a word, grouped by part of speech. `lang` is the language of the word, as a tag, a code, or an English name, and English when left out. BookOrbit asks Free Dictionary and Wiktionary and remembers each answer for a day. A word nobody knows answers `404` with `DICTIONARY_WORD_NOT_FOUND`, and `502` with `DICTIONARY_UNAVAILABLE` means that the dictionaries could not be reached. Each address may look up 60 words a minute. Both dictionaries publish under Creative Commons BY-SA licenses, so show the `provider` named in the answer.
+- **Voices.** `GET /api/v1/tts/voices` lists the voices of the text-to-speech services an administrator added, `POST /api/v1/tts/synthesize` returns speech as audio, and `POST /api/v1/tts/synthesize/captioned` adds the time each word is spoken. The list is empty until a service is added. [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) is a free one that runs on your own hardware and reports word times.
+
+`GET /api/v1/app-info` lists `dictionary` under `features` on servers that have the dictionary route.
+
 ## What a key can do
 
 A new key has **full access** and never expires, unless you choose otherwise. Full access means that the key acts as its owner does when signed in, on every route, including the ones made for the official apps, account settings, and key management. It follows the owner: when they gain or lose a permission, so does the key. Choose it for a mobile app.

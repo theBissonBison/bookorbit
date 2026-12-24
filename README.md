@@ -331,7 +331,7 @@ This fork of [bookorbit/bookorbit](https://github.com/bookorbit/bookorbit) opens
 
 - **Full access API keys.** A new key acts as its owner on every route and never expires by default, so an app needs only a server address and a key. Limited keys are still there for scripts. [API keys](docs/API_KEYS.md)
 - **No app attestation.** Routes that upstream answers only for its official apps answer any signed-in session or API key. [App attestation](docs/APP_ATTESTATION.md)
-- **Everything under `/api/v1`.** Live updates are served at `/api/v1/socket.io` as well as `/socket.io`.
+- **Everything under `/api/v1`.** Live updates are served at `/api/v1/socket.io` as well as `/socket.io`, and word lookups at `/api/v1/dictionary`. [Word lookup and voices](docs/API_KEYS.md#word-lookup-and-voices)
 - **Simpler passwords.** A password needs six characters and nothing else.
 
 The links, badges, and container images elsewhere on this page belong to the original project. Its images do not contain these changes; build this version from its [Dockerfile](Dockerfile).
