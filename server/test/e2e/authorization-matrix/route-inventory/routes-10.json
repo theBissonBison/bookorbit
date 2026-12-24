@@ -1986,5 +1986,18 @@
     "allowDefault": false,
     "useGuards": [],
     "apiKey": "read"
+  },
+  {
+    "file": "server/src/modules/dictionary/dictionary.controller.ts",
+    "className": "DictionaryController",
+    "methodName": "lookup",
+    "httpMethod": "GET",
+    "path": "/dictionary",
+    "permissions": [],
+    "libraryAccess": [],
+    "isPublic": false,
+    "allowDefault": false,
+    "useGuards": [],
+    "apiKey": "read"
   }
 ]
