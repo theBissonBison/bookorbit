@@ -3548,7 +3548,7 @@
         "usernameLabel": "Käyttäjätunnus",
         "usernamePlaceholder": "esim. koreader",
         "password": "Salasana",
-        "passwordPlaceholder": "Vähintään 8 merkkiä",
+        "passwordPlaceholder": "Vähintään 6 merkkiä",
         "defaultSort": "Oletus Lajittelu",
         "sortLabel": "Järjestä",
         "creating": "Luodaan...",
@@ -5574,7 +5574,7 @@
       "confirmPassword": "Vahvista salasana",
       "confirmNewPassword": "Vahvista uusi salasana",
       "currentPassword": "Nykyinen salasana",
-      "passwordHint": "Min. 8 merkkiä isoilla kirjaimilla, pienillä kirjaimilla ja numeroilla",
+      "passwordHint": "Vähintään 6 merkkiä",
       "showPassword": "Näytä salasana",
       "hidePassword": "Piilota salasana",
       "capsLockOn": "Caps Lock on päällä"

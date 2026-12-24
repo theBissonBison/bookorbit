@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CircleAlert } from '@lucide/vue'
+import { PASSWORD_MIN_LENGTH } from '@bookorbit/types'
 import AuthAlert from './components/AuthAlert.vue'
 import AuthField from './components/AuthField.vue'
 import AuthShell from './components/AuthShell.vue'
@@ -100,7 +101,7 @@ async function handleSubmit() {
         type="password"
         autocomplete="new-password"
         required
-        :minlength="8"
+        :minlength="PASSWORD_MIN_LENGTH"
         :hint="t('auth.fields.passwordHint')"
         :disabled="loading"
       />
