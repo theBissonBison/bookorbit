@@ -63,8 +63,9 @@ function makeService() {
       ],
     }),
   };
-  const service = new WatchDownloadService(jwt as never, auth as never, book as never, new PermissionService(), epub as never);
-  return { service, jwt, auth, book, epub, user };
+  const apiKeys = { actorForStoredKey: vi.fn().mockResolvedValue(user) };
+  const service = new WatchDownloadService(jwt as never, auth as never, book as never, new PermissionService(), epub as never, apiKeys as never);
+  return { service, jwt, auth, book, epub, apiKeys, user };
 }
 
 function makeEpubService() {
@@ -123,10 +124,34 @@ describe('WatchDownloadService', () => {
     await expect(service.authorize(undefined, undefined, 21)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
+  it('ties a ticket to the API key it was issued to, and rechecks that key on every download', async () => {
+    const { service, jwt, auth, apiKeys, user } = makeService();
+    const keyUser = { ...user, authenticationMethod: 'api_key', credential: { kind: 'api_key', keyId: 41 } } as unknown as RequestUser;
+    await service.issue(10, [21], keyUser);
+    expect(jwt.signAsync.mock.calls[0][0]).toMatchObject({ amr: 'api_key', keyId: 41 });
+
+    jwt.verifyAsync.mockResolvedValue({ sub: '7', ver: 3, amr: 'api_key', keyId: 41, bookId: 10, fileIds: [21], purpose: 'watch-download' });
+    apiKeys.actorForStoredKey.mockResolvedValueOnce(keyUser);
+    await expect(service.authorize('Bearer watch-ticket', undefined, 21)).resolves.toBe(keyUser);
+    expect(apiKeys.actorForStoredKey).toHaveBeenCalledWith(41, 7);
+    expect(auth.validateUser).not.toHaveBeenCalled();
+
+    apiKeys.actorForStoredKey.mockResolvedValueOnce(null);
+    await expect(service.authorize('Bearer watch-ticket', undefined, 21)).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
   it('lets a ticket minted before its book was merged fetch the cover of the book it was merged into', async () => {
-    const { jwt, auth, book, epub, user } = makeService();
+    const { jwt, auth, book, epub, apiKeys, user } = makeService();
     const bookAlias = { resolveOne: vi.fn((id: number) => Promise.resolve(id === 10 ? 40 : null)) };
-    const service = new WatchDownloadService(jwt as never, auth as never, book as never, new PermissionService(), epub as never, bookAlias as never);
+    const service = new WatchDownloadService(
+      jwt as never,
+      auth as never,
+      book as never,
+      new PermissionService(),
+      epub as never,
+      apiKeys as never,
+      bookAlias as never,
+    );
 
     await expect(service.authorize('Bearer ticket', 10)).resolves.toEqual(user);
     expect(bookAlias.resolveOne).not.toHaveBeenCalled();

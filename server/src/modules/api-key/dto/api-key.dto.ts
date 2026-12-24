@@ -21,10 +21,15 @@ export class CreateApiKeyDto implements CreateApiKeyRequest {
   @MaxLength(API_KEY_NAME_MAX_LENGTH)
   name: string;
 
-  /** Omitted: the default lifetime. Null: never expires. */
+  /** Omitted: the longest lifetime the server allows. Null: never expires. */
   @IsOptional()
   @IsIn(EXPIRY_DAYS)
   expiresInDays?: number | null;
+
+  /** Omitted: true, unless a limit below is given. */
+  @IsOptional()
+  @IsBoolean()
+  fullAccess?: boolean;
 
   @IsOptional()
   @IsIn(API_KEY_ACCESS_LEVELS)

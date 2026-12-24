@@ -1,7 +1,6 @@
 import { Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Put, Query } from '@nestjs/common';
 import { Permission, type StoryGuideFix, type StoryGuideFixesPage } from '@bookorbit/types';
 
-import { InteractiveOnly } from '../../../common/decorators/api-key-policy.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../../common/decorators/require-permission.decorator';
 import type { RequestUser } from '../../../common/types/request-user';
@@ -11,7 +10,6 @@ import { StoryGuideFixesService } from './story-guide-fixes.service';
 
 /** Fixes to a book file's story guide, shared by every file with the same text. */
 @Controller('mobile/books/files/:fileId/story-guide/fixes')
-@InteractiveOnly()
 @RequireAppAttest({ releaseOnly: true })
 @RequirePermission(Permission.LibraryGenerateStoryGuide)
 export class StoryGuideFixesController {

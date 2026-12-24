@@ -62,7 +62,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/api-key.controller.ts",
@@ -75,7 +75,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/api-key.controller.ts",
@@ -88,7 +88,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/api-key.controller.ts",
@@ -101,7 +101,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/api-key.controller.ts",
@@ -114,7 +114,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/api-key.controller.ts",
@@ -127,7 +127,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/api-key.controller.ts",
@@ -140,7 +140,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/user-api-key.controller.ts",
@@ -153,7 +153,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/user-api-key.controller.ts",
@@ -166,7 +166,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/user-api-key.controller.ts",
@@ -179,7 +179,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/api-key/user-api-key.controller.ts",
@@ -192,7 +192,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/app-attest/app-attest.controller.ts",
@@ -205,7 +205,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/app-attest/app-attest.controller.ts",
@@ -218,7 +218,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/app-attest/app-attest.controller.ts",
@@ -231,7 +231,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/app-attest/app-attest.controller.ts",
@@ -244,7 +244,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/app-settings/app-settings.controller.ts",
@@ -673,7 +673,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/auth/auth.controller.ts",
@@ -686,7 +686,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/auth/auth.controller.ts",
@@ -725,7 +725,7 @@
     "isPublic": false,
     "allowDefault": true,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/auth/auth.controller.ts",

@@ -45,7 +45,6 @@ import { StoryGuideCopiesRepository } from './copies/story-guide-copies.reposito
 import { StoryGuideCopiesService, type StoryGuideCopyOrigin } from './copies/story-guide-copies.service';
 import { StoryGuideFixesService } from './fixes/story-guide-fixes.service';
 import { StoryGuideFeature, storyGuideBookImage } from './story-guide.feature';
-import { refuseApiKey } from './story-guide-credentials';
 import { guideBody } from './print/guide-body';
 import { guideCounts, modelNamesOf, StoryGuideCountsMemo } from './story-guide-counts';
 import { StoryGuideEstimator } from './story-guide-estimator.service';
@@ -151,7 +150,6 @@ export class StoryGuidesService {
   ) {}
 
   async status(bookId: number, fileId: number | undefined, user: RequestUser): Promise<StoryGuideStatusView> {
-    refuseApiKey(user);
     await this.books.verifyBookAccess(bookId, user);
     const file = await this.pickFile(bookId, fileId);
     const status = await this.statusFor(file, user, null);
@@ -159,7 +157,6 @@ export class StoryGuidesService {
   }
 
   async build(bookId: number, fileId: number | undefined, kind: AiJobKind, user: RequestUser): Promise<StoryGuideBuildResult> {
-    refuseApiKey(user);
     await this.books.verifyBookAccess(bookId, user);
     const file = await this.pickFile(bookId, fileId);
     const full = file ? await this.texts.file(file.id) : null;
@@ -183,7 +180,6 @@ export class StoryGuidesService {
   }
 
   async batchPreview(bookIds: number[], user: RequestUser): Promise<StoryGuideBatchPreview> {
-    refuseApiKey(user);
     await this.books.verifySelectedBooks(bookIds, user);
     const [rows, features] = await Promise.all([this.repository.batchPreviewFiles(bookIds), this.settings.features()]);
     const setting = features[STORY_GUIDE_FEATURE];
@@ -254,7 +250,6 @@ export class StoryGuidesService {
   }
 
   async queueBatchItem(bookId: number, jobId: string, user: RequestUser): Promise<string | null> {
-    refuseApiKey(user);
     await this.books.verifyBookAccess(bookId, user);
     if (await this.jobs.hasRequestedBuild(STORY_GUIDE_FEATURE, jobId, user)) return null;
     const setting = (await this.settings.features())[STORY_GUIDE_FEATURE];
@@ -285,7 +280,6 @@ export class StoryGuidesService {
   }
 
   async retry(bookId: number, fileId: number | undefined, user: RequestUser): Promise<StoryGuideStatus> {
-    refuseApiKey(user);
     await this.books.verifyBookAccess(bookId, user);
     const file = await this.pickFile(bookId, fileId);
     const lead = file ? ((await this.view(file, user, null)).lead?.file ?? { bookId, id: file.id }) : null;
@@ -294,7 +288,6 @@ export class StoryGuidesService {
   }
 
   async cancel(bookId: number, fileId: number | undefined, user: RequestUser): Promise<StoryGuideStatus> {
-    refuseApiKey(user);
     await this.books.verifyBookAccess(bookId, user);
     const file = await this.pickFile(bookId, fileId);
     const key = file ? (await this.view(file, user, null)).lead?.key : null;
@@ -313,7 +306,6 @@ export class StoryGuidesService {
     choice: { fixes: StoryGuideFixesChoice; copies: StoryGuideCopiesChoice },
     user: RequestUser,
   ): Promise<StoryGuideStatus> {
-    refuseApiKey(user);
     await this.books.verifyBookAccess(bookId, user);
     const file = await this.pickFile(bookId, fileId);
     const view = file ? await this.view(file, user, null) : null;
@@ -342,7 +334,6 @@ export class StoryGuidesService {
 
   /** Uses the guide the status offers for this file, or keeps it off. Nothing changes when none is offered any more. */
   async match(bookId: number, fileId: number | undefined, use: boolean, user: RequestUser): Promise<StoryGuideStatus> {
-    refuseApiKey(user);
     await this.books.verifyBookAccess(bookId, user);
     const file = await this.pickFile(bookId, fileId);
     const view = file ? await this.view(file, user, null) : null;
@@ -361,7 +352,6 @@ export class StoryGuidesService {
    * Rebuild both change it; a match answers `not-modified` without applying the fixes.
    */
   async content(fileId: number, formats: readonly number[], user: RequestUser, ifNoneMatch?: string): Promise<StoryGuideContent> {
-    refuseApiKey(user);
     const file = await this.texts.file(fileId);
     if (!file) throw new NotFoundException(`Book file ${fileId} not found`);
     await this.books.verifyBookAccess(file.bookId, user);
@@ -433,7 +423,6 @@ export class StoryGuidesService {
 
   /** `count` must equal the number of guides now; otherwise nothing is removed, fixes included. */
   async removeAll(count: number, fixes: StoryGuideFixesChoice, user: RequestUser): Promise<StoryGuideDeleteAllResponse | { countChanged: number }> {
-    refuseApiKey(user);
     const result = await this.jobs.removeAll(STORY_GUIDE_FEATURE, count, user);
     if (result.kind === 'count-changed') return { countChanged: result.count };
     await this.copiesRepository.clear();

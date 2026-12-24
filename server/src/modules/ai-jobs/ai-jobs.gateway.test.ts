@@ -55,20 +55,16 @@ describe('AiJobsGateway', () => {
       expect(second.disconnect).not.toHaveBeenCalled();
     });
 
-    it('turns away an API key, even one that manages the server, before joining any room', async () => {
+    it('joins an API key to the rooms its owner would join', async () => {
       const { gateway, authenticator } = makeGateway();
       const key = { credential: { kind: 'api_key' } };
-      authenticator.authenticateSocket
-        .mockResolvedValueOnce({ ...manager, ...key })
-        .mockResolvedValueOnce({ ...manager, isSuperuser: true, ...key })
-        .mockResolvedValueOnce({ ...builder, ...key });
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const client = socket();
-        await gateway.handleConnection(client as never);
-        expect(client.join).not.toHaveBeenCalled();
-        expect(client.disconnect).toHaveBeenCalled();
-        expect(client.data).toEqual({});
-      }
+      authenticator.authenticateSocket.mockResolvedValueOnce({ ...manager, ...key }).mockResolvedValueOnce({ ...builder, ...key });
+      const first = socket();
+      const second = socket();
+      await gateway.handleConnection(first as never);
+      await gateway.handleConnection(second as never);
+      expect(first.join).toHaveBeenCalledWith(['ai-jobs:managers', 'ai-jobs:user:2']);
+      expect(second.join).toHaveBeenCalledWith(['ai-jobs:user:4']);
     });
 
     it('turns away someone who can neither build nor manage', async () => {

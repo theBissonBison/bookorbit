@@ -1,6 +1,6 @@
 # API Keys
 
-An API key lets a script, a home automation, or another tool call the BookOrbit API without a password. Each key belongs to one person, can do at most what that person can do, and can be narrowed further: read only, a smaller set of permissions, or a few libraries.
+An API key lets a mobile app, a script, or another tool call the BookOrbit API without a password. Each key belongs to one person. A **full access** key does everything that person can do, on every route. A **limited** key can be narrowed: read only, a smaller set of permissions, or a few libraries.
 
 ## Who can create keys
 
@@ -25,19 +25,23 @@ curl -H "X-Api-Key: $BOOKORBIT_API_KEY" https://books.example.com/api/v1/auth/me
 - A key in the query string is ignored, so it never ends up in proxy logs or browser history.
 - A request that carries two different credentials, such as a key in `X-Api-Key` and a session token in `Authorization`, is refused with `401`.
 - `GET /api/v1/auth/me` reports `authenticationMethod: "api_key"` and the permissions the key actually has, which is a quick way to check what a key can do.
-- Socket.IO connections accept a key as `auth.token` in the handshake, the same place a session token goes.
+- Socket.IO connections accept a key as `auth.token` in the handshake, the same place a session token goes. Connect with the path `/api/v1/socket.io`, so everything an app needs is under `/api`. The default path, `/socket.io`, works too.
 
 ## What a key can do
 
-Every key is created with these settings. Only the name can be changed afterwards; regenerating a key replaces its secret and keeps everything else.
+A new key has **full access** and never expires, unless you choose otherwise. Full access means that the key acts as its owner does when signed in, on every route, including the ones made for the official apps, account settings, and key management. It follows the owner: when they gain or lose a permission, so does the key. Choose it for a mobile app.
+
+A **limited** key takes the settings below. Only the name can be changed afterwards; regenerating a key replaces its secret and keeps everything else. Keys created before full access existed stay as limited as they were, so create a new one for full access.
 
 | Setting       | Choices                                            | Default |
 | ------------- | -------------------------------------------------- | ------- |
 | Access        | **Read** or **Read and write**                     | Read    |
 | Permissions   | Any of the owner's permissions that a key may hold | None    |
 | Libraries     | All the owner's libraries, or only some of them    | All     |
-| Expires       | 30, 90, or 365 days, or never                      | 90 days |
+| Expires       | 30, 90, or 365 days, or never                      | Never   |
 | Administrator | Superuser access, offered only to superusers       | Off     |
+
+Over the API, `POST /api/v1/api-keys` with only a `name` creates a full access key. Sending any of `access`, `permissions`, `admin`, or `libraryIds`, or `"fullAccess": false`, creates a limited one.
 
 **Read** keys may use `GET` routes and the few `POST` routes that only search or count, such as library and collection book queries. Anything else answers `403` with `API_KEY_READ_ONLY`.
 
@@ -49,15 +53,15 @@ Every key is created with these settings. Only the name can be changed afterward
 
 Keys survive password changes and signing out of other sessions. Revoke a key to stop it.
 
-## Routes a key cannot use
+## Routes a limited key cannot use
 
-Some routes are for a person at the keyboard and refuse every key with `403` and `API_KEY_ROUTE_FORBIDDEN`:
+A full access key can use every route. A limited key is refused with `403` and `API_KEY_ROUTE_FORBIDDEN` on the routes that could lift its own limits or expose other credentials:
 
 - creating, listing, renaming, regenerating, and revoking API keys, including an administrator's view of someone else's keys;
 - changing a password, listing or ending sessions, and editing one's own profile;
 - creating a user, changing another person's permissions or superuser status, or resetting their password;
-- App Attest registration and every route that requires an App Attest assertion from the iOS or Android app (see [App attestation](APP_ATTESTATION.md));
-- the Jobs page's list and actions under `/api/v1/jobs`.
+- changing the starting permissions or invitation lifetime of new accounts;
+- AI provider settings under `/api/v1/admin/ai`, apart from story guides.
 
 Sign-in, registration, and the other public routes do not need a credential, and a key adds nothing to them.
 
@@ -78,12 +82,13 @@ Administrators with **Manage app settings** control keys for the whole server un
 
 ## API reference
 
-With `SWAGGER_ENABLED=true`, the server publishes its OpenAPI reference at `/api/docs` (JSON at `/api/docs-json`). It declares both ways to send a key: the `bearer` scheme and the `api-key` scheme for `X-Api-Key`. Operations that refuse every key are marked with `x-api-key: interactive`, and the few `POST` operations a read key may call carry `x-api-key-read-safe: true`.
+With `SWAGGER_ENABLED=true`, the server publishes its OpenAPI reference at `/api/docs` (JSON at `/api/docs-json`). It declares both ways to send a key: the `bearer` scheme and the `api-key` scheme for `X-Api-Key`. Operations that need a full access key are marked with `x-api-key: full-access`, and the few `POST` operations a read key may call carry `x-api-key-read-safe: true`.
 
 ## Keeping keys safe
 
 - Give each script or service its own key, so one can be revoked without breaking the others.
-- Grant the least a key needs: read access, no permissions, and only the libraries it works on.
+- Treat a full access key like a password. Anyone who has it can use the whole account, and an administrator's key controls the server.
+- Give scripts a limited key with the least they need: read access, no permissions, and only the libraries they work on.
 - Keep keys in environment variables or a secret store, never in source code, URLs, or shared chat.
 - Prefer an expiry, and regenerate keys on a schedule. A regenerated key stops the old one at once.
 - Check **Last used** in the key list now and then, and revoke keys that are no longer used.
@@ -96,15 +101,16 @@ Creating, renaming, regenerating, and revoking keys appear in the audit log. Eve
 
 Errors carry an `errorCode` in the response body so clients can react without matching messages.
 
-| Code                           | Status    | Meaning                                                                                   |
-| ------------------------------ | --------- | ----------------------------------------------------------------------------------------- |
-| `API_KEYS_DISABLED`            | 401 / 403 | Keys are turned off on this server.                                                       |
-| `API_KEY_READ_ONLY`            | 403       | A read key tried to change something.                                                     |
-| `API_KEY_ROUTE_FORBIDDEN`      | 403       | The route refuses every key.                                                              |
-| `API_KEY_LIMIT_REACHED`        | 409       | The owner already has 25 active keys.                                                     |
-| `API_KEY_SCOPE_EXCEEDS_OWNER`  | 400       | The key asked for a permission, library, or administrator access the owner does not have. |
-| `API_KEY_EXPIRY_EXCEEDS_CAP`   | 400       | The expiry is longer than the server allows. `errorMeta.cap` holds the limit in days.     |
-| `API_KEY_ADMIN_WITH_LIBRARIES` | 400       | Administrator access cannot be combined with a library limit.                             |
-| `API_KEY_OWNER_NOT_PERMITTED`  | 400       | The owner is suspended or lacks the `api_keys` permission.                                |
+| Code                              | Status    | Meaning                                                                                   |
+| --------------------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| `API_KEYS_DISABLED`               | 401 / 403 | Keys are turned off on this server.                                                       |
+| `API_KEY_READ_ONLY`               | 403       | A read key tried to change something.                                                     |
+| `API_KEY_ROUTE_FORBIDDEN`         | 403       | The route needs a full access key.                                                        |
+| `API_KEY_LIMIT_REACHED`           | 409       | The owner already has 25 active keys.                                                     |
+| `API_KEY_SCOPE_EXCEEDS_OWNER`     | 400       | The key asked for a permission, library, or administrator access the owner does not have. |
+| `API_KEY_EXPIRY_EXCEEDS_CAP`      | 400       | The expiry is longer than the server allows. `errorMeta.cap` holds the limit in days.     |
+| `API_KEY_ADMIN_WITH_LIBRARIES`    | 400       | Administrator access cannot be combined with a library limit.                             |
+| `API_KEY_FULL_ACCESS_WITH_LIMITS` | 400       | A full access key was requested together with a limit.                                    |
+| `API_KEY_OWNER_NOT_PERMITTED`     | 400       | The owner is suspended or lacks the `api_keys` permission.                                |
 
 An unknown, expired, revoked, or malformed key answers `401` without a code.

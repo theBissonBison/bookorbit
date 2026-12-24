@@ -32,7 +32,16 @@ describe('LegalNotices', () => {
     expect(wrapper.get('.legal-dialog').text()).toContain('provided without warranty')
   })
 
-  it('links attribution, source, license, and additional terms to the project', async () => {
+  it('says that this is a modified version, and when it was changed', async () => {
+    const wrapper = mount(LegalNotices)
+    useLegalNotices().openLegalNotices()
+    await nextTick()
+
+    expect(wrapper.get('.legal-dialog').text()).toContain('This is a modified version of BookOrbit and is not an official BookOrbit release.')
+    expect(wrapper.get('.legal-dialog').text()).toContain('Last modified on December 24, 2026.')
+  })
+
+  it('links attribution to the original project, and source, license and terms to this version', async () => {
     const wrapper = mount(LegalNotices)
     useLegalNotices().openLegalNotices()
     await nextTick()
@@ -40,9 +49,9 @@ describe('LegalNotices', () => {
     const links = wrapper.findAll('a')
     expect(links.map((link) => link.attributes('href'))).toEqual([
       'https://github.com/bookorbit/bookorbit',
-      'https://github.com/bookorbit/bookorbit',
-      'https://github.com/bookorbit/bookorbit/blob/main/LICENSE',
-      'https://github.com/bookorbit/bookorbit/blob/main/ADDITIONAL_TERMS.md',
+      'https://github.com/theBissonBison/bookorbit',
+      'https://github.com/theBissonBison/bookorbit/blob/main/LICENSE',
+      'https://github.com/theBissonBison/bookorbit/blob/main/ADDITIONAL_TERMS.md',
     ])
   })
 

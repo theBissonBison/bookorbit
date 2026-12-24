@@ -103,15 +103,14 @@ describe('StoryGuidesGateway', () => {
       expect(client.disconnect).toHaveBeenCalled();
     });
 
-    it('refuses an administrator API key before joining the queue or any book', async () => {
+    it('lets an API key whose owner may build follow the queue and a book', async () => {
       const { gateway, authenticator } = makeGateway();
       authenticator.authenticateSocket.mockResolvedValue({ ...admin, credential: { kind: 'api_key' } });
       const client = socket(null);
-      const connection = gateway.handleConnection(client as never);
-      expect(await gateway.watch(client as never, 7)).toBe(false);
-      await connection;
-      expect(client.join).not.toHaveBeenCalled();
-      expect(client.disconnect).toHaveBeenCalled();
+      await gateway.handleConnection(client as never);
+      expect(await gateway.watch(client as never, 7)).toBe(true);
+      expect(client.join).toHaveBeenCalledWith('story-guide:book:7');
+      expect(client.disconnect).not.toHaveBeenCalled();
     });
   });
 

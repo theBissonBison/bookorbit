@@ -86,11 +86,11 @@ async function createWith(
 }
 
 describe('ApiKeyService.create', () => {
-  it('defaults to a read-only key with no permissions, every library and a 90 day life', async () => {
+  it('defaults to a full access key that never expires', async () => {
     const { result, row, libraryIds, repo } = await createWith({});
-    expect(row).toMatchObject({ userId: 5, createdBy: null, name: 'my script', access: 'read', permissions: [], admin: false, audience: 'api' });
+    expect(row).toMatchObject({ userId: 5, createdBy: null, name: 'my script', access: 'write', permissions: ['*'], admin: false, audience: 'api' });
     expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(Math.round((row.expiresAt.getTime() - Date.now()) / DAY_MS)).toBe(90);
+    expect(row.expiresAt).toBeNull();
     expect(libraryIds).toBeNull();
     expect(repo.insert.mock.calls[0][2]).toBe(25);
     expect(result.token).toMatch(/^bok_/);
@@ -98,9 +98,30 @@ describe('ApiKeyService.create', () => {
     expect(JSON.stringify(result.key)).not.toContain(result.token);
   });
 
-  it('stores a key that never expires when no limit is set', async () => {
-    const { row } = await createWith({ expiresInDays: null });
-    expect(row.expiresAt).toBeNull();
+  it('marks a superuser full access key as an administrator key too, for a server that does not know full access', async () => {
+    const { row } = await createWith({ fullAccess: true, expiresInDays: 30 }, user({ isSuperuser: true, permissions: [] }));
+    expect(row).toMatchObject({ access: 'write', permissions: ['*'], admin: true });
+    expect(Math.round((row.expiresAt.getTime() - Date.now()) / DAY_MS)).toBe(30);
+  });
+
+  it.each([
+    ['access', { access: 'read' }],
+    ['permissions', { permissions: [] }],
+    ['administrator access', { admin: false }],
+    ['libraries', { libraryIds: [1] }],
+    ['an explicit choice', { fullAccess: false }],
+  ] satisfies Array<[string, Partial<CreateApiKeyRequest>]>)('makes a limited, read-only key as soon as %s is given', async (_name, input) => {
+    const { row } = await createWith(input);
+    expect(row).toMatchObject({ access: 'read', permissions: [], admin: false });
+  });
+
+  it('refuses full access together with a limit, and the marker as a permission', async () => {
+    await expect(createWith({ fullAccess: true, access: 'read' })).rejects.toMatchObject({
+      response: { errorCode: 'API_KEY_FULL_ACCESS_WITH_LIMITS' },
+    });
+    await expect(createWith({ permissions: ['*'] })).rejects.toMatchObject({ response: { errorCode: 'API_KEY_SCOPE_EXCEEDS_OWNER' } });
+    const { row } = await createWith({ fullAccess: true, libraryIds: null });
+    expect(row.permissions).toEqual(['*']);
   });
 
   it('refuses an owner without the API keys permission', async () => {
@@ -182,6 +203,14 @@ describe('ApiKeyService management', () => {
     expect(row).toMatchObject({ name: 'script', access: 'write', permissions: [Permission.LibraryDownload] });
     expect(libraryIds).toEqual([2]);
     expect(result.token).toMatch(/^bok_/);
+  });
+
+  it('regenerates a full access key with full access', async () => {
+    const { service, repo } = setup(user({ isSuperuser: true }));
+    repo.findOwned.mockResolvedValue(record({ access: 'write', permissions: ['*'], expiresAt: null }));
+    const result = await service.regenerate(5, 40);
+    expect(repo.insert.mock.calls[0][0]).toMatchObject({ access: 'write', permissions: ['*'], admin: true, expiresAt: null });
+    expect(result.key).toMatchObject({ fullAccess: true, permissions: [] });
   });
 
   it('clamps a regenerated key to the current lifetime limit', async () => {

@@ -21,8 +21,8 @@ class BooksController {
 KeyReadSafe()(BooksController.prototype, 'query', Object.getOwnPropertyDescriptor(BooksController.prototype, 'query')!);
 InteractiveOnly()(BooksController.prototype, 'rotate', Object.getOwnPropertyDescriptor(BooksController.prototype, 'rotate')!);
 
-function key(access: 'read' | 'write'): ApiKeyCredential {
-  return { kind: 'api_key', keyId: 1, keyName: 'k', audience: 'api', access, libraryIds: null, ownerIsSuperuser: false };
+function key(access: 'read' | 'write', fullAccess = false): ApiKeyCredential {
+  return { kind: 'api_key', keyId: 1, keyName: 'k', audience: 'api', fullAccess, access, libraryIds: null, ownerIsSuperuser: false };
 }
 
 function context(controller: new () => object, method: string, httpMethod: string, credential?: unknown, type = 'http'): ExecutionContext {
@@ -42,10 +42,17 @@ describe('ApiKeyPolicyGuard', () => {
     expect(guard.canActivate(context(BooksController, 'update', 'PATCH', { kind: 'session', sessionId: 3 }))).toBe(true);
   });
 
-  it('refuses a key on an interactive-only controller unless the handler allows keys', () => {
+  it('lets a full access key call every route its owner can', () => {
+    const full = key('write', true);
+    expect(guard.canActivate(context(AccountController, 'sessions', 'DELETE', full))).toBe(true);
+    expect(guard.canActivate(context(BooksController, 'rotate', 'POST', full))).toBe(true);
+    expect(guard.canActivate(context(BooksController, 'update', 'PATCH', full))).toBe(true);
+  });
+
+  it('refuses a limited key on an interactive-only controller unless the handler allows keys', () => {
     expect(() => guard.canActivate(context(AccountController, 'sessions', 'GET', key('write')))).toThrow(ForbiddenException);
     expect(guard.canActivate(context(AccountController, 'me', 'GET', key('read')))).toBe(true);
-    expect(() => guard.canActivate(context(BooksController, 'rotate', 'GET', key('write')))).toThrow('API keys cannot use this route');
+    expect(() => guard.canActivate(context(BooksController, 'rotate', 'GET', key('write')))).toThrow('This route needs a full access API key');
   });
 
   it('keeps a read-only key to reads, by HTTP method or an explicit read-safe marker', () => {

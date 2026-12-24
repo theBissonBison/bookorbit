@@ -9,13 +9,16 @@ export interface SessionCredential {
 
 /**
  * A request made with an API key. The `RequestUser` it travels on is already narrowed: its
- * `permissions` and `isSuperuser` are what the key may use, not what its owner holds.
+ * `permissions` and `isSuperuser` are what the key may use. For a full access key that is everything
+ * its owner holds.
  */
 export interface ApiKeyCredential {
   kind: 'api_key';
   keyId: number;
   keyName: string;
   audience: 'api';
+  /** The key acts as its owner does when signed in, on every route. */
+  fullAccess: boolean;
   access: 'read' | 'write';
   /** The only libraries the key may reach, or null for every library its owner can see. */
   libraryIds: readonly number[] | null;

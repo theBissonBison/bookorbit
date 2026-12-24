@@ -26,7 +26,17 @@ function makeService() {
 }
 
 function key(overrides: Partial<ApiKeyCredential> = {}): ApiKeyCredential {
-  return { kind: 'api_key', keyId: 9, keyName: 'script', audience: 'api', access: 'write', libraryIds: null, ownerIsSuperuser: false, ...overrides };
+  return {
+    kind: 'api_key',
+    keyId: 9,
+    keyName: 'script',
+    audience: 'api',
+    fullAccess: false,
+    access: 'write',
+    libraryIds: null,
+    ownerIsSuperuser: false,
+    ...overrides,
+  };
 }
 
 const regular: LibraryScopeSubject = { id: 5, isSuperuser: false };

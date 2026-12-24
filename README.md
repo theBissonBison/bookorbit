@@ -7,6 +7,9 @@
 
 A self-hosted library and reading platform for ebooks, PDFs, audiobooks, and comics.
 
+**This is a modified version of BookOrbit and is not an official BookOrbit release.**<br>
+Last modified on 24 December 2026. [What is different](#changes-in-this-version)
+
 [![Latest release](https://img.shields.io/github/v/release/bookorbit/bookorbit?label=latest&style=flat-square)](https://github.com/bookorbit/bookorbit/releases)
 [![Stars](https://img.shields.io/github/stars/bookorbit/bookorbit?style=flat-square&color=FFC72C)](https://github.com/bookorbit/bookorbit/stargazers)
 [![GHCR Pulls](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fghcr-badge.elias.eu.org%2Fapi%2Fbookorbit%2Fbookorbit%2Fbookorbit&query=downloadCount&label=Docker%20Pulls&logo=docker&style=flat-square&color=2496ed)](https://github.com/bookorbit/bookorbit/pkgs/container/bookorbit)
@@ -319,6 +322,19 @@ Financial support is entirely optional. Using BookOrbit, recommending it to othe
 Prefer a hosted instance without managing Docker or servers? [Zenith offers BookOrbit hosting](https://zenith.hosting/host/bookorbit) with a web file browser for uploads, access controls, and resource usage insights.
 
 [![Deploy with Zenith](https://cdn.zenith.hosting/buttons/deploy-with-zenith.svg)](https://zenith.hosting/host/bookorbit)
+
+<a id="changes-in-this-version"></a>
+
+## 🔀 Changes in This Version
+
+This fork of [bookorbit/bookorbit](https://github.com/bookorbit/bookorbit) opens the whole API to the people who run it:
+
+- **Full access API keys.** A new key acts as its owner on every route and never expires by default, so an app needs only a server address and a key. Limited keys are still there for scripts. [API keys](docs/API_KEYS.md)
+- **No app attestation.** Routes that upstream answers only for its official apps answer any signed-in session or API key. [App attestation](docs/APP_ATTESTATION.md)
+- **Everything under `/api/v1`.** Live updates are served at `/api/v1/socket.io` as well as `/socket.io`.
+- **Simpler passwords.** A password needs six characters and nothing else.
+
+The links, badges, and container images elsewhere on this page belong to the original project. Its images do not contain these changes; build this version from its [Dockerfile](Dockerfile).
 
 <a id="a-note-on-the-api"></a>
 <a id="api-compatibility"></a>

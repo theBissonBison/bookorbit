@@ -18,6 +18,7 @@ function summary(overrides: Partial<ApiKeySummary> = {}): ApiKeySummary {
     name: 'Backup',
     hint: 'a1B2',
     audience: 'api',
+    fullAccess: false,
     access: 'read',
     permissions: [],
     admin: false,
