@@ -14,6 +14,7 @@ import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { AuthService } from '../auth/auth.service';
 import { ApiKeyFailureLimiter } from './api-key-failure-limiter';
+import { hasFullAccess } from './api-key-grant';
 import { hasValidApiKeyChecksum, hashApiKeyToken } from './api-key-token';
 import { ApiKeyRepository, type ApiKeyRecord } from './api-key.repository';
 
@@ -34,9 +35,11 @@ class ApiKeyRefusal extends UnauthorizedException {
 /**
  * The owner as the key may act: their permissions cut down to the key's grant, administrator power
  * only when the key carries it, and their restrictions kept whatever the grant says. Recomputed on
- * every request, so demoting or restricting the owner shrinks their keys at once.
+ * every request, so demoting or restricting the owner shrinks their keys at once. A full access key
+ * is the exception: it gets everything the owner holds.
  */
 export function narrowToApiKey(owner: RequestUser, key: ApiKeyRecord): RequestUser {
+  const fullAccess = hasFullAccess(key);
   const granted = key.permissions.filter(
     (permission) => GRANTABLE.has(permission) && (owner.isSuperuser || owner.permissions.includes(permission as Permission)),
   ) as Permission[];
@@ -44,17 +47,18 @@ export function narrowToApiKey(owner: RequestUser, key: ApiKeyRecord): RequestUs
   return {
     ...owner,
     sessionId: undefined,
-    isSuperuser: owner.isSuperuser && key.admin,
+    isSuperuser: owner.isSuperuser && (fullAccess || key.admin),
     isDefaultPassword: false,
     authenticationMethod: AuthenticationMethod.ApiKey,
-    permissions: [...new Set([...granted, ...restrictions])],
+    permissions: fullAccess ? owner.permissions : [...new Set([...granted, ...restrictions])],
     credential: {
       kind: 'api_key',
       keyId: key.id,
       keyName: key.name,
       audience: 'api',
-      access: key.access as ApiKeyAccess,
-      libraryIds: key.libraryLimited ? key.libraryIds : null,
+      fullAccess,
+      access: fullAccess ? 'write' : (key.access as ApiKeyAccess),
+      libraryIds: key.libraryLimited && !fullAccess ? key.libraryIds : null,
       ownerIsSuperuser: owner.isSuperuser,
     },
   };

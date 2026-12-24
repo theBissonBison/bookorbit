@@ -4,7 +4,6 @@ import type { AchievementCatalogueResponse, AchievementCelebrationClaim, Achieve
 
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { InteractiveOnly } from '../../common/decorators/api-key-policy.decorator';
 import { ForbidPermission } from '../../common/decorators/forbid-permission.decorator';
 import { RequestLocale } from '../../common/decorators/request-locale.decorator';
 import type { RequestUser } from '../../common/types/request-user';
@@ -50,7 +49,6 @@ export class AchievementController {
 
   @Post('reset')
   @HttpCode(HttpStatus.OK)
-  @InteractiveOnly()
   @ForbidPermission(Permission.DemoRestricted, 'Demo-restricted account cannot reset achievements')
   @Header('Vary', 'Accept-Language')
   async reset(

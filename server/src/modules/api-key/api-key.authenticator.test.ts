@@ -1,5 +1,5 @@
 import { HttpException, UnauthorizedException } from '@nestjs/common';
-import { EMPTY_CONTENT_FILTER_RULES, Permission } from '@bookorbit/types';
+import { API_KEY_FULL_ACCESS, EMPTY_CONTENT_FILTER_RULES, Permission } from '@bookorbit/types';
 
 import { PermissionService } from '../../common/services/permission.service';
 import type { RequestUser } from '../../common/types/request-user';
@@ -64,12 +64,29 @@ function setup(record: ApiKeyRecord | null = key(), user: RequestUser | null = o
 }
 
 describe('narrowToApiKey', () => {
-  it('ignores legacy Story Guide grants, including on administrator keys', () => {
-    const narrowed = narrowToApiKey(
-      owner({ isSuperuser: true }),
-      key({ admin: true, permissions: [Permission.LibraryDownload, Permission.LibraryGenerateStoryGuide] }),
-    );
-    expect(narrowed.permissions).toEqual([Permission.LibraryDownload]);
+  it('gives a full access key everything its owner holds, whatever else the row says', () => {
+    const full = key({ access: 'read', permissions: [API_KEY_FULL_ACCESS], libraryLimited: true, libraryIds: [2] });
+    const reader = owner({ permissions: [Permission.ApiKeys, Permission.LibraryGenerateStoryGuide, Permission.DemoRestricted] });
+    const asReader = narrowToApiKey(reader, full);
+    expect(asReader.permissions).toEqual(reader.permissions);
+    expect(asReader.isSuperuser).toBe(false);
+    expect(asReader.isDefaultPassword).toBe(false);
+    expect(asReader.credential).toEqual({
+      kind: 'api_key',
+      keyId: 9,
+      keyName: 'sync script',
+      audience: 'api',
+      fullAccess: true,
+      access: 'write',
+      libraryIds: null,
+      ownerIsSuperuser: false,
+    });
+    expect(narrowToApiKey(owner({ isSuperuser: true }), full).isSuperuser).toBe(true);
+  });
+
+  it('lets a limited key carry Story Guide generation, but never key management', () => {
+    const narrowed = narrowToApiKey(owner({ isSuperuser: true }), key({ permissions: [Permission.ApiKeys, Permission.LibraryGenerateStoryGuide] }));
+    expect(narrowed.permissions).toEqual([Permission.LibraryGenerateStoryGuide]);
   });
 
   it('keeps only granted permissions the owner still holds, and every restriction the owner has', () => {
@@ -85,6 +102,7 @@ describe('narrowToApiKey', () => {
       keyId: 9,
       keyName: 'sync script',
       audience: 'api',
+      fullAccess: false,
       access: 'write',
       libraryIds: null,
       ownerIsSuperuser: false,

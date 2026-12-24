@@ -71,7 +71,7 @@ function summarize(labels: string[], countKey: string): string {
 }
 
 function describePermissions(key: ApiKeySummary): string {
-  if (key.admin) return t('apiKeys.list.permissionsAdmin')
+  if (key.fullAccess || key.admin) return t('apiKeys.list.permissionsAdmin')
   if (key.permissions.length === 0) return t('apiKeys.list.permissionsNone')
   return summarize(
     key.permissions.map((permission) => permissionLabel(permission as Permission, t)),
@@ -111,7 +111,7 @@ function toRow(key: ApiKeySummary): KeyRow {
     stateLabel: t(`apiKeys.state.${state}`),
     stateTone: STATE_TONES[state],
     token: maskedToken(key.hint),
-    accessLabel: t(`apiKeys.access.${key.access}`),
+    accessLabel: key.fullAccess ? t('apiKeys.list.fullAccessBadge') : t(`apiKeys.access.${key.access}`),
     permissions: describePermissions(key),
     libraries: describeLibraries(key),
     created: describeCreated(key),
@@ -379,7 +379,7 @@ onMounted(() => {
                 <span class="min-w-0 truncate text-sm font-medium text-foreground">{{ row.key.name }}</span>
                 <StatusPill :tone="row.stateTone">{{ row.stateLabel }}</StatusPill>
                 <StatusPill tone="neutral">{{ row.accessLabel }}</StatusPill>
-                <StatusPill v-if="row.key.admin" tone="danger">{{ t('apiKeys.list.adminBadge') }}</StatusPill>
+                <StatusPill v-if="row.key.admin && !row.key.fullAccess" tone="danger">{{ t('apiKeys.list.adminBadge') }}</StatusPill>
               </div>
               <p class="mt-1 font-mono text-xs text-muted-foreground" dir="ltr">{{ row.token }}</p>
 

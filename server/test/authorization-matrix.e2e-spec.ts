@@ -59,12 +59,12 @@ interface RouteInventoryRoute {
   useGuards: string[];
   /**
    * What an API key may do here: `public` needs no credential, `read` admits read-only keys,
-   * `write` needs a read-and-write key, and `interactive` refuses every key.
+   * `write` needs a read-and-write key, and `full-access` refuses every limited key.
    */
   apiKey: ApiKeyRouteClass;
 }
 
-type ApiKeyRouteClass = 'public' | 'read' | 'write' | 'interactive';
+type ApiKeyRouteClass = 'public' | 'read' | 'write' | 'full-access';
 
 interface RouteInventory {
   totalRoutes: number;
@@ -774,12 +774,12 @@ describe('Authorization matrix (e2e)', () => {
       assertNoFailures('read-only API key matrix', failures);
     }, 180_000);
 
-    it('refuses every API key on the routes only a signed-in session may use', async () => {
+    it('refuses a limited API key on the account routes that need full access', async () => {
       const token = await createApiKey(personas.apiKeyOwner, 'write');
       const failures: MatrixFailure[] = [];
 
       for (const route of routeInventory.routes.filter(
-        (candidate) => candidate.apiKey === 'interactive' && isSupportedMethod(candidate.httpMethod),
+        (candidate) => candidate.apiKey === 'full-access' && isSupportedMethod(candidate.httpMethod),
       )) {
         const response = await invokeRoute(route, { apiKey: token });
         if (response.statusCode !== 403 || parseBody(response)?.errorCode !== 'API_KEY_ROUTE_FORBIDDEN') {
@@ -792,7 +792,7 @@ describe('Authorization matrix (e2e)', () => {
         }
       }
 
-      assertNoFailures('interactive-only API key matrix', failures);
+      assertNoFailures('full access API key matrix', failures);
     }, 180_000);
 
     it('keeps liveness public and gives settings operators a boolean collation diagnostic', async () => {
@@ -2067,7 +2067,7 @@ describe('Authorization matrix (e2e)', () => {
   function apiKeyClassOf(httpMethod: string, handler: object, controller: object): ApiKeyRouteClass {
     const read = (key: string): unknown => Reflect.getMetadata(key, handler) ?? Reflect.getMetadata(key, controller);
     if (read(IS_PUBLIC_KEY)) return 'public';
-    if (!Reflect.getMetadata(ALLOW_API_KEY_KEY, handler) && read(INTERACTIVE_ONLY_KEY)) return 'interactive';
+    if (!Reflect.getMetadata(ALLOW_API_KEY_KEY, handler) && read(INTERACTIVE_ONLY_KEY)) return 'full-access';
     if (['GET', 'HEAD', 'OPTIONS'].includes(httpMethod) || read(KEY_READ_SAFE_KEY)) return 'read';
     return 'write';
   }
