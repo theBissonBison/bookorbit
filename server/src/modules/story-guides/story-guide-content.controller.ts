@@ -2,7 +2,6 @@ import { Controller, Get, Headers, HttpStatus, Param, ParseIntPipe, Query, Res }
 import type { FastifyReply } from 'fastify';
 import type { StoryGuideContentMissing } from '@bookorbit/types';
 
-import { InteractiveOnly } from '../../common/decorators/api-key-policy.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { RequestUser } from '../../common/types/request-user';
 import { RequireAppAttest } from '../app-attest/app-attest.guard';
@@ -11,7 +10,6 @@ import { StoryGuidesService } from './story-guides.service';
 
 /** A book file's story guide, served to release apps with verified attestation. */
 @Controller('mobile/books/files/:fileId/story-guide')
-@InteractiveOnly()
 @RequireAppAttest({ releaseOnly: true })
 export class StoryGuideContentController {
   constructor(private readonly service: StoryGuidesService) {}

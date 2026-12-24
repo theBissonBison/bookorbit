@@ -46,6 +46,7 @@ const formId = `api-key-create-${useId()}`
 
 const name = ref('')
 const expiryId = ref('')
+const scope = ref<'full' | 'limited'>('full')
 const access = ref<ApiKeyAccess>('read')
 const selectedPermissions = ref<Set<string>>(new Set())
 const libraryMode = ref<'all' | 'some'>('all')
@@ -67,7 +68,8 @@ const permissionGroups = computed(() => {
 
 const hasGrantablePermissions = computed(() => permissionGroups.value.length > 0)
 const nameValid = computed(() => name.value.trim().length > 0)
-const librariesValid = computed(() => libraryMode.value === 'all' || selectedLibraries.value.size > 0)
+const limited = computed(() => scope.value === 'limited')
+const librariesValid = computed(() => !limited.value || libraryMode.value === 'all' || selectedLibraries.value.size > 0)
 const canSubmit = computed(() => !props.busy && nameValid.value && librariesValid.value)
 
 const selectedLibrariesSummary = computed(() =>
@@ -80,6 +82,7 @@ watch(
     if (!open) return
     name.value = ''
     expiryId.value = defaultExpiryChoice(choices.value)
+    scope.value = 'full'
     access.value = 'read'
     selectedPermissions.value = new Set()
     libraryMode.value = 'all'
@@ -118,13 +121,16 @@ function handleCancel() {
 function handleSubmit() {
   if (!canSubmit.value) return
   const choice = choices.value.find((option) => option.id === expiryId.value)
-  const request: CreateApiKeyRequest = {
-    name: name.value.trim(),
-    access: access.value,
-    permissions: admin.value ? [] : [...selectedPermissions.value],
-    admin: admin.value,
-    libraryIds: libraryMode.value === 'some' ? [...selectedLibraries.value] : null,
-  }
+  const request: CreateApiKeyRequest = limited.value
+    ? {
+        name: name.value.trim(),
+        fullAccess: false,
+        access: access.value,
+        permissions: admin.value ? [] : [...selectedPermissions.value],
+        admin: admin.value,
+        libraryIds: libraryMode.value === 'some' ? [...selectedLibraries.value] : null,
+      }
+    : { name: name.value.trim(), fullAccess: true }
   if (choice && choice.request !== undefined) request.expiresInDays = choice.request
   emit('submit', request)
 }
@@ -180,6 +186,36 @@ function handleSubmit() {
           </fieldset>
 
           <fieldset class="space-y-2">
+            <legend class="settings-label">{{ t('apiKeys.create.scope') }}</legend>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <label
+                class="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors focus-within:ring-2 focus-within:ring-ring"
+                :class="scope === 'full' ? 'border-primary/50 bg-primary/10' : 'border-border hover:bg-muted'"
+              >
+                <input v-model="scope" type="radio" :name="`${formId}-scope`" value="full" class="mt-0.5 size-4 shrink-0 accent-primary" />
+                <span>
+                  <span class="block text-sm font-medium text-foreground">{{ t('apiKeys.scope.full') }}</span>
+                  <span class="settings-hint block">{{ issuing ? t('apiKeys.scope.fullHintIssued') : t('apiKeys.scope.fullHint') }}</span>
+                </span>
+              </label>
+              <label
+                class="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors focus-within:ring-2 focus-within:ring-ring"
+                :class="scope === 'limited' ? 'border-primary/50 bg-primary/10' : 'border-border hover:bg-muted'"
+              >
+                <input v-model="scope" type="radio" :name="`${formId}-scope`" value="limited" class="mt-0.5 size-4 shrink-0 accent-primary" />
+                <span>
+                  <span class="block text-sm font-medium text-foreground">{{ t('apiKeys.scope.limited') }}</span>
+                  <span class="settings-hint block">{{ t('apiKeys.scope.limitedHint') }}</span>
+                </span>
+              </label>
+            </div>
+            <p v-if="!limited" role="note" class="flex items-start gap-2 text-xs text-[var(--pill-warning)]">
+              <ShieldAlert :size="14" class="mt-px shrink-0" aria-hidden="true" />
+              <span>{{ t('apiKeys.scope.fullWarning') }}</span>
+            </p>
+          </fieldset>
+
+          <fieldset v-if="limited" class="space-y-2">
             <legend class="settings-label">{{ t('apiKeys.create.access') }}</legend>
             <div class="grid gap-2 sm:grid-cols-2">
               <label
@@ -205,7 +241,7 @@ function handleSubmit() {
             </div>
           </fieldset>
 
-          <fieldset class="space-y-2">
+          <fieldset v-if="limited" class="space-y-2">
             <legend class="settings-label">{{ t('apiKeys.create.libraries') }}</legend>
             <div class="space-y-1.5">
               <label class="flex cursor-pointer items-center gap-2.5 text-sm text-foreground">
@@ -249,7 +285,7 @@ function handleSubmit() {
             </div>
           </fieldset>
 
-          <div v-if="ownerIsSuperuser" class="rounded-lg border border-border bg-muted p-3">
+          <div v-if="limited && ownerIsSuperuser" class="rounded-lg border border-border bg-muted p-3">
             <label class="flex items-start gap-2.5" :class="libraryMode === 'some' ? 'cursor-not-allowed' : 'cursor-pointer'">
               <input
                 v-model="admin"
@@ -271,7 +307,7 @@ function handleSubmit() {
             </p>
           </div>
 
-          <fieldset v-if="!admin" class="space-y-2">
+          <fieldset v-if="limited && !admin" class="space-y-2">
             <legend class="settings-label">{{ t('apiKeys.create.permissions') }}</legend>
             <p class="settings-hint">{{ t('apiKeys.create.permissionsHint') }}</p>
             <p v-if="!hasGrantablePermissions" class="text-sm text-muted-foreground">{{ t('apiKeys.create.noPermissions') }}</p>

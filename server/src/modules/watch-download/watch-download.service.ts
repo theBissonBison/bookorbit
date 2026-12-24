@@ -3,8 +3,9 @@ import { JwtService } from '@nestjs/jwt';
 import { Permission, isAudioFormat } from '@bookorbit/types';
 import type { AuthenticationMethod, WatchDownloadTicketResponse, WatchMediaOverlayDownloadTicketResponse } from '@bookorbit/types';
 
-import type { RequestUser } from '../../common/types/request-user';
+import { apiKeyCredentialOf, type RequestUser } from '../../common/types/request-user';
 import { PermissionService } from '../../common/services/permission.service';
+import { ApiKeyAuthenticator } from '../api-key/api-key.authenticator';
 import { AuthService } from '../auth/auth.service';
 import { BookAliasService } from '../book-alias/book-alias.service';
 import { BookService } from '../book/book.service';
@@ -22,6 +23,8 @@ interface WatchDownloadClaims {
   sub: string | number;
   ver: number;
   amr?: AuthenticationMethod;
+  /** The API key the ticket was issued to. The ticket can do no more than that key can when it is used. */
+  keyId?: number;
   bookId: number;
   fileIds: number[];
   purpose: 'watch-download';
@@ -49,6 +52,7 @@ export class WatchDownloadService {
     private readonly bookService: BookService,
     private readonly permissionService: PermissionService,
     private readonly epubService: EpubService,
+    private readonly apiKeys: ApiKeyAuthenticator,
     @Optional() private readonly bookAlias?: BookAliasService,
   ) {}
 
@@ -70,6 +74,7 @@ export class WatchDownloadService {
       {
         ver: user.tokenVersion,
         amr: user.authenticationMethod ?? 'legacy',
+        ...this.keyClaim(user),
         bookId,
         fileIds,
         purpose: 'watch-download',
@@ -132,6 +137,7 @@ export class WatchDownloadService {
       {
         ver: user.tokenVersion,
         amr: user.authenticationMethod ?? 'legacy',
+        ...this.keyClaim(user),
         bookId,
         fileIds: [],
         purpose: 'watch-download',
@@ -220,8 +226,16 @@ export class WatchDownloadService {
     return claims;
   }
 
+  private keyClaim(user: RequestUser): Pick<WatchDownloadClaims, 'keyId'> {
+    const credential = apiKeyCredentialOf(user);
+    return credential ? { keyId: credential.keyId } : {};
+  }
+
   private async validatedUser(claims: WatchDownloadClaims): Promise<RequestUser> {
-    const user = await this.authService.validateUser(Number(claims.sub), claims.ver, claims.amr ?? 'legacy');
+    const user =
+      claims.keyId === undefined
+        ? await this.authService.validateUser(Number(claims.sub), claims.ver, claims.amr ?? 'legacy')
+        : await this.apiKeys.actorForStoredKey(claims.keyId, Number(claims.sub));
     if (!user) throw new UnauthorizedException('Watch download ticket is no longer valid');
     if (!this.permissionService.userHas(user, Permission.LibraryDownload)) {
       throw new ForbiddenException(`Missing permission: ${Permission.LibraryDownload}`);

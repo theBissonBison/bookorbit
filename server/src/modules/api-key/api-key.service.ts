@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   API_KEY_DEFAULT_EXPIRY_DAYS,
+  API_KEY_FULL_ACCESS,
   API_KEY_GRANTABLE_PERMISSIONS,
   API_KEY_MAX_ACTIVE_PER_USER,
   Permission,
@@ -20,6 +21,7 @@ import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { AuthService } from '../auth/auth.service';
 import { UserService } from '../user/user.service';
+import { hasFullAccess } from './api-key-grant';
 import { apiKeyHint, generateApiKeyToken, hashApiKeyToken } from './api-key-token';
 import { ApiKeyRepository, type ApiKeyRecord, type NewApiKey } from './api-key.repository';
 
@@ -39,16 +41,23 @@ interface ResolvedGrant {
   expiresAt: Date | null;
 }
 
+/** What a full access key stores. Everything but the marker is there for a server that does not know it. */
+function fullAccessGrant(owner: RequestUser): Omit<ResolvedGrant, 'expiresAt'> {
+  return { access: 'write', permissions: [API_KEY_FULL_ACCESS], admin: owner.isSuperuser, libraryIds: null };
+}
+
 function refuse(errorCode: ApiKeyErrorCode, message: string): never {
   throw new BadRequestException({ message, errorCode });
 }
 
 export function toApiKeySummary(record: ApiKeyRecord): ApiKeySummary {
+  const fullAccess = hasFullAccess(record);
   return {
     id: record.id,
     name: record.name,
     hint: record.tokenHint,
     audience: record.audience as ApiKeyAudience,
+    fullAccess,
     access: record.access as ApiKeyAccess,
     permissions: record.permissions.filter((permission) => GRANTABLE.has(permission)),
     admin: record.admin,
@@ -91,7 +100,7 @@ export class ApiKeyService {
     const grant = await this.resolveGrant(owner, input, settings);
     const created = await this.insert(owner.id, input.name.trim(), grant, issuedBy?.id ?? null);
     this.logger.log(
-      `[api-key.create] [end] userId=${owner.id} keyId=${created.key.id} issuedBy=${issuedBy?.id ?? 'self'} access=${grant.access} admin=${grant.admin} libraryLimited=${grant.libraryIds !== null} - API key created`,
+      `[api-key.create] [end] userId=${owner.id} keyId=${created.key.id} issuedBy=${issuedBy?.id ?? 'self'} fullAccess=${created.key.fullAccess} access=${grant.access} admin=${grant.admin} libraryLimited=${grant.libraryIds !== null} - API key created`,
     );
     return created;
   }
@@ -113,13 +122,16 @@ export class ApiKeyService {
     const lifetimeDays = current.expiresAt ? Math.max(1, Math.round((current.expiresAt.getTime() - current.createdAt.getTime()) / DAY_MS)) : null;
     const cappedDays =
       settings.maxLifetimeDays === null ? lifetimeDays : Math.min(lifetimeDays ?? settings.maxLifetimeDays, settings.maxLifetimeDays);
-    const grant: ResolvedGrant = {
-      access: current.access as ApiKeyAccess,
-      permissions: current.permissions.filter((permission) => GRANTABLE.has(permission)),
-      admin: current.admin && owner.isSuperuser,
-      libraryIds: current.libraryLimited ? current.libraryIds : null,
-      expiresAt: cappedDays === null ? null : new Date(Date.now() + cappedDays * DAY_MS),
-    };
+    const expiresAt = cappedDays === null ? null : new Date(Date.now() + cappedDays * DAY_MS);
+    const grant: ResolvedGrant = hasFullAccess(current)
+      ? { ...fullAccessGrant(owner), expiresAt }
+      : {
+          access: current.access as ApiKeyAccess,
+          permissions: current.permissions.filter((permission) => GRANTABLE.has(permission)),
+          admin: current.admin && owner.isSuperuser,
+          libraryIds: current.libraryLimited ? current.libraryIds : null,
+          expiresAt,
+        };
     const created = await this.insert(owner.id, current.name, grant, current.createdBy, current.id);
     this.logger.log(`[api-key.regenerate] [end] userId=${owner.id} oldKeyId=${current.id} keyId=${created.key.id} - API key regenerated`);
     return created;
@@ -186,6 +198,14 @@ export class ApiKeyService {
   }
 
   private async resolveGrant(owner: RequestUser, input: CreateApiKeyRequest, settings: ApiKeySettings): Promise<ResolvedGrant> {
+    const limited = [input.access, input.permissions, input.admin, input.libraryIds ?? undefined].some((limit) => limit !== undefined);
+    if (input.fullAccess && limited) {
+      refuse('API_KEY_FULL_ACCESS_WITH_LIMITS', 'A full access key takes no access, permission, administrator or library limits');
+    }
+    if (input.fullAccess ?? !limited) {
+      return { ...fullAccessGrant(owner), expiresAt: this.resolveExpiry(input.expiresInDays, settings) };
+    }
+
     const admin = input.admin === true;
     const libraryIds = input.libraryIds?.length ? [...new Set(input.libraryIds)] : null;
     if (input.libraryIds && input.libraryIds.length === 0) {
@@ -213,7 +233,7 @@ export class ApiKeyService {
 
   private resolveExpiry(expiresInDays: number | null | undefined, settings: ApiKeySettings): Date | null {
     const cap = settings.maxLifetimeDays;
-    const days = expiresInDays === undefined ? Math.min(API_KEY_DEFAULT_EXPIRY_DAYS, cap ?? API_KEY_DEFAULT_EXPIRY_DAYS) : expiresInDays;
+    const days = expiresInDays === undefined ? (cap ?? API_KEY_DEFAULT_EXPIRY_DAYS) : expiresInDays;
     if (cap !== null && (days === null || days > cap)) {
       throw new BadRequestException({
         message: `Keys on this server can last at most ${cap} days`,

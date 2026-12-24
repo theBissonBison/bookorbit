@@ -48,7 +48,7 @@ describe('JobsGateway', () => {
     expect(second.join).toHaveBeenCalledWith(['t:story-guide', 't:story-guide:all', 't:library-scan', 't:library-scan:all', 'u:2']);
   });
 
-  it('turns away an API key and a viewer who sees no type', async () => {
+  it('treats an API key as its owner, and turns away a viewer who sees no type', async () => {
     const { gateway, authenticator } = makeGateway();
     authenticator.authenticateSocket
       .mockResolvedValueOnce({ ...manager, credential: { kind: 'api_key', keyId: 1 } })
@@ -57,10 +57,10 @@ describe('JobsGateway', () => {
     const outsider = socket();
     await gateway.handleConnection(keyed as never);
     await gateway.handleConnection(outsider as never);
-    for (const client of [keyed, outsider]) {
-      expect(client.join).not.toHaveBeenCalled();
-      expect(client.disconnect).toHaveBeenCalled();
-    }
+    expect(keyed.join).toHaveBeenCalledWith(['t:story-guide', 't:story-guide:all', 't:library-scan', 't:library-scan:all', 'u:2']);
+    expect(keyed.disconnect).not.toHaveBeenCalled();
+    expect(outsider.join).not.toHaveBeenCalled();
+    expect(outsider.disconnect).toHaveBeenCalled();
   });
 
   it("sends progress once per window to the type's everyone room and the owners", () => {

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { Permission, type AiConnectionTestResult, type AiTryResult, type AppInfoResponse, type VisionScanResponse } from '@bookorbit/types';
+import type { AiConnectionTestResult, AiTryResult, AppInfoResponse, VisionScanResponse } from '@bookorbit/types';
 import { and, eq, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 
@@ -193,14 +193,12 @@ describe('Vision scan (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     }
   });
 
-  it('refuses an API key, as every App Attest route does', async () => {
-    const owner = await createUserAndLogin(ctx, { permissions: [Permission.ApiKeys] });
-    const created = await call(owner, 'POST', '/api-keys', { name: 'Scanner', access: 'write' });
+  it('answers an API key as it answers its owner', async () => {
+    const created = await call(admin, 'POST', '/api-keys', { name: 'Scanner' });
     expect(created.statusCode, created.body).toBe(201);
     const { token } = created.json() as { token: string };
     const response = await call(null, 'POST', '/mobile/vision-scan', { kind: 'shelf', image: photo }, { 'x-api-key': token });
-    expect(response.statusCode).toBe(403);
-    expect(response.json().errorCode).toBe('API_KEY_ROUTE_FORBIDDEN');
+    expect(response.statusCode, response.body).toBe(200);
   });
 
   it('tests the Vision model reading a picture, and runs Try it on the Vision slot', async () => {

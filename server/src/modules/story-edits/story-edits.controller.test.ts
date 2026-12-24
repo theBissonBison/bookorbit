@@ -1,5 +1,4 @@
 import { CanActivate, ExecutionContext, Injectable, ValidationPipe } from '@nestjs/common';
-import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { APP_GUARD } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
@@ -7,7 +6,6 @@ import { Test } from '@nestjs/testing';
 import { STORY_EDIT_DATA_MAX_BYTES, STORY_EDITS_PAGE_MAX } from '@bookorbit/types';
 
 import type { RequestUser } from '../../common/types/request-user';
-import { AppAttestGuard } from '../app-attest/app-attest.guard';
 import { StoryEditsController } from './story-edits.controller';
 import { StoryEditsService } from './story-edits.service';
 
@@ -34,10 +32,7 @@ describe('StoryEditsController', () => {
         { provide: StoryEditsService, useValue: service },
         { provide: APP_GUARD, useClass: StubAuthGuard },
       ],
-    })
-      .overrideGuard(AppAttestGuard)
-      .useValue({ canActivate: () => true })
-      .compile();
+    }).compile();
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -59,10 +54,6 @@ describe('StoryEditsController', () => {
   const put = (payload: unknown, id = EDIT_ID) => app.inject({ method: 'PUT', url: `/mobile/books/5/story-edits/${id}`, payload: payload as object });
   const get = (query = '') => app.inject({ method: 'GET', url: `/mobile/books/5/story-edits${query}` });
   const valid = { kind: 'merge', data: { from: 'Strider', into: 'Aragorn' }, position: 0.42, updatedAt: UPDATED_AT, deleted: false };
-
-  it('declares its guard on the controller, covering both routes', () => {
-    expect(Reflect.getMetadata(GUARDS_METADATA, StoryEditsController)).toContain(AppAttestGuard);
-  });
 
   describe('GET', () => {
     it('passes the book, the signed-in reader and the cursor to the service', async () => {

@@ -7,7 +7,8 @@ import { apiKeyCredentialOf, type RequestUser } from '../types/request-user';
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
- * What an API key may call, on top of what its narrowed permissions allow. A no-op for sessions.
+ * What a limited API key may call, on top of what its narrowed permissions allow. A no-op for sessions
+ * and for full access keys, which may call everything their owner may.
  * Read-only is decided by HTTP method, so a new route is safe for read-only keys without any
  * annotation; only a read that is a POST needs `@KeyReadSafe()`.
  */
@@ -22,11 +23,12 @@ export class ApiKeyPolicyGuard implements CanActivate {
     if (!credential) return true;
 
     if (credential.audience !== 'api') throw new UnauthorizedException('Invalid API key');
+    if (credential.fullAccess) return true;
 
     const targets = [context.getHandler(), context.getClass()];
     const allowed = this.reflector.get<boolean | undefined>(ALLOW_API_KEY_KEY, context.getHandler());
     if (!allowed && this.reflector.getAllAndOverride<boolean | undefined>(INTERACTIVE_ONLY_KEY, targets)) {
-      throw new ForbiddenException({ message: 'API keys cannot use this route', errorCode: 'API_KEY_ROUTE_FORBIDDEN' });
+      throw new ForbiddenException({ message: 'This route needs a full access API key', errorCode: 'API_KEY_ROUTE_FORBIDDEN' });
     }
 
     if (credential.access === 'read' && !READ_METHODS.has(request.method.toUpperCase())) {
