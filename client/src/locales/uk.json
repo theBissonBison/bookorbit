@@ -4426,7 +4426,7 @@
         "usernameLabel": "Ім'я користувача",
         "usernamePlaceholder": "напр. koreader",
         "password": "Пароль",
-        "passwordPlaceholder": "Мінімум 8 символів",
+        "passwordPlaceholder": "Мінімум 6 символів",
         "defaultSort": "Сортування за замовчуванням",
         "sortLabel": "Упорядкувати",
         "creating": "Створюю...",
@@ -6672,7 +6672,7 @@
       "confirmPassword": "Підтвердити пароль",
       "confirmNewPassword": "Підвердіть новий пароль",
       "currentPassword": "Поточний пароль",
-      "passwordHint": "Мін. 8 символів з верхньому регістрі, маленьким та цифрою",
+      "passwordHint": "Мінімум 6 символів",
       "showPassword": "Показати пароль",
       "hidePassword": "Приховати пароль",
       "capsLockOn": "Caps Lock увімкнуто"
