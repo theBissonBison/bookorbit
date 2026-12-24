@@ -4642,7 +4642,7 @@
         "usernameLabel": "Felhasználónév",
         "usernamePlaceholder": "pl. koreader",
         "password": "Jelszó",
-        "passwordPlaceholder": "Minimum 8 karakter",
+        "passwordPlaceholder": "Minimum 6 karakter",
         "defaultSort": "Alapértelmezett rendezés",
         "sortLabel": "Rendezés",
         "creating": "Létrehozás...",
@@ -7085,7 +7085,7 @@
       "confirmPassword": "Jelszó megerősítése",
       "confirmNewPassword": "Új jelszó megerősítése",
       "currentPassword": "Jelenlegi jelszó",
-      "passwordHint": "Legalább 8 karakter, kis- és nagybetűvel, valamint egy számmal",
+      "passwordHint": "Minimum 6 karakter",
       "showPassword": "Jelszó megjelenítése",
       "hidePassword": "Jelszó elrejtése",
       "capsLockOn": "A Caps Lock be van kapcsolva"

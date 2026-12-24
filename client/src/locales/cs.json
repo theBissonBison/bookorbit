@@ -2343,7 +2343,7 @@
         "usernameLabel": "Uživatelské jméno",
         "usernamePlaceholder": "např. čtečka",
         "password": "Heslo",
-        "passwordPlaceholder": "Min. 8 znaků",
+        "passwordPlaceholder": "Min. 6 znaků",
         "defaultSort": "Výchozí řazení",
         "sortLabel": "Seřadit",
         "creating": "Vytváření...",
@@ -3061,7 +3061,7 @@
       "confirmPassword": "Potvrdit heslo",
       "confirmNewPassword": "Potvrdit nové heslo",
       "currentPassword": "Aktuální heslo",
-      "passwordHint": "Min. 8 znaků s velkými písmeny, malými písmeny a číslicí"
+      "passwordHint": "Min. 6 znaků"
     },
     "errors": {
       "generic": "Něco se pokazilo. Zkuste to prosím znovu.",

@@ -3550,7 +3550,7 @@
         "usernameLabel": "Όνομα Χρήστη",
         "usernamePlaceholder": "π.χ. koreader",
         "password": "Κωδικός",
-        "passwordPlaceholder": "Ελάχ. 8 χαρακτήρες",
+        "passwordPlaceholder": "Τουλάχιστον 6 χαρακτήρες",
         "defaultSort": "Προεπιλεγμένη Ταξινόμηση",
         "sortLabel": "Ταξινόμηση",
         "creating": "Δημιουργία...",
@@ -5576,7 +5576,7 @@
       "confirmPassword": "Επιβεβαίωση κωδικού πρόσβασης",
       "confirmNewPassword": "Επιβεβαίωση νέου κωδικού πρόσβασης",
       "currentPassword": "Τρέχων κωδικός πρόσβασης",
-      "passwordHint": "Ελάχ. 8 χαρακτήρες με κεφαλαία, πεζά, και ένα ψηφίο",
+      "passwordHint": "Τουλάχιστον 6 χαρακτήρες",
       "showPassword": "Εμφάνιση κωδικού πρόσβασης",
       "hidePassword": "Απόκρυψη κωδικού πρόσβασης",
       "capsLockOn": "Το Caps Lock είναι ενεργό"

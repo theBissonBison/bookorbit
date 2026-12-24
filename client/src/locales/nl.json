@@ -3629,7 +3629,7 @@
         "usernameLabel": "Gebruikersnaam",
         "usernamePlaceholder": "bijv. koreader",
         "password": "Wachtwoord",
-        "passwordPlaceholder": "Minimaal 8 tekens",
+        "passwordPlaceholder": "Minimaal 6 tekens",
         "defaultSort": "Standaardsortering",
         "sortLabel": "Sortering",
         "creating": "Aanmaken...",
@@ -5655,7 +5655,7 @@
       "confirmPassword": "Wachtwoord bevestigen",
       "confirmNewPassword": "Nieuw wachtwoord bevestigen",
       "currentPassword": "Huidig wachtwoord",
-      "passwordHint": "Min. 8 tekens met hoofdletter, kleine letter en een cijfer",
+      "passwordHint": "Minimaal 6 tekens",
       "showPassword": "Toon wachtwoord",
       "hidePassword": "Wachtwoord verbergen",
       "capsLockOn": "Caps Lock is ingeschakeld"

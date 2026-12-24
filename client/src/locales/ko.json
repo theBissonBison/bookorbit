@@ -3311,7 +3311,7 @@
         "usernameLabel": "사용자 이름",
         "usernamePlaceholder": "예: koreader",
         "password": "비밀번호",
-        "passwordPlaceholder": "최소 8자",
+        "passwordPlaceholder": "최소 6자",
         "defaultSort": "기본 정렬",
         "sortLabel": "정렬",
         "creating": "생성 중...",
@@ -4915,7 +4915,7 @@
       "confirmPassword": "비밀번호 확인",
       "confirmNewPassword": "새 비밀번호 확인",
       "currentPassword": "현재 비밀번호",
-      "passwordHint": "최소 8자 이상. 대문자, 소문자, 숫자를 포함해야 함"
+      "passwordHint": "최소 6자"
     },
     "errors": {
       "generic": "오류가 발생했습니다. 다시 시도해 주세요.",

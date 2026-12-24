@@ -3550,7 +3550,7 @@
         "usernameLabel": "Nume",
         "usernamePlaceholder": "ex. coreader",
         "password": "Parolă",
-        "passwordPlaceholder": "Minim 8 caractere",
+        "passwordPlaceholder": "Minim 6 caractere",
         "defaultSort": "Sortare implicită",
         "sortLabel": "Sortează",
         "creating": "Creare...",
@@ -5576,7 +5576,7 @@
       "confirmPassword": "Confirmă parola",
       "confirmNewPassword": "Confirmare parolă nouă",
       "currentPassword": "Parola curentă",
-      "passwordHint": "Min. 8 caractere cu majusculă, minuscule și o cifră",
+      "passwordHint": "Minim 6 caractere",
       "showPassword": "Arată parola",
       "hidePassword": "Ascunde parola",
       "capsLockOn": "Caps Lock este pornit"
