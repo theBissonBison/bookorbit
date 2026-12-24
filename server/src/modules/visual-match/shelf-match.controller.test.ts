@@ -4,7 +4,6 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { Test } from '@nestjs/testing';
 
 import type { RequestUser } from '../../common/types/request-user';
-import { AppAttestGuard } from '../app-attest/app-attest.guard';
 import { ShelfMatchController } from './shelf-match.controller';
 import { VisualMatchService } from './visual-match.service';
 
@@ -29,10 +28,7 @@ describe('ShelfMatchController', () => {
         { provide: VisualMatchService, useValue: visualMatch },
         { provide: APP_GUARD, useClass: StubAuthGuard },
       ],
-    })
-      .overrideGuard(AppAttestGuard)
-      .useValue({ canActivate: () => true })
-      .compile();
+    }).compile();
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

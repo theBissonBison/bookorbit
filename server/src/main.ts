@@ -1,10 +1,10 @@
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ValidationPipe } from '@nestjs/common';
-import { IoAdapter } from '@nestjs/platform-socket.io';
 import { Logger } from 'nestjs-pino';
 import type { ConfigType } from '@nestjs/config';
 import { AppModule } from './app.module';
+import { ApiSocketIoAdapter } from './common/adapters/api-socket-io.adapter';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 import { join } from 'path';
 import fastifyCookie from '@fastify/cookie';
@@ -69,7 +69,7 @@ async function bootstrap() {
     done();
   });
 
-  app.useWebSocketAdapter(new IoAdapter(app));
+  app.useWebSocketAdapter(new ApiSocketIoAdapter(app));
 
   app.setGlobalPrefix('api/v1', {
     exclude: ['api/kobo/:deviceToken/(.*)', 'api/v3/(.*)', 'api/UserStorage/(.*)'],

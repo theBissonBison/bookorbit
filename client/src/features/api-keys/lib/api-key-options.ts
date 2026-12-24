@@ -23,15 +23,15 @@ export interface ExpiryChoice {
 
 /**
  * The lifetimes a new key may be given. A server cap hides every preset above it, Never included.
- * When the cap leaves no preset at the default, the server's own default (the cap itself) is
- * offered instead, so a short cap never leaves the form with nothing to choose.
+ * When no preset matches the cap, the server's own default (the cap itself) is offered as well, so a
+ * short cap never leaves the form with nothing to choose.
  */
 export function expiryChoices(maxLifetimeDays: number | null): ExpiryChoice[] {
   const choices: ExpiryChoice[] = API_KEY_EXPIRY_PRESETS.filter((days) =>
     maxLifetimeDays === null ? true : days !== null && days <= maxLifetimeDays,
   ).map((days) => ({ id: days === null ? 'never' : String(days), days, request: days }))
 
-  const serverDefault = Math.min(API_KEY_DEFAULT_EXPIRY_DAYS, maxLifetimeDays ?? API_KEY_DEFAULT_EXPIRY_DAYS)
+  const serverDefault = maxLifetimeDays ?? API_KEY_DEFAULT_EXPIRY_DAYS
   if (!choices.some((choice) => choice.days === serverDefault)) {
     choices.push({ id: 'server-default', days: serverDefault, request: undefined })
     choices.sort((a, b) => (a.days ?? Infinity) - (b.days ?? Infinity))
@@ -39,10 +39,9 @@ export function expiryChoices(maxLifetimeDays: number | null): ExpiryChoice[] {
   return choices
 }
 
-/** The choice a new key starts on: the default lifetime, or the longest one the cap allows below it. */
+/** The choice a new key starts on: the longest one offered, which is Never unless the server sets a cap. */
 export function defaultExpiryChoice(choices: readonly ExpiryChoice[]): string {
-  const fallback = choices.filter((choice) => choice.days !== null && choice.days <= API_KEY_DEFAULT_EXPIRY_DAYS).at(-1)
-  return (fallback ?? choices[0])?.id ?? 'server-default'
+  return choices.at(-1)?.id ?? 'server-default'
 }
 
 /** How the token is shown once it is gone: the prefix, an ellipsis and its last characters. */
