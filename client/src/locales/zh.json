@@ -3775,7 +3775,7 @@
         "usernameLabel": "用户名",
         "usernamePlaceholder": "例如：koreader",
         "password": "密码",
-        "passwordPlaceholder": "最小8个字符",
+        "passwordPlaceholder": "最小6个字符",
         "defaultSort": "默认排序",
         "sortLabel": "排序",
         "creating": "创建中……",
@@ -5801,7 +5801,7 @@
       "confirmPassword": "确认密码",
       "confirmNewPassword": "确认新密码",
       "currentPassword": "当前密码",
-      "passwordHint": "至少 8 个字符，带有大写、小写和数字",
+      "passwordHint": "最小6个字符",
       "showPassword": "显示密码",
       "hidePassword": "隐藏密码",
       "capsLockOn": "大写锁定已开启"

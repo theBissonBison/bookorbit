@@ -4489,7 +4489,7 @@
         "usernameLabel": "Username",
         "usernamePlaceholder": "e.g. koreader",
         "password": "Password",
-        "passwordPlaceholder": "Min 8 characters",
+        "passwordPlaceholder": "Min 6 characters",
         "defaultSort": "Default Sort",
         "sortLabel": "Sort",
         "creating": "Creating...",
@@ -6931,7 +6931,7 @@
       "confirmPassword": "Confirm password",
       "confirmNewPassword": "Confirm new password",
       "currentPassword": "Current password",
-      "passwordHint": "Min. 8 characters with uppercase, lowercase, and a digit",
+      "passwordHint": "Min 6 characters",
       "showPassword": "Show password",
       "hidePassword": "Hide password",
       "capsLockOn": "Caps Lock is on"

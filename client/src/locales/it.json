@@ -4477,7 +4477,7 @@
         "usernameLabel": "Nome utente",
         "usernamePlaceholder": "es. koreader",
         "password": "Password",
-        "passwordPlaceholder": "Minimo 8 caratteri",
+        "passwordPlaceholder": "Minimo 6 caratteri",
         "defaultSort": "Ordinamento predefinito",
         "sortLabel": "Ordina",
         "creating": "Creazione...",
@@ -6919,7 +6919,7 @@
       "confirmPassword": "Conferma la password",
       "confirmNewPassword": "Conferma la nuova password",
       "currentPassword": "Password attuale",
-      "passwordHint": "minimo 8 caratteri con maiuscolo, minuscolo e una cifra",
+      "passwordHint": "Minimo 6 caratteri",
       "showPassword": "Mostra password",
       "hidePassword": "Nascondi password",
       "capsLockOn": "Blocco Maiusc attivo"

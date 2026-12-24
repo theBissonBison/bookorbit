@@ -3776,7 +3776,7 @@
         "usernameLabel": "Nombre de usuario",
         "usernamePlaceholder": "ej. koreader",
         "password": "Contraseña",
-        "passwordPlaceholder": "Mínimo 8 caracteres",
+        "passwordPlaceholder": "Mínimo 6 caracteres",
         "defaultSort": "Orden predeterminado",
         "sortLabel": "Ordenar",
         "creating": "Creando...",
@@ -5988,7 +5988,7 @@
       "confirmPassword": "Confirmar contraseña",
       "confirmNewPassword": "Confirmar nueva contraseña",
       "currentPassword": "Contraseña actual",
-      "passwordHint": "Mín. 8 caracteres con mayúsculas, minúsculas y un dígito",
+      "passwordHint": "Mínimo 6 caracteres",
       "showPassword": "Mostrar contraseña",
       "hidePassword": "Ocultar contraseña",
       "capsLockOn": "Bloq Mayús está activado"

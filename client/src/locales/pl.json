@@ -4422,7 +4422,7 @@
         "usernameLabel": "Nazwa użytkownika",
         "usernamePlaceholder": "np. koreader",
         "password": "Hasło",
-        "passwordPlaceholder": "Min. 8 znaków",
+        "passwordPlaceholder": "Min. 6 znaków",
         "defaultSort": "Sortowanie domyślne",
         "sortLabel": "Sortuj",
         "creating": "Tworzenie...",
@@ -6666,7 +6666,7 @@
       "confirmPassword": "Potwierdź hasło",
       "confirmNewPassword": "Potwierdź nowe hasło",
       "currentPassword": "Aktualne hasło",
-      "passwordHint": "Min. 8 znaków, wielkie i małe litery oraz cyfra",
+      "passwordHint": "Min. 6 znaków",
       "showPassword": "Pokaż hasło",
       "hidePassword": "Ukryj hasło",
       "capsLockOn": "Caps Lock jest włączony"

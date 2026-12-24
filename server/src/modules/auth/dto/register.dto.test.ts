@@ -54,9 +54,9 @@ describe('RegisterDto', () => {
     await expect(failedProperties({ username: 'a'.repeat(101) })).resolves.toEqual(['username']);
   });
 
-  it('still enforces the password policy', async () => {
-    await expect(failedProperties({ password: 'alllowercase1' })).resolves.toEqual(['password']);
-    await expect(failedProperties({ password: 'Sh0rt' })).resolves.toEqual(['password']);
+  it('still enforces the password length', async () => {
+    await expect(failedProperties({ password: 'secret' })).resolves.toEqual([]);
+    await expect(failedProperties({ password: 'short' })).resolves.toEqual(['password']);
   });
 
   it('still enforces a well-formed email', async () => {

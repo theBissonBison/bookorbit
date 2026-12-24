@@ -4485,7 +4485,7 @@
         "usernameLabel": "Benutzername",
         "usernamePlaceholder": "z. B. koreader",
         "password": "Passwort",
-        "passwordPlaceholder": "Mindestens 8 Zeichen",
+        "passwordPlaceholder": "Mindestens 6 Zeichen",
         "defaultSort": "Standardsortierung",
         "sortLabel": "Sortieren",
         "creating": "Wird erstellt …",
@@ -6927,7 +6927,7 @@
       "confirmPassword": "Passwort bestätigen",
       "confirmNewPassword": "Neues Passwort bestätigen",
       "currentPassword": "Aktuelles Passwort",
-      "passwordHint": "Mind. 8 Zeichen mit Groß-, Kleinbuchstaben und einer Ziffer",
+      "passwordHint": "Mindestens 6 Zeichen",
       "showPassword": "Passwort anzeigen",
       "hidePassword": "Passwort ausblenden",
       "capsLockOn": "Feststelltaste ist aktiviert"

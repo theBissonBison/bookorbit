@@ -4446,7 +4446,7 @@
         "usernameLabel": "Nom d'utilisateur",
         "usernamePlaceholder": "par ex. coréen",
         "password": "Mot de passe",
-        "passwordPlaceholder": "Minimum 8 caractères",
+        "passwordPlaceholder": "Minimum 6 caractères",
         "defaultSort": "Tri par défaut",
         "sortLabel": "Trier",
         "creating": "Création...",
@@ -6762,7 +6762,7 @@
       "confirmPassword": "Confirmer le mot de passe",
       "confirmNewPassword": "Confirmer le nouveau mot de passe",
       "currentPassword": "Mot de passe actuel",
-      "passwordHint": "Min. 8 caractères avec majuscules, minuscules et un chiffre",
+      "passwordHint": "Minimum 6 caractères",
       "showPassword": "Afficher le mot de passe",
       "hidePassword": "Cacher le mot de passe",
       "capsLockOn": "Verrouillage majuscule activé"

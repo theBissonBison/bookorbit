@@ -4485,7 +4485,7 @@
         "usernameLabel": "Nome de usuário",
         "usernamePlaceholder": "ex: koreader",
         "password": "Senha",
-        "passwordPlaceholder": "Mín. 8 caracteres",
+        "passwordPlaceholder": "Mín. 6 caracteres",
         "defaultSort": "Ordenação Padrão",
         "sortLabel": "Ordenação",
         "creating": "Criando...",
@@ -6927,7 +6927,7 @@
       "confirmPassword": "Confirmar senha",
       "confirmNewPassword": "Confirmar nova senha",
       "currentPassword": "Senha atual",
-      "passwordHint": "Mín. de 8 caracteres com maiúscula, minúscula e um número",
+      "passwordHint": "Mín. 6 caracteres",
       "showPassword": "Mostrar senha",
       "hidePassword": "Ocultar senha",
       "capsLockOn": "O Caps Lock está ativado"
