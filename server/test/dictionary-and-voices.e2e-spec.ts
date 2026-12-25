@@ -1,4 +1,4 @@
-import type { AppInfoResponse, CreatedApiKey, DictionaryResult, TtsVoice } from '@bookorbit/types';
+import type { AppInfoResponse, CreatedApiKey, DictionaryResult, TtsVoice, WikipediaSummary } from '@bookorbit/types';
 
 import { closeE2EContext, createE2EContext, type E2EContext } from './e2e/app-harness';
 
@@ -12,6 +12,15 @@ const PAGES: Record<string, unknown> = {
   ],
   'https://en.wiktionary.org/api/rest_v1/page/definition/Hund': {
     de: [{ partOfSpeech: 'Noun', definitions: [{ definition: '<b>dog</b>', examples: ['Der <i>Hund</i> bellt.'] }] }],
+  },
+  'https://en.wiktionary.org/api/rest_v1/page/definition/lamp': {
+    en: [{ partOfSpeech: 'Noun', language: 'English', definitions: [{ definition: 'A device that gives light.' }] }],
+    nl: [{ partOfSpeech: 'Noun', language: 'Dutch', definitions: [{ definition: 'lamp' }] }],
+  },
+  'https://en.wikipedia.org/api/rest_v1/page/summary/lamp': {
+    title: 'Lamp',
+    extract: 'Lamp may refer to a source of light.',
+    content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Lamp' } },
   },
   [`${VOICE_SERVICE}/v1/audio/voices`]: { voices: [{ id: 'af_heart', name: 'af_heart' }] },
   [`${VOICE_SERVICE}/dev/captioned_speech`]: {
@@ -57,7 +66,26 @@ describe('Dictionary and voices with an API key (e2e)', { timeout: TIMEOUT }, ()
 
   it('says that it has a dictionary', async () => {
     const info = await ctx.app.inject({ method: 'GET', url: '/api/v1/app-info', headers: { 'x-api-key': fullKey } });
-    expect(info.json<AppInfoResponse>().features).toContain('dictionary');
+    expect(info.json<AppInfoResponse>().features).toEqual(expect.arrayContaining(['dictionary', 'dictionary-sources']));
+  });
+
+  it('asks one source by name', async () => {
+    const wiktionary = await lookUp('?word=lamp&source=wiktionary');
+    expect(wiktionary.statusCode, wiktionary.body).toBe(200);
+    expect(wiktionary.json<DictionaryResult>()).toMatchObject({
+      provider: 'wiktionary',
+      url: 'https://en.wiktionary.org/wiki/lamp',
+      entries: [{ language: 'English' }, { language: 'Dutch' }],
+    });
+
+    const wikipedia = await lookUp('?word=lamp&source=wikipedia', readKey);
+    expect(wikipedia.statusCode, wikipedia.body).toBe(200);
+    expect(wikipedia.json<WikipediaSummary>()).toEqual({
+      title: 'Lamp',
+      extract: 'Lamp may refer to a source of light.',
+      url: 'https://en.wikipedia.org/wiki/Lamp',
+      provider: 'wikipedia',
+    });
   });
 
   it('looks words up for a full access key and for a read key', async () => {
@@ -84,6 +112,7 @@ describe('Dictionary and voices with an API key (e2e)', { timeout: TIMEOUT }, ()
     ['a dictionary that is down', '?word=unreachable', 502, 'DICTIONARY_UNAVAILABLE'],
     ['no word', '', 400, undefined],
     ['an empty word', '?word=%20', 400, undefined],
+    ['a source it does not have', '?word=lamp&source=other', 400, undefined],
     ['a whole paragraph', `?word=${'a'.repeat(101)}`, 400, undefined],
   ])('answers %s with a clear status', async (_name, query, status, errorCode) => {
     const response = await lookUp(query);
