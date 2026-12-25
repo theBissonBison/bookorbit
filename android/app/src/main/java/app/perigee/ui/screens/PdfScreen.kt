@@ -84,6 +84,7 @@ import app.perigee.work.Downloads
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -119,14 +120,21 @@ class PagesModel(val book: Book, val source: BookFile, private val at: Int?, val
     fun open() = scope.launch {
         error = null; loading = 0f
         try {
+            val known = async { places.soon(scope) { mine, theirs -> if (at == null && store != null) late(mine, theirs) } }
             val s = PageStore(openPages(book, source) { loading = it })
-            val (mine, theirs) = places.both()
-            fun page(p: Place?): Int = p?.page?.let { it - 1 } ?: p?.percent?.takeIf { it > 0 }?.let { (it / 100 * s.source.count).roundToInt() - 1 } ?: 0
-            val from = when { at != null -> at; mine == null -> page(theirs); theirs?.at != null && mine.at != null && theirs.at.isAfter(mine.at.plusSeconds(20)) && page(theirs) != page(mine) -> { ahead = theirs; page(mine) }; else -> page(mine) }
-            mover.page = from.coerceIn(0, s.source.count - 1); store = s; loading = null
+            val (mine, theirs) = known.await()
+            opened = (at ?: choose(mine, theirs, s.source.count)).coerceIn(0, s.source.count - 1)
+            mover.page = opened; store = s; loading = null
             sitting.touch(done)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { loading = null; error = if (Api.offline.value) "This book is not on your phone, and the server can't be reached." else e.say() }
     }
+
+    private var opened = 0
+    private fun pageOf(p: Place?, count: Int): Int = p?.page?.let { it - 1 } ?: p?.percent?.takeIf { it > 0 }?.let { (it / 100 * count).roundToInt() - 1 } ?: 0
+    /** Where to open. A newer place from another device is offered, not taken, when this phone has one of its own. */
+    private fun choose(mine: Place?, theirs: Place?, count: Int): Int = when { mine == null -> pageOf(theirs, count); theirs?.at != null && mine.at != null && theirs.at.isAfter(mine.at.plusSeconds(20)) && pageOf(theirs, count) != pageOf(mine, count) -> { ahead = theirs; pageOf(mine, count) }; else -> pageOf(mine, count) }
+    /** The server's answer came after the pages were shown. Whoever has not turned one yet is taken to the right place. */
+    private fun late(mine: Place?, theirs: Place?) { val to = choose(mine, theirs, total).coerceIn(0, total - 1); if (mine == null && to != page) { if (mover.moved == 0 && page == opened) { opened = to; mover.page = to; mover.go(to) } else if (theirs != null) ahead = theirs } }
 
     fun moved() {
         sitting.touch(done)

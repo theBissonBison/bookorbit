@@ -94,9 +94,13 @@ suspend fun <T> Task<T>.wait(): T = suspendCancellableCoroutine { next -> addOnS
 data class Line(val text: String, val box: Rect, val angle: Float)
 
 /** Reads photos on the phone itself. Nothing is sent anywhere. */
+private val started by lazy { com.google.mlkit.common.MlKit.initialize(app.perigee.App.it) }
+/** The text and barcode readers are set up the first time one is needed. */
+private fun ready() { started }
+
 object Reads {
     suspend fun text(b: Bitmap): List<Line> {
-        val r = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        ready(); val r = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         return try { r.process(InputImage.fromBitmap(b, 0)).wait().textBlocks.flatMap { it.lines }.mapNotNull { l -> l.boundingBox?.let { Line(l.text, it, l.angle) } } } finally { r.close() }
     }
     /** Spines stand on their side, so a shelf is also read turned to the left and to the right. */
@@ -108,7 +112,7 @@ object Reads {
         }
         return out
     }
-    suspend fun barcode(b: Bitmap): String? { val s = BarcodeScanning.getClient(); return try { s.process(InputImage.fromBitmap(b, 0)).wait().firstNotNullOfOrNull { it.rawValue } } finally { s.close() } }
+    suspend fun barcode(b: Bitmap): String? { ready(); val s = BarcodeScanning.getClient(); return try { s.process(InputImage.fromBitmap(b, 0)).wait().firstNotNullOfOrNull { it.rawValue } } finally { s.close() } }
 
     /** A photo from the phone, upright and not larger than needed. */
     suspend fun load(context: Context, uri: Uri, max: Int = 2400): Bitmap = withContext(Dispatchers.IO) {
@@ -148,7 +152,7 @@ fun CameraView(shutter: Shutter, modifier: Modifier = Modifier, codes: Boolean =
     val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     DisposableEffect(owner, codes) {
         val work = Executors.newSingleThreadExecutor(); val main = ContextCompat.getMainExecutor(context)
-        val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_CODE_128, Barcode.FORMAT_QR_CODE).build())
+        ready(); val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_CODE_128, Barcode.FORMAT_QR_CODE).build())
         var provider: ProcessCameraProvider? = null; var gone = false
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({

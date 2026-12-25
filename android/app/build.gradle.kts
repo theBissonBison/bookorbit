@@ -21,8 +21,8 @@ android {
         minSdk = 26
         // 37 brings a permission for the home network, which many servers are on. Raise this together with asking for it.
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // A build with the address filled in: ./gradlew assembleRelease -PserverUrl=https://books.example.com
         buildConfigField("String", "SERVER_URL", "\"${providers.gradleProperty("serverUrl").getOrElse("")}\"")
@@ -42,8 +42,10 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // -PforProfile keeps the names, for recording which code the start needs. See tools/profile.sh.
+            val named = providers.gradleProperty("forProfile").isPresent
+            isMinifyEnabled = !named
+            isShrinkResources = !named
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
@@ -89,6 +91,8 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
+    // Hands Android the list of code the start needs, so that it is compiled ahead of time. Without a store in between, nobody else does.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")

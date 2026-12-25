@@ -1,31 +1,17 @@
 package app.perigee.reader
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Color
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.view.ActionMode
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
-import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.webkit.WebViewAssetLoader
 import app.perigee.App
-import app.perigee.BuildConfig
 import app.perigee.core.Bus
 import app.perigee.core.Db
 import app.perigee.core.EMPTY
@@ -72,6 +58,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,7 +80,7 @@ data class Match(val cfi: String, val pre: String, val hit: String, val post: St
 /** The first WebView that knows everything the page engine uses. */
 private const val WEBVIEW = 99
 
-class EbookModel(override val book: Book, val source: BookFile, private val at: String?, val scope: CoroutineScope, private var heardUpTo: Double? = null) : Script {
+class EbookModel(override val book: Book, val source: BookFile, private val at: String?, val scope: CoroutineScope, private var heardUpTo: Double? = null) : Script, Print {
     override val file: Int get() = source.id
     val prefs = ReaderPrefs("epub", source.id, EPUB_SERVER, EPUB_PHONE, Prefs.epubExtraDefaults)
     private val places = Places(book.id, source.id)
@@ -132,7 +120,6 @@ class EbookModel(override val book: Book, val source: BookFile, private val at: 
     var onTap: (Float, Float) -> Unit = { _, _ -> }
     var onSwipe: (Boolean) -> Unit = { }
 
-    private var pageLoaded = CompletableDeferred<Unit>()
     private val answers = ConcurrentHashMap<String, CompletableDeferred<JsonElement?>>()
     private var local: File? = null
     private var saver: Job? = null
@@ -140,7 +127,6 @@ class EbookModel(override val book: Book, val source: BookFile, private val at: 
     private var styleSent: String? = null
     private var narration: Map<Int, List<Narration>>? = null
     private var searchId = 0
-    var web: WebView? = null; private set
 
     init {
         scope.launch { prefs.load(); restyle() }
@@ -159,63 +145,36 @@ class EbookModel(override val book: Book, val source: BookFile, private val at: 
 
     // The page
 
-    private val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(App.it))
-        .addPathHandler("/book/") { local?.let { WebResourceResponse("application/octet-stream", null, it.inputStream()) } }
-        .addPathHandler("/font/") { path -> font(path)?.let { WebResourceResponse("font/ttf", null, 200, "OK", mapOf("Access-Control-Allow-Origin" to "*"), it.inputStream()) } }.build()
-
     /** Fonts the user uploaded, or the server offers, are kept on the phone once used. */
-    private fun font(path: String): File? {
+    private fun fontFile(path: String): File? {
         val f = File(File(App.it.filesDir, "fonts").apply { mkdirs() }, path.replace('/', '-'))
         if (!f.exists()) runCatching { kotlinx.coroutines.runBlocking { Api.file("/" + path.replaceFirst("user/", "fonts/").replaceFirst("server/", "server-fonts/") + "/file", f) } }
         return f.takeIf { it.exists() }
     }
 
-    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    private var paper: Paper? = null
+    val web: WebView? get() = paper?.web
+
+    override fun file(): java.io.InputStream? = local?.inputStream()
+    override fun font(path: String): java.io.InputStream? = fontFile(path)?.inputStream()
+    override fun torn() {
+        paper?.web?.let { holder?.removeView(it) }; paper = null
+        // While a book opens, this is the doing of the one before it. A fresh page will do better.
+        if (!ready && !again) { again = true; start() } else { ready = false; error = "The page stopped working. Try again." }
+    }
+    private var again = false
+
+    /** Where the page lies on the screen. It stays when the page itself has to be replaced. */
+    private var holder: FrameLayout? = null
+    private fun sheet(): Paper = paper ?: Paper.take(App.it).also { it.print = this; paper = it; holder?.addView(it.web) }
     fun attach(context: Context): View {
-        web?.let { (it.parent as? ViewGroup)?.removeView(it); return it }
-        val w = object : WebView(context.applicationContext) {
-            // The app draws its own bar for selected text. The phone's handles stay.
-            override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? = super.startActionMode(Quiet(callback), type)
-            override fun startActionMode(callback: ActionMode.Callback): ActionMode? = super.startActionMode(Quiet(callback))
-        }
-        w.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        w.setBackgroundColor(Color.TRANSPARENT)
-        w.isVerticalScrollBarEnabled = false; w.isHorizontalScrollBarEnabled = false; w.overScrollMode = View.OVER_SCROLL_NEVER
-        w.settings.apply { javaScriptEnabled = true; domStorageEnabled = false; allowFileAccess = false; allowContentAccess = false; cacheMode = WebSettings.LOAD_NO_CACHE; textZoom = 100; setSupportZoom(false); setGeolocationEnabled(false); mediaPlaybackRequiresUserGesture = true }
-        w.addJavascriptInterface(Host(), "Host")
-        w.webViewClient = object : WebViewClient() {
-            // Everything comes from the app itself. A book that asks for something on the internet gets nothing.
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = engine(request.url) ?: loader.shouldInterceptRequest(request.url) ?: if (request.url.scheme == "blob" || request.url.scheme == "data") null else WebResourceResponse("text/plain", null, 404, "Not found", emptyMap(), "".byteInputStream())
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { web = null; error = "The page stopped working. Open the book again."; return true }
-        }
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        w.loadUrl("https://appassets.androidplatform.net/assets/reader/index.html")
-        web = w
-        scope.launch { start() }
-        return w
+        val first = holder == null; holder?.removeAllViews(); val h = FrameLayout(context); holder = h
+        paper?.let { h.addView(it.web) } ?: sheet()
+        if (first) start()
+        return h
     }
 
-    /** The page engine with its corrections. When they no longer fit, the page gets the original. */
-    private fun engine(url: android.net.Uri): WebResourceResponse? {
-        val path = url.path?.takeIf(Engine::fixes) ?: return null
-        val text = runCatching { Engine.fix(App.it.assets.open(path.removePrefix("/assets/")).use { it.readBytes().decodeToString() }) }.getOrNull() ?: return null
-        return WebResourceResponse("text/javascript", "utf-8", text.byteInputStream())
-    }
-
-    private class Quiet(private val real: ActionMode.Callback) : ActionMode.Callback2() {
-        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean { real.onCreateActionMode(mode, menu); menu.clear(); return true }
-        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean { menu.clear(); return true }
-        override fun onActionItemClicked(mode: ActionMode, item: MenuItem) = false
-        override fun onDestroyActionMode(mode: ActionMode) = real.onDestroyActionMode(mode)
-    }
-
-    private inner class Host {
-        private val main = Handler(Looper.getMainLooper())
-        @JavascriptInterface fun post(type: String, data: String) { main.post { heard(type, parseObj(data)) } }
-    }
-
-    fun js(code: String) { if (pageLoaded.isCompleted) web?.evaluateJavascript(code, null) }
+    fun js(code: String) { paper?.let { if (it.ready.isCompleted) it.web.evaluateJavascript(code, null) } }
     private suspend fun ask(code: (String) -> String, wait: Long = 20_000): JsonElement? {
         val call = "c${System.nanoTime()}"
         val answer = CompletableDeferred<JsonElement?>()
@@ -224,16 +183,19 @@ class EbookModel(override val book: Book, val source: BookFile, private val at: 
         return withTimeoutOrNull(wait) { answer.await() }.also { answers.remove(call) }
     }
 
-    fun start() = scope.launch {
+    private var opening: Job? = null
+    fun start() { opening?.cancel(); opening = scope.launch { open() } }
+    private suspend fun open() = coroutineScope {
         error = null
         try {
             loading = 0f
-            val f = BookFiles.open(book, source) { loading = it }
-            local = f
+            val known = async { places.soon(scope, ::late) }
+            local = BookFiles.open(book, source) { loading = it }
             loading = null
-            pageLoaded.await()
-            val (mine, theirs) = places.both()
-            val target = when { at != null -> null; mine == null -> theirs; theirs?.at != null && mine.at != null && theirs.at.isAfter(mine.at.plusSeconds(20)) && kotlin.math.abs(theirs.percent - mine.percent) > 1 -> { ahead = theirs; mine }; else -> mine }
+            val page = sheet()
+            if (withTimeoutOrNull(20_000) { page.ready.await() } == null) { page.stop(); throw java.io.IOException("The page stopped working. Try again.") }
+            val (mine, theirs) = known.await()
+            val target = if (at != null) null else choose(mine, theirs)
             val jump = at?.takeIf { !it.startsWith("%") }
             val look = settings()
             styleSent = look.toString()
@@ -244,6 +206,18 @@ class EbookModel(override val book: Book, val source: BookFile, private val at: 
         } catch (e: CancellationException) { throw e } catch (e: Exception) { loading = null; error = if (Api.offline.value) "This book is not on your phone, and the server can't be reached." else e.say() }
     }
 
+    /** Where to open. A newer place from another device is offered, not taken, when this phone has one of its own. */
+    private fun choose(mine: Place?, theirs: Place?): Place? = when { mine == null -> theirs; theirs?.at != null && mine.at != null && theirs.at.isAfter(mine.at.plusSeconds(20)) && kotlin.math.abs(theirs.percent - mine.percent) > 1 -> { ahead = theirs; mine }; else -> mine }
+
+    /** The server's answer came after the book was opened at the place known here. */
+    private fun late(mine: Place?, theirs: Place?) {
+        if (at != null) return
+        // Once a page was turned, the reader is somewhere on purpose.
+        val still = here.cfi == null || here.cfi == openedAt
+        if (mine != null) { choose(mine, theirs) } else if (theirs == null) { if (still) js("R.goFraction(0)") } else if (kotlin.math.abs(theirs.percent - here.fraction * 100) > .5) { if (!still) ahead = theirs else if (theirs.cfi != null) js("R.goTo(${theirs.cfi.toJson()})") else js("R.goFraction(${theirs.percent / 100})") }
+    }
+    private var openedAt: String? = null
+
     /** Ebooks are drawn by the phone's own WebView, which is updated through the Play Store, apart from Android itself. */
     private fun tooOld(): String? {
         val name = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(App.it)?.versionName ?: return null
@@ -251,12 +225,13 @@ class EbookModel(override val book: Book, val source: BookFile, private val at: 
         return if (version >= WEBVIEW) null else "Ebooks need a newer version of Android System WebView. This phone has version $version, and $WEBVIEW or later is needed. Update it, or Chrome, in the Play Store and open the book again. PDFs, comics and audiobooks work without it."
     }
 
-    private fun heard(type: String, d: J) {
+    override fun heard(type: String, data: J) {
+        val d = data
         when (type) {
-            "ready" -> pageLoaded.complete(Unit)
             "error" -> { BookFiles.forget(source); error = tooOld() ?: "This book could not be opened. ${d.str("message")}"; loading = null }
             "answer" -> answers.remove(d.str("call"))?.complete(d["value"])
             "opened" -> {
+                again = false
                 toc = d.a("toc").map { TocRow(it.str("label").ifBlank { "Untitled" }, it.s("href"), it.int("depth"), it.int("index", -1), it.int("minutes")) }
                 landmarks = d.a("landmarks").mapNotNull { l -> l.s("href")?.let { h -> landmarkName(l.str("type"), l.str("label")) to h } }.distinctBy { it.first }
                 ticks = d.dl("ticks").map { it.toFloat() }
@@ -292,7 +267,7 @@ class EbookModel(override val book: Book, val source: BookFile, private val at: 
         val p = if (here.end) 100.0 else here.fraction * 100
         sitting.touch(p)
         // Opening, and settling once the fonts are there or the text size changed, is not reading.
-        if (d.str("reason") in setOf("open", "anchor")) return
+        if (d.str("reason") in setOf("open", "anchor")) { openedAt = here.cfi; return }
         saver?.cancel()
         saver = scope.launch { places.save(Place(p, here.cfi), false); delay(2500); places.save(Place(p, here.cfi), true) }
         if (here.end) Downloads.finished(book.id)
@@ -305,8 +280,9 @@ class EbookModel(override val book: Book, val source: BookFile, private val at: 
         saveNow()
         sitting.pause()
         if (Speech.script === this) Speech.stop()
-        web?.let { w -> (w.parent as? ViewGroup)?.removeView(w); w.loadUrl("about:blank"); w.destroy() }
-        web = null
+        paper?.let { holder?.removeAllViews(); it.away() }; paper = null; holder = null
+        // Many go on reading soon, this book or another.
+        app.perigee.core.AppScope.launch { delay(3000); Paper.lay() }
     }
 
     // Moving

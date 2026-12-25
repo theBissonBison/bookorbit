@@ -128,7 +128,7 @@ class Shelf(private val scope: CoroutineScope, private val path: () -> String, p
         job = scope.launch {
             busy = true
             try {
-                if (first) runCatching { withContext(FromCache()) { Books.page(path(), body(0)) } }.onSuccess { if (books.isEmpty()) { books += it.items; total = it.total } }
+                if (first || total < 0) runCatching { withContext(FromCache()) { Books.page(path(), body(0)) } }.onSuccess { if (books.isEmpty()) { books += it.items; total = it.total } }
                 // Refreshing keeps as many books as were on screen, so the place in the list is not lost.
                 val pages = if (keep) (books.size / Books.PAGE).coerceAtLeast(1) else 1
                 val fresh = ArrayList<Book>()
@@ -154,6 +154,9 @@ class Shelf(private val scope: CoroutineScope, private val path: () -> String, p
     var picked by mutableStateOf<Set<Int>?>(null)
     fun pick(id: Int) { val p = picked ?: return; picked = if (id in p) p - id else p + id }
 }
+
+/** A page of what the Library shows when it opens. */
+suspend fun libraryFirst(page: Int = 0): List<Book> = Books.page(Prefs.libraryId.value.let { if (it > 0) "/libraries/$it/books" else "/books/query" }, Books.body(page, Sort(Prefs.libSort.value, Prefs.libDir.value), collapse = Prefs.libGroup.value)).items
 
 class LibraryModel(val e: Entry) {
     var library by mutableIntStateOf(Prefs.libraryId.value)
@@ -427,7 +430,7 @@ class Paged(private val scope: CoroutineScope, private val load: suspend (page: 
         job = scope.launch {
             busy = true
             try {
-                if (first) runCatching { withContext(FromCache()) { load(0, q) } }.onSuccess { if (items.isEmpty()) { items += it.a("items"); total = it.int("total") } }
+                if (first || total < 0) runCatching { withContext(FromCache()) { load(0, q) } }.onSuccess { if (items.isEmpty()) { items += it.a("items"); total = it.int("total") } }
                 val r = load(0, q); page = 0; items.clear(); items += r.a("items"); total = r.int("total"); info = r; error = null
             } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e } finally { busy = false }
         }

@@ -40,19 +40,23 @@ object Net {
 
     fun watch(context: Context) {
         val manager = context.getSystemService(ConnectivityManager::class.java)
+        // Android reports the network that was there all along as if it were new. Acting on that would load every screen a second time.
+        var known: Network? = manager.activeNetwork
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                if (network == known) { connected.value = true; Api.networkIs(true); return }
+                known = network
                 Server.networkChanged()
                 connected.value = true; Api.networkIs(true)
                 AppScope.launch { Outbox.flush(); Live.close(); Bus.send(Event.Resume) }
             }
-            override fun onLost(network: Network) { connected.value = false; Api.networkIs(false) }
+            override fun onLost(network: Network) { known = null; connected.value = false; Api.networkIs(false) }
             override fun onCapabilitiesChanged(network: Network, c: NetworkCapabilities) {
                 val now = !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                 if (metered.value != now) { metered.value = now; Bus.send(Event.Transfers) }
             }
         })
-        connected.value = manager.activeNetwork != null; Api.networkIs(connected.value)
+        connected.value = known != null; Api.networkIs(connected.value)
         metered.value = manager.isActiveNetworkMetered && manager.activeNetwork != null
     }
 }

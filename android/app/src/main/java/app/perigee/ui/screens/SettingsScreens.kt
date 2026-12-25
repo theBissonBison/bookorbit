@@ -73,10 +73,13 @@ import app.perigee.ui.theme.finish
 import app.perigee.ui.theme.isDark
 import app.perigee.ui.theme.pal
 import app.perigee.ui.theme.wallpaperColours
+import app.perigee.work.Ahead
 import app.perigee.work.Downloads
 import app.perigee.work.Uploads
 import coil3.SingletonImageLoader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 const val ISSUES = "https://github.com/theBissonBison/bookorbit/issues"
@@ -126,6 +129,11 @@ private fun SettingsPage(e: Entry) {
         }
         Footnote("For books, PDFs and comics on this phone. These never leave it.")
         GroupLabel("Downloads"); Card { ToggleRow("Download over mobile data", Prefs.downloadMobile.now(), "When off, downloads wait for Wi-Fi.") { Prefs.downloadMobile.value = it; Downloads.schedule(true) } }
+        GroupLabel("Quick opening"); Card {
+            var kept by remember { mutableStateOf<Long?>(null) }; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { kept = withContext(Dispatchers.IO) { Ahead.size() } }
+            ToggleRow("Get books ready", Prefs.getReady.now(), "Keeps the books you're reading, and the next hours of your audiobooks, on this phone so they open at once. Uses Wi-Fi, and only while there is room.") { Prefs.getReady.value = it; if (!it) Ahead.stop() }; Line()
+            ActionRow("Clear", Lu.Trash2, kept?.let { "${bytes(it)} kept for quick opening. Your downloads stay." } ?: "Your downloads stay.") { scope.launch { Ahead.clear(); kept = Ahead.size() } }
+        }
         GroupLabel("Automatic downloads"); Card {
             val auto = Prefs.autoDownload.now()
             ToggleRow("Download books when opened", auto) { Prefs.autoDownload.value = it }; Line(); ToggleRow("Include audiobooks", Prefs.autoAudio.now(), enabled = auto) { Prefs.autoAudio.value = it }; Line(); ToggleRow("Remove when finished", Prefs.autoRemove.now(), enabled = auto) { Prefs.autoRemove.value = it }

@@ -1,7 +1,7 @@
 # Function audit
 
 Every function of the build spec (screens, buttons, menus, server calls) was compared with the app, and then tried. This file says how each one was checked, and
-what was not. Last run: December 25, 2026, version 1.0.0.
+what was not. Last run: December 25, 2026, version 1.1.0.
 
 ## How
 
@@ -36,7 +36,7 @@ what was not. Last run: December 25, 2026, version 1.0.0.
 | | Editions and suggestions for them, email, files, chapters, timeline | Hand |
 | Editing | Fields, locks, saving, provider search with comparison | Hand |
 | Ebooks | Opening epub, azw3 and fb2, turning, exact places, themes, layouts, search, contents, highlights, bookmarks, the end page | Auto |
-| | Notes, look-up, your own dictionary, vocabulary | Auto |
+| | Notes, look-up in Dictionary, Wikipedia and Wiktionary, your own dictionary, vocabulary | Auto |
 | | Page curl, night theme, automatic page turn, print page numbers | Hand |
 | | mobi, azw, kepub | No: the same engine and path as azw3 and epub |
 | Find Your Page | From a photo of a page | Auto |
@@ -75,9 +75,9 @@ Every group of tests ran on both systems, with the signed release build. The des
 
 | Server | Result |
 |---|---|
-| This fork | Everything |
-| BookOrbit 3.13.0 with this fork's changes (branch `release/3.13.0-full-api`) | Everything. The normal groups ran against it as well |
-| Original BookOrbit 3.13.0 | Everything that server opens to API keys, see [README.md](README.md#which-server) |
+| BookOrbit 3.13.0 with this fork's changes (release `v3.13.0-full-api.2`) | Everything. All groups ran against it |
+| This fork's `main` with [pull request 1](https://github.com/theBissonBison/bookorbit/pull/1) | Everything. Last tried with 1.0.0 |
+| Original BookOrbit 3.13.0 | Everything that server opens to API keys, see [README.md](README.md#which-server). Last tried with 1.0.0 |
 
 Not tried: a real phone, a tablet or a folding phone in the hand, and the changed Android versions of phone makers.
 
@@ -97,7 +97,51 @@ The list is long, so only the ones a reader would have noticed:
 - The playback notification had no cover.
 - Pressing "+" for the text size several times in one place only switched between two sizes, because a reset arrow appeared under the finger.
 - On the bookshelf look of the Home screen, the titles on the spines were cut off after a few letters.
+- A new achievement took the screen in the middle of a word somebody was typing, with the keyboard over it. It waits now.
+- After signing out, the pages of the account stayed in memory, and the next one saw them for a moment.
+- Covers without a title under them had no name for a screen reader.
 - A reading session added by hand without a percentage was shown as "at 0%", and tapping it would have gone there.
+
+## Speed
+
+Version 1.0.0 against 1.1.0, on the same emulated Android 16 phone, with the same server and books as large as real ones (11 MB ebook, 20 MB PDF, 30 MB comic, audiobooks of
+8 and 11 hours whose index stands at the end of the file). "Away" is a line with 150 ms delay and 1.2 MB a second, "home" one with 20 ms and 6 MB a second. Measured from the touch
+until a thing can be seen or heard, the middle of several runs, by `SpeedTest`. A phone draws much faster than an emulator without a graphics chip, so on a real phone every
+number is smaller.
+
+| What a person waits for | 1.0.0 | 1.1.0 |
+|---|---|---|
+| Opening the app until books show, away | 2.4 s | 1.9 s |
+| The same when the server does not answer | Never | 1.9 s |
+| Of that, the app's own work. The rest is the emulator drawing without a graphics chip | about 1.35 s | 0.37 s |
+| An ebook opened for the first time on this phone, away (11 MB, 2.5 MB, small) | 12.4, 4.6, 3.0 s | 1.5, 0.8, 0.8 s |
+| A 20 MB PDF for the first time, away | 17.7 s | 0.5 s |
+| A comic for the first time, away | 0.9 s | 0.6 s |
+| An ebook opened before, at home | 3.7 s | 1.1 s |
+| The same, away | 3.0 s | 1.3 s |
+| A chapter that is not loaded yet (time marks inside the reading page) | 1.3 s | 0.1 to 0.2 s |
+| An audiobook until it sounds, away, first time | 4.9 s | 0.9 s |
+| The same, again | 4.9 s | 0.7 s |
+| The page of a book for the first time, away | 0.7 s | 0.5 s |
+| The Library for the first time after a start, home and away | 0.9, 0.8 s | 1.0, 0.9 s |
+
+"First time" in 1.1.0 means a book in progress that nobody opened on this phone, half a minute after signing in. Any other book still has to arrive when it is opened,
+as before. The Library is the one thing that did not get faster: both versions show their saved copy.
+
+What made 1.0.0 slow, in the order of how much it cost:
+
+| Found | Now |
+|---|---|
+| The reading page refused every link, also the one with which the engine loads a chapter. The engine then waited a second and took another way, for each chapter | Chapters load directly |
+| Home threw its saved copy away before it was shown, because a second load for pinned shelves ended the first one. Without an answer from the server it stayed empty | The saved copy is read while Android still builds the window, and is part of the first picture |
+| Books, comics and sound were fetched when they were opened | Those in progress are there already. Sound that was heard or fetched stays while there is room |
+| Opening a book or an audiobook waited for up to three answers from the server, one after another | It opens with what is known and follows when the answer comes |
+| Every start loaded Home up to three times: when it opened, when Android reported the network that was there all along, and when the app counted as "back" | Once |
+| Up to sixty covers stood in the same queue as the answers screens wait for | A queue each |
+| Every request of a screen asked for the server's identity by itself | One question for all |
+| With an address for home and one for outside, the first was given eight seconds to answer | Both are asked, and the first to answer is used |
+| Decrypting the key, the background worker, the text recognition and the audiobook player were all set up before the first picture | Beside it, or when they are needed |
+| An answer that had not changed was taken apart, saved and drawn again | It is recognised by its text |
 
 ## Destructive tests
 
@@ -114,7 +158,10 @@ The groups are described in [README.md](README.md#destructive-tests). They found
 | A downloaded book that was damaged or deleted on the phone | It would not open until the download was removed by hand | It opens from the server, and the download is repaired |
 | A comic page that arrived damaged | The damaged picture was kept | It is fetched again at the next look |
 | A book with thousands of elements inside each other | Android's web engine, a process of its own, gave up on Android 17 | Nothing to fix: the app says that the page stopped working, and lives on |
+| Closing a book with one word of 300,000 letters | Android's web engine went on calculating, and the next book had to wait for it | A page that doesn't answer when its book is closed is ended |
+| Android ending its web engine while a book is open | The app said so, but "Try again" did nothing | It opens the book again at the same page |
 | PDF pages with a size of zero or several metres | Division by zero, or more memory than the phone has | Drawn smaller, or in the shape of a sheet of paper |
+| Sound, books and pages kept for speed turned into noise, cut in half, emptied or deleted, also while a book plays | Found by review, before any test: spoiled sound would have failed at every try | Thrown away once and fetched again |
 
 What held from the start: kills at random moments, a full disk, no memory, a fluttering network, wrong clocks, a spoiled database and settings, screens
 from 320 x 480 to 2560 x 1600, text twice as large, six other languages with two written right to left, 17,500 random touches, and links from other apps.

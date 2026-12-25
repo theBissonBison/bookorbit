@@ -65,6 +65,27 @@ class ServerTest {
         get("${Server.BASE}/x").use { assertEquals("""{"from":"one"}""", it.body.string()) }
         assertEquals(away.url("/").toString().trimEnd('/'), Server.current.value?.url)
     }
+    @Test fun manyAtOnceShareOneProof() {
+        val asked = java.util.concurrent.atomic.AtomicInteger(); val plain = answers("one")
+        home.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse { if (request.path!!.endsWith("/server-identity")) { asked.incrementAndGet(); Thread.sleep(250) }; return plain.dispatch(request) } }
+        use("one", home.url("/").toString()); val codes = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+        List(16) { i -> kotlin.concurrent.thread { get("${Server.BASE}/books/$i").use { codes += it.code } } }.forEach { it.join() }
+        assertEquals(List(16) { 200 }, codes.toList()); assertEquals(1, asked.get())
+    }
+    @Test fun theOneWhoAsksMayLeave() {
+        val asked = java.util.concurrent.atomic.AtomicInteger(); val plain = answers("one")
+        home.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse { if (request.path!!.endsWith("/server-identity") && asked.incrementAndGet() == 1) Thread.sleep(700); return plain.dispatch(request) } }
+        use("one", home.url("/").toString()); val first = http.newCall(Request.Builder().url("${Server.BASE}/a").build()); val gone = kotlin.concurrent.thread { runCatching { first.execute() } }; Thread.sleep(200)
+        var code = 0; val second = kotlin.concurrent.thread { get("${Server.BASE}/b").use { code = it.code } }; Thread.sleep(150); first.cancel(); gone.join(); second.join(5000); assertEquals(200, code)
+    }
+    @Test fun aSilentAddressDoesNotHoldUpTheOther() {
+        home.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE) }
+        away.dispatcher = answers("one"); use("one", home.url("/").toString(), away.url("/").toString()); val from = System.nanoTime()
+        get("${Server.BASE}/x").use { assertEquals(200, it.code) }; val ms = (System.nanoTime() - from) / 1_000_000
+        assertTrue("$ms ms", ms < 2500); assertEquals(away.url("/").toString().trimEnd('/'), Server.current.value?.url)
+    }
+    @Test fun theFirstAddressIsUsedWhenBothAnswer() { home.dispatcher = answers("one"); away.dispatcher = answers("one"); use("one", home.url("/").toString(), away.url("/").toString()); get("${Server.BASE}/x").close(); assertEquals(home.url("/").toString().trimEnd('/'), Server.current.value?.url) }
+    @Test fun noneOfTheAddressesAnswers() { val a = home.url("/").toString(); val b = away.url("/").toString(); home.shutdown(); away.shutdown(); use("one", a, b); assertThrows(Offline::class.java) { get("${Server.BASE}/x") } }
     @Test fun anErrorAnswerIsNotSentTwice() { home.dispatcher = answers("one", 500); away.dispatcher = answers("one"); use("one", home.url("/").toString(), away.url("/").toString()); get("${Server.BASE}/x").use { assertEquals(500, it.code) }; assertEquals(0, away.requestCount) }
 
     @Test fun typedAddresses() {

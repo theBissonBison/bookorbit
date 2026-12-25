@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -23,7 +24,11 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
 /** One way to reach the server, with extra headers for a login wall in front of it. */
@@ -87,14 +92,48 @@ object Server {
 
     internal fun order(): List<Address> = current.value?.let { c -> listOf(c) + addresses.value.filter { it != c } } ?: addresses.value
 
-    internal fun prove(address: Address, chain: Interceptor.Chain): Boolean {
-        if (address.url in proven) return true
-        val request = Request.Builder().url(address.http.newBuilder().encodedPath(address.http.encodedPath.trimEnd('/') + "/api/v1/server-identity").build())
-        address.headers.forEach { (k, v) -> request.header(k, v) }
-        val identity = chain.proceed(request.build()).use { if (it.isSuccessful) parseObj(it.body.string()) else JsonObject(emptyMap()) }
-        val same = identity.s("product") == "bookorbit" && identity.s("instanceId") == instanceId
-        if (same) proven += address.url
-        return same
+    private fun whoAreYou(address: Address): Request = Request.Builder().url(address.http.newBuilder().encodedPath(address.http.encodedPath.trimEnd('/') + "/api/v1/server-identity").build())
+        .apply { address.headers.forEach { (k, v) -> header(k, v) } }.build()
+    private fun isOurs(answer: Response): Boolean = answer.use { if (it.isSuccessful) parseObj(it.body.string()) else JsonObject(emptyMap()) }.let { it.s("product") == "bookorbit" && it.s("instanceId") == instanceId }
+
+    private class Dropped : IOException("The one who asked went away")
+    private val asking = ConcurrentHashMap<String, CompletableFuture<Boolean>>()
+    /** Everything a screen asks for at once shares one answer to a question, instead of each asking for itself. */
+    private fun once(question: String, chain: Interceptor.Chain, ask: () -> Boolean): Boolean {
+        while (true) {
+            val mine = CompletableFuture<Boolean>()
+            val theirs = asking.putIfAbsent(question, mine)
+            if (theirs != null) try { return theirs.get() } catch (e: ExecutionException) { if (e.cause is Dropped && !chain.call().isCanceled()) continue; throw e.cause as? IOException ?: IOException(e.cause) }
+            try { return ask().also(mine::complete) } catch (e: IOException) { mine.completeExceptionally(if (chain.call().isCanceled()) Dropped() else e); throw e } finally { asking.remove(question, mine); mine.completeExceptionally(Dropped()) }
+        }
+    }
+
+    internal fun prove(address: Address, chain: Interceptor.Chain): Boolean = address.url in proven || once(address.url, chain) {
+        address.url in proven || isOurs(chain.proceed(whoAreYou(address))).also { if (it) proven += address.url }
+    }
+
+    private val scouts by lazy { OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build() }
+
+    /**
+     * With several addresses, the one for home gives no answer away from home, and waiting for it would take many seconds.
+     * So all are asked, each a moment after the one before it, and the first to prove itself is used. False when none did.
+     */
+    internal fun scout(chain: Interceptor.Chain): Boolean {
+        val all = order()
+        if (all.size < 2 || all.any { it.url in proven }) return true
+        return once("which", chain) {
+            if (all.any { it.url in proven }) return@once true
+            val results = LinkedBlockingQueue<Pair<Address, Boolean>>()
+            val stop = java.util.concurrent.atomic.AtomicBoolean()
+            all.forEachIndexed { i, a ->
+                kotlin.concurrent.thread(name = "scout $i", isDaemon = true) {
+                    if (i > 0) Thread.sleep(300L * i)
+                    results += a to (!stop.get() && runCatching { isOurs(scouts.newCall(whoAreYou(a)).execute()) }.getOrDefault(false))
+                }
+            }
+            repeat(all.size) { val (a, ok) = results.poll(12, TimeUnit.SECONDS) ?: return@repeat; answered(a, ok); if (ok) { stop.set(true); proven += a.url; return@once true } }
+            false
+        }
     }
 
     internal fun answered(address: Address, ok: Boolean) {
@@ -136,6 +175,7 @@ class ServerInterceptor(private val credentials: Credentials) : Interceptor {
         val request = chain.request()
         if (request.url.host != Server.HOST || !request.url.encodedPath.startsWith("/api/")) throw IOException("Refused: only the BookOrbit server's /api is ever contacted")
         var last: IOException? = null
+        if (!Server.scout(chain)) throw Offline(IOException("No address answered"))
         for (address in Server.order()) {
             try {
                 if (!Server.prove(address, chain)) {

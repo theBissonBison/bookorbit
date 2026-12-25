@@ -55,9 +55,11 @@ class MoreTest : Base() {
     @Test fun l_shakingAndSideways() { for (t in listOf("Library", "Search", "Downloads", "More", "Home")) { Phone.turn(true); tab(t); Thread.sleep(700); noTrouble() }; Phone.turn(false) }
     @Test fun m_aDictionaryOfOnesOwn() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
-        Server.reset("The Drowned Bell"); read("The Drowned Bell"); hide(); val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .5).toInt(), s.x / 2, (s.y * .5).toInt(), 850); Phone.tap("Look up"); Phone.need("Your dictionaries", 10.0)
+        Server.reset("The Drowned Bell"); read("The Drowned Bell"); hide(); val s = Phone.size(); var spot = .5
+        // A finger may land on a full stop. Then it tries a line further down.
+        while (true) { Phone.swipe(s.x / 2, (s.y * spot).toInt(), s.x / 2, (s.y * spot).toInt(), 850); Phone.tap("Look up"); Phone.need("Your dictionaries", 10.0); Thread.sleep(900); if (Phone.nodes().none { Regex("^\\P{L}+$").matches(it.text) && it.box.centerX() in (s.x * .4).toInt()..(s.x * .6).toInt() }) break; Phone.tap("Done"); Thread.sleep(700); spot += .035; check(spot < .7) { "No word to look up" } }
         // The pronunciation may stand below the word.
-        val word = Phone.nodes().filter { it.box.top < s.y * .25 && it.box.centerX() in (s.x * .3).toInt()..(s.x * .7).toInt() }.firstNotNullOf { Regex("^\\p{L}[\\p{L}'’-]*(?=$|[\\s,])").find(it.text)?.value?.takeIf { w -> w != "Chapter" } }
+        val word = eventually("The word at the top of the sheet") { Phone.nodes().filter { it.box.top < s.y * .25 && it.box.centerX() in (s.x * .3).toInt()..(s.x * .7).toInt() }.firstNotNullOfOrNull { Regex("^\\p{L}[\\p{L}'’-]*(?=$|[\\s,])").find(it.text)?.value?.takeIf { w -> w != "Chapter" } } }
         // A StarDict dictionary with three words, packed the way they are offered for download.
         val words = sortedMapOf<String, String>(String.CASE_INSENSITIVE_ORDER).apply { put("aardvark", "An animal."); put(word, "Meaning of $word in a dictionary of my own."); put("zebra", "A striped animal.") }
         val data = java.io.ByteArrayOutputStream(); val index = java.io.ByteArrayOutputStream(); val number = java.io.DataOutputStream(index)

@@ -98,6 +98,7 @@ import app.perigee.ui.shelfIcon
 import app.perigee.ui.theme.T
 import app.perigee.ui.theme.deep
 import app.perigee.ui.theme.pal
+import app.perigee.work.Start
 import app.perigee.ui.theme.wash
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -142,13 +143,15 @@ suspend fun loadHome(): HomeData = coroutineScope {
     val pinned = async {
         pins.map { p -> async { Pinned(p, runCatching { Books.page(if (p.str("type") == "collection") "/collections/${p.int("id")}/books/query" else "/smart-scopes/${p.int("id")}/books/query", Books.body(0, null, size = 20)).items }.getOrDefault(emptyList())) } }.map { it.await() }
     }
-    HomeData(rows.await(), totals.associate { it.await() }, month.await(), widgets.await(), pinned.await(), widgets.await()["highlight-of-the-day"]?.a("others").orEmpty())
+    HomeData(rows.await(), totals.associate { it.await() }, month.await(), widgets.await(), pinned.await(), widgets.await()["highlight-of-the-day"]?.a("others").orEmpty()).also { Start.last = it }
 }
 
 class HomeModel(e: Entry) {
-    val loader = Loader(e.scope, { it is Event.Books || it is Event.Progress || it is Event.Shelves || it is Event.Marks || it == Event.Resume }, ::loadHome)
+    val loader = Loader(e.scope, { it is Event.Books || it is Event.Progress || it is Event.Shelves || it is Event.Marks || it == Event.Resume }, Start::saved, ::loadHome)
     /** A new pick of unread books, asked for with the shuffle button. */
     var shuffled by mutableStateOf<List<Book>?>(null)
+    /** The pinned shelves that were asked for. */
+    var pins = Prefs.homePinned.value
 }
 
 fun homeScreen(): Screen = Screen("home") { e -> Home(e.hold { HomeModel(e) }) }
@@ -160,9 +163,11 @@ private fun Home(m: HomeModel) {
     val list = rememberLazyListState()
     LaunchedEffect(nav.again[Tab.Home]) { if ((nav.again[Tab.Home] ?: 0) > 0) list.animateScrollToItem(0) }
     val pins = Prefs.homePinned.now()
-    LaunchedEffect(pins) { m.loader.refresh() }
+    LaunchedEffect(pins) { if (m.pins != pins) { m.pins = pins; m.loader.refresh() } }
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 130 } }
     val data = m.loader.data
+    androidx.compose.runtime.SideEffect { if (data != null || m.loader.error != null) Start.shown.complete(Unit) }
+    androidx.activity.compose.ReportDrawnWhen { data != null }
     val off = homeOff().let { Prefs.homeOff.now(); it }
     val order = homeOrder().let { Prefs.homeOrder.now(); it }.filter { it.id !in off }
     val style = Prefs.upNextStyle.now()

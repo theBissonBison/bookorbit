@@ -43,7 +43,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 1) {
         fun putCache(key: String, body: String) {
             it.writableDatabase.insertWithOnConflict("cache", null, values("key" to key, "body" to body, "at" to System.currentTimeMillis()), SQLiteDatabase.CONFLICT_REPLACE)
         }
-        fun getCache(key: String): String? = it.readableDatabase.rows("SELECT body FROM cache WHERE key = ?", key) { getString(0) }.firstOrNull()
+        fun getCache(key: String): Pair<String, Long>? = it.readableDatabase.rows("SELECT body, at FROM cache WHERE key = ?", key) { getString(0) to getLong(1) }.firstOrNull()
+        fun cachedAt(key: String): Long? = it.readableDatabase.rows("SELECT at FROM cache WHERE key = ?", key) { getLong(0) }.firstOrNull()
         /** Answers nobody has asked for in two months are dropped. */
         fun trimCache() {
             it.writableDatabase.delete("cache", "at < ?", arrayOf((System.currentTimeMillis() - 60L * 86_400_000).toString()))

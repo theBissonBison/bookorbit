@@ -11,7 +11,7 @@ abstract class Base {
         override fun failed(e: Throwable, d: Description) { runCatching { Phone.save("${d.testClass.simpleName}-${d.methodName}") } }
     }
 
-    @Before fun begin() { Phone.turn(false); Phone.online(true); Phone.stop(); Phone.open(); home() }
+    @Before fun begin() { Phone.turn(false); Phone.online(true); Phone.stop(); Server.congratulated(); Phone.open(); home() }
 
     companion object {
         fun home() {
@@ -30,7 +30,7 @@ abstract class Base {
 
         /** Finds a book by its name and opens its page. */
         fun openPage(title: String) {
-            tab("Search"); Phone.tap("Books, authors and series"); Phone.type(title); Phone.enter()
+            tab("Search"); Phone.fill("Books, authors and series", title, 12.0); Phone.enter()
             eventually("The search result for $title", 20) { Phone.all(title).firstOrNull { !it.editable && it.box.top > Phone.size().y * .2 } }.let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }
             Phone.need("book-title", 20.0)
         }

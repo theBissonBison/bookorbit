@@ -11,7 +11,7 @@ app/src/main/java/app/perigee
   net/      the server's addresses, sign-in, the API client, live updates
   sync/     changes waiting to be sent, places in audiobooks
   data/     books, highlights, words, queries
-  work/     downloads, uploads, notifications, the widget
+  work/     the quick start, getting things ready, downloads, uploads, notifications, the widget
   reader/   opening files, the ebook model, PDF and comic pages, Constellations, reading help
   speech/   reading aloud
   audio/    the audiobook player and its service
@@ -36,6 +36,7 @@ tools/                        makes the icon set and the app icons
 | An address must prove itself before it gets the key | `192.168.1.20` can be someone else's machine on another network. Each address is first asked for the server's identity, without credentials, again after every change of network |
 | Redirects are not followed | A redirect could carry the key to another host |
 | The key is encrypted with the Android Keystore | It never lies readable on the phone, and backups leave it out |
+| Kept things may go bad | Everything kept for speed can be thrown away. A book, a page or a stretch of sound that turns out damaged is fetched again by itself (`BreakReadyTest`) |
 | Changes go into an outbox first | The screen reacts at once, and the same path works with and without a connection. Each change has an id made on the phone where the server accepts one, so sending twice does no harm |
 | The newest place wins, and a reset is respected | Places are compared by time. One that the server once had and no longer knows was reset on another device |
 | An answer is never trusted to be well formed | Fields may be missing, of another type or named twice. Reading one never throws, and every list gives its rows keys of their own (`ui/kit/Lists.kt`). The destructive tests spoil real answers in thousands of ways to keep it so |
@@ -46,6 +47,35 @@ tools/                        makes the icon set and the app icons
 | ML Kit is bundled, and its reporting is removed | Text and barcodes are read on the phone, also offline. The services that would send usage data are taken out in the manifest, and `TrafficTest` proves that nothing is sent |
 | Plain http only for private addresses | Many home servers have no certificate. For any other address the app insists on https |
 | End-to-end tests outside the app | They stop the app, cut its network, use other apps and test the finished release build. Two faults showed only there: code removed by the optimiser, and requests that hung when the network vanished |
+
+## Opening quickly
+
+The app is to open with everything in place, whatever the connection is like, and the next thing somebody taps should be there already. Four parts do that.
+
+**What was shown last is shown first.** `work/Start.kt` reads what Home showed the last time, and the covers on it, while Android is still building the window.
+Android's opening picture stays until that is drawn, 0.7 seconds at most. Every other screen shows its saved copy in the same way and asks the server right after.
+An answer that is the same as the saved one is recognised by its text, so nothing is taken apart, saved or drawn again.
+
+**Nothing waits in the wrong line.** Pictures, sound and work done ahead each have a queue of their own (`net/Api.kt`), so covers never stand before the answer a
+screen needs. Everything asked at once shares one proof of the server's identity. A server with several addresses is asked at all of them at the same time.
+
+**What comes next is fetched ahead.** `work/Ahead.kt` does one thing after another once Home is there, and stands back whenever a screen asks for something:
+
+1. The books being read: details, place, highlights, settings, and the file itself. Of comics the pages around the place.
+2. The reading page (`reader/Paper.kt`): a WebView with the page engine loaded, which takes longer to set up than a book to open.
+3. The audiobooks being heard: 20 minutes from the place in the first one, 5 in the two after it, with the index a player needs before it can start.
+4. The first page of the Library with its covers, the details of the books on Home, and what the other tabs begin with.
+5. Then more: three hours of the first audiobook, one of the others, and, once a day, the covers of 240 more books.
+
+Files, sound and masses of covers come only over Wi-Fi (or when mobile data is allowed for downloads), not in battery saver, and only while there is room: at most a tenth
+of the free space for sound, a twentieth for books, and nothing on a phone with less than 1 GB free. It all lies in the cache folder, so Android may take it back at
+any time, and Settings has a switch and a button to clear it. Signing out removes it.
+
+**The server is not waited for when the phone knows enough.** Opening a book gives the server a third of a second to say where it was left. If the answer takes longer, the
+book opens at the last known place and moves, or offers to, when the answer arrives. An audiobook starts the same way.
+
+Three things are kept out of the start: the key is decrypted beside it, and the background worker and the text recognition are set up when they are first needed.
+`tools/profile.sh` records which code the start runs, so that Android compiles that code ahead of time.
 
 ## Finishes and Nord
 

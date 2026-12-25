@@ -100,8 +100,8 @@ key, see [Signing](#signing).
 
 The app asks the server what it can do and hides the rest. Under Account it says so when the key cannot do everything.
 
-The dictionary's Wiktionary and Wikipedia tabs use the server's `/api/v1/dictionary` route. Until that route accepts a source, the
-Wiktionary tab shows the same meanings as Dictionary.
+The dictionary's Wiktionary and Wikipedia tabs need a server that lists `dictionary-sources` under `features` in `/api/v1/app-info`. This fork does from
+release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary tab, and the two other tabs say that the server needs an update.
 
 ## What it can do
 
@@ -122,6 +122,7 @@ Wiktionary tab shows the same meanings as Dictionary.
 | Activity | Year, week and hours, calendar, 87 achievements, Year in Review, history of every read, notebook |
 | Requests | Find, request, approve, choose a release or a magnet link, follow the download, review what arrived |
 | Uploads | Several files with title and cover read on the phone, sent in pieces and resumed after a break |
+| Speed | Opens with what it showed last, without waiting for the server. Books and audiobooks you are in the middle of are fetched ahead over Wi-Fi, so they open at once. Switch and space used under Settings > Quick opening |
 | Offline | Downloads by hand or automatically. Places, highlights, notes, ratings and status changes made offline are sent later |
 | Looks | 20 finishes including **Nord**, light and dark, wallpaper colours, seven app icons, nine drawn covers |
 
@@ -203,10 +204,21 @@ address with `-e server`, test the release build with `-e app app.perigee.reader
 | `OfflineTest` | Downloading, reading and changing things without a connection, and the sync afterwards |
 | `SendingTest` | A file shared from another app reaches the library, and a request runs from search to delivery |
 | `ScannerTest` | A shelf, a cover and a printed page are recognised from photos, and the camera takes one |
+| `ReadyTest` | Home shows its books although the server is silent, a book and an audiobook in progress open without a connection and without a download, a place from another device is found late, nothing large over mobile data, Wiktionary and Wikipedia |
 | `MoreTest` | The menu on covers, several books at once, sorting, Up Next, the sleep timer, notes, vocabulary, automatic downloads, widget |
 | `PagesTest` | Every other page opens with content and without an error, and Nord shows only its own colours |
 | `TrafficTest` | The phone's firewall counts what the app sends: everything to the server, nothing to anywhere else |
 | Unit tests | Dates and sizes, address and key rules, the key never reaching another server, names in a story, page order, Nord's colours |
+
+### Measuring speed
+
+`SpeedTest` measures from outside how long a person waits, so different versions can be compared. `chaos.py` in the mood `far` makes the line as slow as a real one, and
+`big_books.py` adds books as large as real ones to the test library. The results are in [AUDIT.md](AUDIT.md#speed).
+
+```bash
+adb logcat -c; adb shell am instrument -w -e key bok_... -e speed yes -e app app.perigee.reader \
+  -e class app.perigee.e2e.SpeedTest app.perigee.e2e/androidx.test.runner.AndroidJUnitRunner; adb logcat -d -s SPEED
+```
 
 ### Destructive tests
 
@@ -218,6 +230,7 @@ trouble is over.
 | `BreakServerTest` | The server answers with errors, login pages, noise, nothing, half answers, silence, or real answers with fields missing, of the wrong type or absurdly long. Lists of thousands, a passing 401, one Save tapped six times on a slow line |
 | `BreakFilesTest` | More than forty damaged, endless or malicious books: cut off, noise, no chapters, a zip bomb, 300,000 letters without a space, scripts, pages without a size |
 | `BreakStateTest` | Kills at random moments, no memory, a full disk, a fluttering network, wrong clocks, a spoiled database, odd screens, huge text, right-to-left languages, permissions taken away |
+| `BreakReadyTest` | What is kept for speed goes bad, goes missing or arrives halfway: killed while fetching, noise in every kept file, emptied while in use, a full phone, a server in a bad mood, Android's web engine ended while reading |
 | `BreakInputTest` | Absurd text in every field, hammering, sixty pages deep, links and messages from other apps with nonsense in them |
 | `WanderTest` | Walks through the whole app while the answers are spoiled in ever new ways, and lists every crash it met instead of stopping at the first |
 | `MonkeyTest` | Thousands of random touches from fixed seeds, also in the reader and on a bad server |

@@ -48,7 +48,7 @@ class Entry(val screen: Screen) {
 
 /** Five tabs, each with its own stack of pages. */
 @Stable
-class Nav(roots: Map<Tab, Screen>) {
+class Nav(private val roots: Map<Tab, Screen>) {
     private val stacks: Map<Tab, SnapshotStateList<Entry>> = roots.mapValues { mutableStateListOf(Entry(it.value)) }
     var tab by mutableStateOf(Tab.Home)
         private set
@@ -82,6 +82,8 @@ class Nav(roots: Map<Tab, Screen>) {
         tab = t
         if (screen != null) stack += Entry(screen)
     }
+    /** Every tab starts over, so that after signing out no page still shows something of the account. */
+    fun reset() { close(); stacks.forEach { (t, s) -> s.clear(); s += Entry(roots.getValue(t)) }; tab = Tab.Home; direction = 0; player = false }
     fun entries(): Set<String> = stacks.values.flatten().mapTo(HashSet()) { it.key }
     fun close() = stacks.values.flatten().forEach { it.close() }
 }
@@ -93,7 +95,7 @@ val LocalNav = staticCompositionLocalOf<Nav> { error("no Nav") }
  * when one of [on] happens.
  */
 @Stable
-class Loader<T : Any>(private val scope: CoroutineScope, private val on: (Event) -> Boolean = { it == Event.Resume }, private val load: suspend () -> T) {
+class Loader<T : Any>(private val scope: CoroutineScope, private val on: (Event) -> Boolean = { it == Event.Resume }, private val early: suspend () -> T? = { null }, private val load: suspend () -> T) {
     var data by mutableStateOf<T?>(null)
     var error by mutableStateOf<Throwable?>(null)
         private set
@@ -105,17 +107,18 @@ class Loader<T : Any>(private val scope: CoroutineScope, private val on: (Event)
     private var job: Job? = null
 
     init {
-        refresh(first = true)
+        refresh()
         scope.launch { Bus.events.collect { if (on(it)) { delay(120); refresh() } } }
     }
 
-    fun refresh(first: Boolean = false, pull: Boolean = false) {
+    fun refresh(pull: Boolean = false) {
         job?.cancel()
         if (pull) pulled = true
         job = scope.launch {
             busy = true
             try {
-                if (first && data == null) try { data = withContext(FromCache()) { load() } } catch (e: CancellationException) { throw e } catch (_: NotCached) { } catch (_: Exception) { }
+                // Also when this is not the first try: whatever ended the one before must not leave the screen empty until the server answers.
+                if (data == null) try { data = early() ?: withContext(FromCache()) { load() } } catch (e: CancellationException) { throw e } catch (_: NotCached) { } catch (_: Exception) { }
                 data = load()
                 error = null
             } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e } finally { busy = false; pulled = false }

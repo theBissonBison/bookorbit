@@ -172,6 +172,8 @@ object Prefs {
     val autoDownload by lazy { flag("autoDownload", false) }
     val autoAudio by lazy { flag("autoAudio", false) }
     val autoRemove by lazy { flag("autoRemove", false) }
+    /** Keep the books being read, and the next hours of audiobooks, on the phone so they open at once. */
+    val getReady by lazy { flag("getReady", true) }
     val uploadMobile by lazy { flag("uploadMobile", false) }
     val uploadTargets by lazy { json("uploadTargets") }
 

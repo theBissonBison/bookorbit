@@ -42,17 +42,31 @@ object Session : Credentials {
     val withKey: Boolean get() = key != null
     val keyHint: String get() = key?.let { "bok_…${it.takeLast(4)}" }.orEmpty()
 
-    @Volatile private var key: String? = null
-    @Volatile private var tokens: J? = null
+    // The phone's keystore may take a tenth of a second to decrypt them. So that is done beside the start of the app, and
+    // only something that needs them waits.
+    @Volatile private var opening: Thread? = null
+    @Volatile private var openedKey: String? = null
+    @Volatile private var openedTokens: J? = null
+    private var key: String?
+        get() { opening?.join(); return openedKey }
+        set(v) { opening?.join(); openedKey = v }
+    private var tokens: J?
+        get() { opening?.join(); return openedTokens }
+        set(v) { opening?.join(); openedTokens = v }
 
     fun load() {
-        key = Secrets.get("key")
-        tokens = Secrets.get("tokens")?.let(::parseObj)
+        val stored = Secrets.has("key") || Secrets.has("tokens")
+        opening = kotlin.concurrent.thread(name = "key") {
+            openedKey = Secrets.get("key")
+            openedTokens = Secrets.get("tokens")?.let(::parseObj)
+            // The keystore was reset, so what is stored can't be read any more.
+            if (stored && openedKey == null && openedTokens == null) AppScope.launch(kotlinx.coroutines.Dispatchers.Main) { state.value = State.Out }
+        }
         user.value = parseObj(Db.get("user"))
         info.value = parseObj(Db.get("info"))
         keyInfo.value = parseObj(Db.get("keyInfo"))
         access.value = runCatching { Access.valueOf(Db.get("access") ?: "Full") }.getOrDefault(Access.Full)
-        state.value = if ((key != null || tokens != null) && Server.instanceId != null) State.In else State.Out
+        state.value = if (stored && Server.instanceId != null) State.In else State.Out
     }
 
     /** For putting the old key back when a new one turns out not to work. */
@@ -85,11 +99,13 @@ object Session : Credentials {
     }
 
     fun updateUser(me: J) {
+        if (me == user.value) return
         user.value = me
         Db.put("user", me.toString())
     }
 
     fun updateInfo(appInfo: J) {
+        if (appInfo == info.value) return
         info.value = appInfo
         Db.put("info", appInfo.toString())
     }

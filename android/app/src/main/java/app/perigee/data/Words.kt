@@ -18,6 +18,7 @@ import app.perigee.core.str
 import app.perigee.core.values
 import app.perigee.net.Api
 import app.perigee.net.ApiError
+import app.perigee.net.Session
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -47,16 +48,15 @@ object Vocabulary {
 }
 
 object LookUp {
-    /** A server that has no [source] field yet refuses it. Its own order of dictionaries is used then, and Wikipedia has nothing. */
-    @Volatile private var plainOnly = false
-
+    /** Dictionary asks in the server's own order, Free Dictionary and then Wiktionary, so a rare word or one of another language has an answer there too. */
     suspend fun ask(source: String, word: String, lang: String): Looked? {
-        val w = word.trim().take(100)
+        val w = word.trim().take(100); val one = source != "free-dictionary"
+        // A server that can't be asked for one source has said so in its list of features.
+        if (one && !Session.has("dictionary-sources")) throw IOException("This server is too old to look words up in ${if (source == "wikipedia") "Wikipedia" else "Wiktionary"}. Update it, or use Open in another app.")
         try {
-            val j = if (plainOnly) { if (source == "wikipedia") throw IOException("This server can't fetch Wikipedia yet. Use Open in another app."); Api.obj("/dictionary", "word" to w, "lang" to lang) }
-                else try { Api.obj("/dictionary", "word" to w, "lang" to lang, "source" to source) } catch (e: ApiError) { if (e.status == 400) { plainOnly = true; return ask(source, word, lang) } else throw e }
+            val j = Api.obj("/dictionary", "word" to w, "lang" to lang, "source" to source.takeIf { one })
             return Looked(
-                j.str("word", w), j.s("phonetic"), j.a("entries").map { e -> Part(e.str("partOfSpeech"), e.s("language"), e.a("definitions").map { d -> Meaning(plain(d.str("definition")), d.s("example")?.let(::plain)?.ifBlank { null }) }) }, j.s("summary"), j.s("url"),
+                j.s("title") ?: j.str("word", w), j.s("phonetic"), j.a("entries").map { e -> Part(e.str("partOfSpeech"), e.s("language"), e.a("definitions").map { d -> Meaning(plain(d.str("definition")), d.s("example")?.let(::plain)?.ifBlank { null }) }) }, j.s("extract"), j.s("url"),
                 when (j.s("provider")) { "wiktionary" -> "Wiktionary"; "wikipedia" -> "Wikipedia"; else -> "Free Dictionary" },
             )
         } catch (e: ApiError) { if (e.status == 404) return null; throw e }

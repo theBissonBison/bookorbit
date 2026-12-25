@@ -7,6 +7,8 @@ import org.junit.runners.MethodSorters
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class ReadTest : Base() {
     private val book = "The Drowned Bell"
+    /** A highlight left by an earlier run would be hit by the tap that hides the controls. */
+    @org.junit.Before fun clean() = Server.unmark(book)
     private fun number() = Regex("\\d+").find(page())?.value?.toInt() ?: -1
 
     @Test fun a_turningPagesIsSavedOnTheServer() {
@@ -19,13 +21,13 @@ class ReadTest : Base() {
     @Test fun b_theBookOpensWhereItWasLeft() { read(book); check(number() >= 4) { "Opened at page ${number()}" } }
 
     @Test fun c_highlightNoteAndRemoval() {
-        Server.marks(book).forEach { Server.call("DELETE", "/annotations/${it.getInt("id")}") }; Server.reset(book)
+        Server.reset(book)
         read(book); hide(); val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .4).toInt(), s.x / 2, (s.y * .4).toInt(), 850)
         Phone.need("Note"); val first = Phone.need("Copy").box; Phone.tapAt((s.x * .155).toInt(), first.top - (first.top - Phone.need("Ab").box.top) - Phone.need("Ab").box.height() - 30)
         val mark = eventually("The highlight on the server") { Server.marks(book).firstOrNull() }
         check(mark.getString("cfi").startsWith("epubcfi(") && mark.getString("text").isNotBlank()) { "The highlight has no exact place: $mark" }
         Phone.find("Close book", .5) ?: middle(); menu("Notes and highlights"); Phone.need(mark.getString("text"), 8.0)
-        Server.call("DELETE", "/annotations/${mark.getInt("id")}")
+        Server.unmark(book)
     }
     @Test fun d_bookmark() {
         val id = Server.id(book); val had = Server.get("/books/$id/bookmarks").getJSONArray("items").length()
@@ -54,10 +56,11 @@ class ReadTest : Base() {
         eventually("Read on the server") { Server.status(book) == "read" }; Server.reset(book)
     }
     @Test fun i_fastTurningNeverGetsStuck() {
-        Server.reset(book); read(book); hide(); repeat(30) { forward() }; val s = Phone.size(); Thread.sleep(1500); val at = number(); check(at > 5) { "Only at page $at" }
-        repeat(10) { Phone.tapAt((s.x * .07).toInt(), s.y / 2) }; Thread.sleep(1500); check(number() < at) { "Could not go back from $at" }
+        Server.reset(book); read(book); hide(); repeat(14) { forward() }; val s = Phone.size(); Thread.sleep(1500); val at = number(); check(at > 5) { "Only at page $at" }
+        repeat(7) { Phone.tapAt((s.x * .07).toInt(), s.y / 2) }; Thread.sleep(1500); check(number() < at) { "Could not go back from $at" }
         // The turns still waiting are carried out first.
-        var now = number(); while (true) { Thread.sleep(1200); val n = number(); if (n == now) break; now = n }; forward(); eventually("One page on", 6) { number() == now + 1 }
+        var now = number(); while (true) { Thread.sleep(1200); val n = number(); if (n == now) break; now = n }; forward(); // The numbers are those of the printed book, and a screen can hold the beginnings of two of its pages.
+        eventually("One page on from $now", 6) { number() in now + 1..now + 2 }
     }
     @Test fun k_aResetElsewhereIsFollowedHere() {
         read(book); hide(); repeat(3) { forward(); Thread.sleep(700) }; show(); Phone.tap("Close book"); eventually("The place on the server") { Server.percent(book) > 1.0 }

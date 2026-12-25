@@ -3,7 +3,9 @@ package app.perigee
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,6 +32,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -73,6 +76,8 @@ import app.perigee.core.a
 import app.perigee.core.jo
 import app.perigee.data.Book
 import app.perigee.net.Api
+import app.perigee.net.FromCache
+import app.perigee.net.NotCached
 import app.perigee.net.Session
 import app.perigee.ui.Ask
 import app.perigee.ui.BookSheets
@@ -86,8 +91,11 @@ import app.perigee.ui.screens.*
 import app.perigee.ui.theme.PerigeeTheme
 import app.perigee.ui.theme.T
 import app.perigee.ui.theme.pal
+import app.perigee.work.Ahead
+import app.perigee.work.Start
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Page-turn keys go to the open reader first. Returns true when the reader used the key. */
 var keyListener: ((KeyEvent) -> Boolean)? = null
@@ -102,7 +110,7 @@ class MainActivity : ComponentActivity() {
     private val shell: Shell by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        installSplashScreen().setKeepOnScreenCondition { shell.nav.tab == Tab.Home && shell.nav.stack.size == 1 && Start.hold() }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
@@ -111,6 +119,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean { Ahead.touched = SystemClock.uptimeMillis(); return super.dispatchTouchEvent(event) }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = if (keyListener?.invoke(event) == true) true else super.dispatchKeyEvent(event)
 
     private fun handle(intent: Intent) {
@@ -139,24 +148,27 @@ class MainActivity : ComponentActivity() {
             "search" -> nav.show(Tab.Search)
             "scan" -> nav.show(Tab.Search, scannerScreen())
             "book" -> id?.let { nav.show(Tab.Home, bookScreen(it, null)) }
-            "read" -> id?.let { AppScope.launch { runCatching { Book.of(Api.obj("/books/$it")) }.onSuccess { b -> nav.show(Tab.Home); nav.read(b) } } }
+            "read" -> id?.let { AppScope.launch { runCatching { Book.of(try { withContext(FromCache()) { Api.obj("/books/$it") } } catch (_: NotCached) { Api.obj("/books/$it") }) }.onSuccess { b -> nav.show(Tab.Home); nav.read(b) } } }
             "continue" -> AppScope.launch {
+                Start.saved()?.current?.firstOrNull { it.id > 0 }?.let { nav.show(Tab.Home); nav.read(it); return@launch }
                 runCatching { Api.query("/dashboard/scrollers/batch", jo("items" to listOf("continue-reading", "continue-listening").map { jo("id" to it, "type" to it, "limit" to 1) })).a("items").flatMap { it.a("books") }.firstOrNull()?.let(Book::of) }.getOrNull()?.let { nav.show(Tab.Home); nav.read(it) }
             }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Root(nav: Nav) {
     val state = Session.state.nowState()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(state) { if (state == Session.State.Out) nav.reset() }
     Box(Modifier.fillMaxSize().background(pal.middle).semantics { testTagsAsResourceId = true }) {
         CompositionLocalProvider(LocalNav provides nav) {
             if (state == Session.State.Out) SignInScreen() else {
                 Frame(nav)
                 BookSheets()
-                Celebration(nav.top.screen.full || nav.player)
+                Celebration(nav.top.screen.full || nav.player || WindowInsets.isImeVisible)
                 if (state == Session.State.KeyRefused) KeyRefused()
             }
         }

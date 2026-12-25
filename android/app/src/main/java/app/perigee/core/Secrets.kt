@@ -37,6 +37,8 @@ object Secrets {
         store.edit(commit = true) { putString(name, Base64.encodeToString(sealed, Base64.NO_WRAP)) }
     }
 
+    fun has(name: String): Boolean = store.contains(name)
+
     /** Null when nothing is stored, or when the phone's keystore was reset and the value can no longer be read. */
     fun get(name: String): String? {
         val sealed = Base64.decode(store.getString(name, null) ?: return null, Base64.NO_WRAP)

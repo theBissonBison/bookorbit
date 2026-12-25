@@ -54,6 +54,7 @@ import app.perigee.ui.theme.pal
 import app.perigee.work.Dl
 import app.perigee.work.Downloads
 import app.perigee.work.Net
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
@@ -80,7 +81,7 @@ private fun DownloadsPage(m: DownloadsModel) {
     Net.metered.nowState()
     var clear by remember { mutableStateOf<List<Dl>?>(null) }; var storage by remember { mutableStateOf(false) }
     LaunchedEffect(nav.again[Tab.Downloads]) { if ((nav.again[Tab.Downloads] ?: 0) > 0) list.animateScrollToItem(0) }
-    LaunchedEffect(Unit) { Downloads.refreshCards() }
+    LaunchedEffect(Unit) { withContext(app.perigee.net.Quietly()) { Downloads.refreshCards() } }
     val finished = done.filter { it.book.status?.finished == true }
     val picked = m.picked
     Page(if (picked == null) "Downloads" else count(picked.size, "book") + " selected", if (picked == null) null else ({ m.picked = null }), close = true, state = list, onRefresh = { m.reading.refresh(pull = true) }, refreshing = m.reading.pulled, actions = {

@@ -16,6 +16,7 @@ It passes everything on until it is told to misbehave:
   reset      the line goes dead before the first byte
   slow       every answer takes "seconds"
   hang       no answer at all for "seconds"
+  far        a real connection: every answer begins after "seconds" and all of them share "rate" bytes a second
   mutate     real answers with fields removed, emptied, of another type, absurdly long, huge or negative
   big        real answers with every list repeated until it has thousands of entries
   flaky      a different one of these each time, and now and then the truth
@@ -55,6 +56,15 @@ def strange(v):
     if isinstance(v, str): return DICE.choice(STRANGE)
     if isinstance(v, (int, float)): return DICE.choice(NUMBERS)
     return v
+class Line:
+    """One line that everything goes through, so two downloads at once are each half as fast."""
+    free = 0.0; lock = threading.Lock()
+    @classmethod
+    def take(cls, n, rate):
+        with cls.lock:
+            now = time.time(); cls.free = max(cls.free, now) + n / rate; wait = cls.free - now
+        if wait > 0: time.sleep(wait)
+
 def grow(x, to):
     if isinstance(x, dict): return {k: (to if k == "total" and isinstance(v, int) else grow(v, to)) for k, v in x.items()}
     if isinstance(x, list) and x and isinstance(x[0], dict):
@@ -112,6 +122,15 @@ class Chaos(BaseHTTPRequestHandler):
                     a, b = int(r[1]), min(int(r[2] or len(data) - 1), len(data) - 1)
                     return self.answer(206, data[a:b + 1], "application/octet-stream", [("Content-Range", f"bytes {a}-{b}/{len(data)}"), ("Accept-Ranges", "bytes")])
                 return self.answer(200, data, "application/octet-stream", [("Accept-Ranges", "bytes")])
+            if mode == "far":
+                time.sleep(s.get("seconds", .08)); r = self.real(body); size = r.getheader("Content-Length")
+                self.send_response(r.status)
+                for k, v in r.getheaders():
+                    if k.lower() not in ("connection", "transfer-encoding", "keep-alive", "date", "server"): self.send_header(k, v)
+                if size is None and self.command != "HEAD": self.send_header("Connection", "close"); self.close_connection = True
+                self.end_headers()
+                while self.command != "HEAD" and (part := r.read(8192)): Line.take(len(part), s.get("rate", 2_000_000)); self.wfile.write(part)
+                return
             r = self.real(body); data = r.read(); kind = r.getheader("Content-Type") or "application/octet-stream"; code = r.status
             keep = [(k, v) for k, v in r.getheaders() if k.lower() in ("etag", "accept-ranges", "content-range", "content-disposition", "cache-control", "location", "last-modified")]
             if mode in ("mutate", "big", "list") and "json" in kind and data:

@@ -1,5 +1,6 @@
 package app.perigee.net
 
+import android.util.LruCache
 import app.perigee.BuildConfig
 import app.perigee.core.AppScope
 import app.perigee.core.Db
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -46,6 +48,10 @@ import kotlin.coroutines.resumeWithException
 class FromCache : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<FromCache>
 }
+/** For getting something ready that nobody waits for yet. It has a queue of its own and never holds up a screen. */
+class Quietly : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<Quietly>
+}
 class NotCached : IOException("Nothing saved for this yet")
 
 data class ServerEvent(val name: String, val data: String)
@@ -62,8 +68,15 @@ object Api {
             .followRedirects(false).followSslRedirects(false)
             .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", "Perigee/${BuildConfig.VERSION_NAME} (Android)").build()) }
             .addInterceptor(ServerInterceptor(Session))
-            .build()
+            .dispatcher(line(10)).build()
     }
+    private fun line(atOnce: Int) = Dispatcher().apply { maxRequestsPerHost = atOnce }
+    /** Pictures, sound and things to have ready each have a line of their own, over the same connections. Otherwise sixty covers stand before the answer a screen waits for. */
+    val pictures: OkHttpClient by lazy { http.newBuilder().dispatcher(line(8)).build() }
+    val sound: OkHttpClient by lazy { http.newBuilder().dispatcher(line(4)).build() }
+    val quiet: OkHttpClient by lazy { http.newBuilder().dispatcher(line(2)).build() }
+    /** Whether somebody is waiting for the server right now. */
+    val busy: Boolean get() = http.dispatcher.let { it.runningCallsCount() + it.queuedCallsCount() } + pictures.dispatcher.let { it.runningCallsCount() + it.queuedCallsCount() } > 0
 
     /** For checking an address before signing in. Never carries credentials. */
     val bare: OkHttpClient by lazy {
@@ -94,10 +107,12 @@ object Api {
         if (there) return
         offline.value = true
         for (call in running) { cut += call; call.cancel() }
+        pictures.dispatcher.cancelAll()
         AppScope.launch(Dispatchers.IO) { http.connectionPool.evictAll() }
     }
 
-    suspend fun send(request: Request, client: OkHttpClient = http): Response = suspendCancellableCoroutine { next ->
+    suspend fun send(request: Request, via: OkHttpClient? = null): Response { val quietly = currentCoroutineContext()[Quietly] != null; return sent(request, via ?: if (quietly) quiet else http) }
+    private suspend fun sent(request: Request, client: OkHttpClient): Response = suspendCancellableCoroutine { next ->
         if (!network) return@suspendCancellableCoroutine next.resumeWithException(Offline(IOException("No network")))
         val call = client.newCall(request)
         running += call
@@ -144,12 +159,27 @@ object Api {
     private suspend fun call(method: String, path: String, body: Any?, query: Array<out Pair<String, Any?>>): JsonElement = withContext(Dispatchers.IO) { parsed(fetch(method, path, body, query)) }
 
     /** Reads are saved, so the same screen opens without a connection. Android can't read back a row of more than two megabytes. */
-    private suspend fun cached(key: String, load: suspend () -> String): JsonElement = withContext(Dispatchers.IO) {
-        fun kept() = runCatching { parseJson(Db.getCache(key)) }.getOrNull()
-        if (currentCoroutineContext()[FromCache] != null) return@withContext kept() ?: throw NotCached()
-        val text = try { load() } catch (e: Offline) { return@withContext kept() ?: throw e }
-        parsed(text).also { if (it != JsonNull && text.length < 900_000) runCatching { Db.putCache(key, text) } }
+    private suspend fun cached(key: String, load: suspend () -> String): JsonElement {
+        val saved = currentCoroutineContext()[FromCache] != null
+        if (saved) memory[key]?.let { return it.json }
+        return withContext(Dispatchers.IO) {
+            fun kept() = (memory[key] ?: runCatching { Db.getCache(key)?.let { (text, at) -> parseJson(text)?.let { Kept(text, it, at) } } }.getOrNull()?.also { remember(key, it) })?.json
+            if (saved) return@withContext kept() ?: throw NotCached()
+            val text = try { load() } catch (e: Offline) { return@withContext kept() ?: throw e }
+            val now = System.currentTimeMillis()
+            // Mostly nothing has changed. Then there is nothing to take apart, to save, or to draw again.
+            memory[key]?.takeIf { it.text == text }?.let { k -> if (now - k.at > DAY) { runCatching { Db.putCache(key, text) }; remember(key, Kept(text, k.json, now)) }; return@withContext k.json }
+            parsed(text).also { if (it != JsonNull && text.length < 900_000) { runCatching { Db.putCache(key, text) }; remember(key, Kept(text, it, now)) } }
+        }
     }
+    private const val DAY = 86_400_000L
+    private class Kept(val text: String, val json: JsonElement, val at: Long)
+    /** The last answers as they are, counted by the length of their text. */
+    private val memory = object : LruCache<String, Kept>(1_500_000) { override fun sizeOf(key: String, value: Kept) = value.text.length + 200 }
+    private fun remember(key: String, k: Kept) { if (k.text.length < 400_000) memory.put(key, k) else memory.remove(key) }
+    fun forget() = memory.evictAll()
+    /** How old the saved answer is, or null when there is none. */
+    suspend fun age(path: String, vararg query: Pair<String, Any?>): Long? = withContext(Dispatchers.IO) { runCatching { Db.cachedAt("GET " + url(path, *query)) }.getOrNull()?.let { System.currentTimeMillis() - it } }
 
     suspend fun get(path: String, vararg query: Pair<String, Any?>): JsonElement = cached("GET " + url(path, *query)) { fetch("GET", path, null, query) }
     suspend fun obj(path: String, vararg query: Pair<String, Any?>): J = get(path, *query).objOrEmpty()
@@ -177,11 +207,17 @@ object Api {
         send(request("GET", path, null, *query).build()).use { if (it.isSuccessful) it.body.bytes() else throw errorOf(it.code, it.body.string()) }
     }
 
-    /** Saves a file, reporting how much has arrived. An interrupted file is thrown away. */
-    suspend fun file(path: String, to: File, progress: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
+    /**
+     * Saves a file, reporting how much has arrived. An interrupted file is thrown away.
+     *
+     * @param urgent a file fetched ahead stands back for whatever a screen asks for, until somebody waits for the file itself
+     */
+    suspend fun file(path: String, to: File, urgent: () -> Boolean = { false }, progress: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
+        val quietly = currentCoroutineContext()[Quietly] != null
         send(request("GET", path).build()).use { r ->
             if (!r.isSuccessful) throw errorOf(r.code, r.body.string())
-            val part = File(to.path + ".part")
+            // The same file may be on its way twice, for the reader and to have it ready. The name keeps the two apart.
+            val part = File("${to.path}.${System.nanoTime()}.part")
             val total = r.body.contentLength()
             try {
                 part.outputStream().use { out ->
@@ -190,6 +226,7 @@ object Api {
                     var done = 0L
                     while (true) {
                         currentCoroutineContext().let { if (it[kotlinx.coroutines.Job]?.isActive == false) throw CancellationException() }
+                        if (quietly) while (busy && !urgent()) kotlinx.coroutines.delay(50)
                         val n = source.read(buffer)
                         if (n < 0) break
                         out.write(buffer, 0, n)

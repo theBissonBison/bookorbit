@@ -43,6 +43,10 @@ object Server {
     /** How far a book is, reading or listening. BookOrbit 3.13.0 keeps the listening place apart from that of the files. */
     fun percent(title: String): Double = maxOf(progress(title).maxOfOrNull { it.optDouble("percentage", 0.0) } ?: 0.0, runCatching { get("/audiobooks/${id(title)}/playback-state").optDouble("percentage", 0.0) }.getOrDefault(0.0))
     fun marks(title: String): List<JSONObject> = get("/annotations?bookId=${id(title)}&pageSize=100").getJSONArray("items").list()
+    /** Achievements earned by earlier tests, or by the test data, would come up in the middle of the next one. */
+    fun congratulated() { if (plain) return; repeat(20) { val id = runCatching { JSONObject(call("POST", "/achievements/celebrations/claim").second).optString("claimId") }.getOrDefault(""); if (id.isEmpty() || id == "null") return; call("POST", "/achievements/celebrations/$id/acknowledge") } }
+
+    fun unmark(title: String) { val b = id(title); marks(title).forEach { send("DELETE", "/books/$b/annotations/${it.getInt("id")}") } }
     /** Back to never opened, as "Reset reading" on the web does it. */
     fun reset(title: String) { send("POST", "/books/${id(title)}/reset-reading-state") }
 }

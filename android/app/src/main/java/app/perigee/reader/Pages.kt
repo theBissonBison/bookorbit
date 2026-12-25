@@ -12,6 +12,7 @@ import app.perigee.core.int
 import app.perigee.data.Book
 import app.perigee.data.BookFile
 import app.perigee.net.Api
+import app.perigee.net.FromCache
 import app.perigee.work.Downloads
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,8 +86,7 @@ class PictureSource private constructor(override val count: Int, private val zip
         }
 
         suspend fun open(book: Book, file: BookFile): PictureSource = withContext(Dispatchers.IO) {
-            val cache = File(App.it.cacheDir, "pages/${file.id}").apply { mkdirs() }
-            File(App.it.cacheDir, "pages").listFiles()?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach { it.deleteRecursively() }
+            val cache = folder(file); cache.setLastModified(System.currentTimeMillis()); tidy()
             val parts = Downloads.parts(book.id, file.id)
             if (parts != null && file.format == "cbz" && parts.size == 1) {
                 val z = runCatching { ZipFile(parts[0]) }.getOrNull()
@@ -94,9 +94,20 @@ class PictureSource private constructor(override val count: Int, private val zip
                 else { val names = z.entries().asSequence().filter { !it.isDirectory && it.name.substringAfterLast('.').lowercase() in PICTURE && !it.name.substringAfterLast('/').startsWith(".") && "__MACOSX" !in it.name }.map { it.name }.sortedWith(NATURAL).toList()
                 if (names.isNotEmpty()) return@withContext PictureSource(names.size, z, names, null, null, cache) else z.close() }
             } else if (parts != null) return@withContext PictureSource(parts.size, null, emptyList(), parts, null, cache)
-            val base = if (file.format == "djvu") "/djvu/files/${file.id}/pages" else "/cbz/files/${file.id}/pages"
-            val n = Api.obj(base).int("pageCount"); if (n == 0) throw IOException("This file has no pages.")
-            PictureSource(n, null, emptyList(), null, { "$base/$it" + if (file.format == "djvu") "?size=1920" else "" }, cache)
+            // The number of pages of a file does not change, so the last answer will do.
+            val n = (try { withContext(FromCache()) { Api.obj(base(file)) } } catch (_: IOException) { null })?.int("pageCount")?.takeIf { it > 0 } ?: Api.obj(base(file)).int("pageCount"); if (n == 0) throw IOException("This file has no pages.")
+            PictureSource(n, null, emptyList(), null, { address(file, it) }, cache)
+        }
+        private fun folder(file: BookFile) = File(App.it.cacheDir, "pages/${file.id}").apply { mkdirs() }
+        private fun tidy() { File(App.it.cacheDir, "pages").listFiles()?.sortedByDescending { it.lastModified() }?.drop(6)?.forEach { it.deleteRecursively() } }
+        private fun base(file: BookFile) = if (file.format == "djvu") "/djvu/files/${file.id}/pages" else "/cbz/files/${file.id}/pages"
+        private fun address(file: BookFile, page: Int) = "${base(file)}/$page" + if (file.format == "djvu") "?size=1920" else ""
+
+        /** Fetches the pages around the place where a comic was left. */
+        suspend fun ahead(file: BookFile, percent: Double) = withContext(Dispatchers.IO) {
+            val n = Api.obj(base(file)).int("pageCount"); if (n == 0) return@withContext
+            val at = (percent / 100 * n).roundToInt() - 1; val to = folder(file); tidy()
+            for (p in (at - 1..at + 6).filter { it in 0 until n }) File(to, "$p").let { if (!it.exists()) Api.file(address(file, p), it) }
         }
     }
 }

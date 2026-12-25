@@ -38,13 +38,18 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.perigee.core.Db
 import app.perigee.core.Prefs
 import app.perigee.core.initials
+import app.perigee.core.jo
+import app.perigee.core.parseObj
 import app.perigee.core.percent
 import app.perigee.core.trim
 import app.perigee.data.Book
@@ -63,6 +68,8 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 fun statusIcon(s: Status?): ImageVector = when (s) {
     Status.WantToRead -> Lu.Bookmark
@@ -81,6 +88,16 @@ fun coverUrl(url: String): String = Prefs.coverEpoch.value.let { if (it == 0) ur
 private val RATIOS = LruCache<String, Float>(2000)
 private val COLOURS = LruCache<String, Int>(500)
 
+/** The shapes and main colours of covers seen before, so the first picture of a screen is drawn right at once and nothing jumps. */
+object Looks {
+    @Volatile private var changed = false
+    fun load() { for ((url, v) in parseObj(Db.get("looks"))) { val (ratio, colour) = ((v as? JsonPrimitive)?.contentOrNull ?: continue).split(' ').takeIf { it.size == 2 } ?: continue; ratio.toFloatOrNull()?.takeIf { it > 0 }?.let { RATIOS.put(url, it) }; colour.toIntOrNull()?.let { COLOURS.put(url, it) } } }
+    fun save() { if (!changed) return; changed = false; val c = COLOURS.snapshot(); val r = RATIOS.snapshot(); Db.put("looks", jo(*(c.keys + r.keys.toList().takeLast(400)).distinct().map { it to "${r[it] ?: 0f} ${c[it] ?: "-"}" }.toTypedArray()).toString()) }
+    fun forget() { RATIOS.evictAll(); COLOURS.evictAll() }
+    internal fun ratio(url: String, x: Float) { if (RATIOS[url] != x) { RATIOS.put(url, x); changed = true } }
+    internal fun colour(url: String, c: Int) { COLOURS.put(url, c); changed = true }
+}
+
 /** The main colour of a cover, found from a tiny copy of it. */
 @Composable
 fun coverColour(book: Book?): Color? {
@@ -92,7 +109,7 @@ fun coverColour(book: Book?): Color? {
         if (url == null || color != null) return@LaunchedEffect
         val image = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(64).allowHardware(false).build()).image ?: return@LaunchedEffect
         val found = withContext(Dispatchers.Default) { mainColour(image.toBitmap()) }
-        COLOURS.put(url, found)
+        Looks.colour(url, found)
         color = Color(found)
     }
     return color
@@ -139,7 +156,7 @@ fun CoverArt(book: Book, modifier: Modifier = Modifier, large: Boolean = false, 
 fun Cover(book: Book, modifier: Modifier = Modifier, badges: Boolean = true, picked: Boolean? = null, corner: Dp = 10.dp, style: String = Prefs.coverStyle.now(), overlay: @Composable BoxScope.() -> Unit = {}) {
     val key = "${book.id}:${book.coverVersion}"
     var ratio by remember(key) { mutableFloatStateOf(RATIOS[key] ?: if (book.square) 1f else 2f / 3f) }
-    val learn: (Float) -> Unit = { if (it != ratio) ratio = it; RATIOS.put(key, it) }
+    val learn: (Float) -> Unit = { if (it != ratio) ratio = it; Looks.ratio(key, it) }
     val shape = RoundedCornerShape(corner)
     Box(modifier.aspectRatio(2f / 3f), Alignment.BottomCenter) {
         val natural = style == "natural"
@@ -184,7 +201,7 @@ private fun BoxScope.Badges(book: Book, picking: Boolean) {
 fun Thumb(book: Book, width: Dp = 46.dp, modifier: Modifier = Modifier) {
     val key = "${book.id}:${book.coverVersion}"
     var ratio by remember(key) { mutableFloatStateOf(RATIOS[key] ?: if (book.square) 1f else 2f / 3f) }
-    Box(modifier.width(width).aspectRatio(ratio.coerceIn(.6f, 1.5f)).clip(RoundedCornerShape(6.dp)).background(pal.card)) { CoverArt(book, Modifier.fillMaxSize(), onRatio = { ratio = it; RATIOS.put(key, it) }) }
+    Box(modifier.width(width).aspectRatio(ratio.coerceIn(.6f, 1.5f)).clip(RoundedCornerShape(6.dp)).background(pal.card)) { CoverArt(book, Modifier.fillMaxSize(), onRatio = { ratio = it; Looks.ratio(key, it) }) }
 }
 
 /** A picture from a book site, fetched through the server. */
@@ -201,7 +218,8 @@ fun RemoteCover(url: String?, title: String, author: String?, modifier: Modifier
 @Composable
 fun GridCell(book: Book, titles: Boolean, authors: Boolean, picked: Boolean? = null, modifier: Modifier = Modifier, extra: String? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) =
     Column(modifier.press(book.title, onLong, onClick)) {
-        Cover(book, Modifier.fillMaxWidth(), picked = picked)
+        // Without a title under it, the cover says which book it is to somebody who can't see it.
+        Cover(book, Modifier.fillMaxWidth().then(if (titles) Modifier else Modifier.semantics { contentDescription = book.title }), picked = picked)
         if (titles) Text(if (book.stack > 1) book.series ?: book.title else book.title, Modifier.padding(top = 7.dp), style = T.small.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (authors) Text(book.author, Modifier.padding(top = 1.dp), style = T.small, color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (extra != null) Text(extra, Modifier.padding(top = 5.dp), style = T.tiny.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = pal.text2, maxLines = 1)

@@ -163,7 +163,7 @@ private fun ladderName(a: J) = when (a.s("groupKey")) { "books_finished" -> "Boo
 
 /**
  * A full-screen moment for something newly earned. The server hands each one to a single device.
- * @param wait true while a book is open, so that nobody is interrupted in the middle of a page
+ * @param wait true while a book is open or somebody is typing, so that nobody is interrupted in the middle of a page or a word
  */
 @Composable
 fun Celebration(wait: Boolean) {

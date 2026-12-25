@@ -23,11 +23,19 @@ import app.perigee.data.BookFile
 import app.perigee.net.Api
 import app.perigee.sync.Outbox
 import app.perigee.work.Downloads
+import app.perigee.work.Room
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** The file a reader opens: the stored copy, or one fetched for now and kept for a while. */
 object BookFiles {
@@ -36,18 +44,42 @@ object BookFiles {
     /** The copy kept for now could not be read. The next try fetches a new one. */
     fun forget(file: BookFile) { folder.listFiles()?.filter { it.name.startsWith("${file.id}-") }?.forEach { it.delete() } }
 
+    private val lines = ConcurrentHashMap<Int, Mutex>()
+    private val arriving = ConcurrentHashMap<Int, Float>()
+    private val waited = ConcurrentHashMap.newKeySet<Int>()
+
+    private fun version(book: Book, file: BookFile) = book.raw.a("files").firstOrNull { it.l("id")?.toInt() == file.id }?.let { it.s("fileHash") ?: it.s("contentVersion") } ?: "${file.size}"
+    private fun place(book: Book, file: BookFile) = File(folder, "${file.id}-${version(book, file).filter(Char::isLetterOrDigit)}.${file.format}")
+    /** A kept copy counts only when it is what the server describes. Without a connection it is better than nothing. */
+    private fun good(saved: File, file: BookFile) = saved.length() > 0 && (Api.offline.value || sound(saved, file.format) && (file.size <= 0 || saved.length() == file.size))
+
+    /** Fetches a book that is likely to be opened soon. */
+    suspend fun ahead(book: Book, file: BookFile) = withContext(Dispatchers.IO) {
+        val room = Room.forBooks(); if (file.size !in 1..room / 3) return@withContext
+        val to = place(book, file); if (good(to, file)) return@withContext
+        lines.getOrPut(file.id) { Mutex() }.withLock { if (!good(to, file)) fetch(file, to) { }; tidy(room, to) }
+    }
+    private suspend fun fetch(file: BookFile, to: File, progress: (Float) -> Unit) {
+        try { Api.file("/books/files/${file.id}/serve", to, { file.id in waited }) { have, total -> val f = if (total > 0) have.toFloat() / total else if (file.size > 0) have.toFloat() / file.size else 0f; arriving[file.id] = f; progress(f) } } finally { arriving -= file.id }
+    }
+    /** What was opened last stays, twelve files at most, as long as there is room. */
+    private fun tidy(room: Long, keep: File) {
+        var sum = 0L
+        folder.listFiles()?.filter { !it.name.endsWith(".part") || System.currentTimeMillis() - it.lastModified() > 3_600_000 }?.sortedByDescending { it.lastModified() }?.forEachIndexed { i, f -> sum += f.length(); if (f != keep && (i >= 12 || i > 0 && sum > room || f.name.endsWith(".part"))) f.delete() }
+    }
+
     suspend fun open(book: Book, file: BookFile, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val stored = Downloads.file(book.id, file.id)
         if (stored != null && (sound(stored, file.format) || Api.offline.value)) return@withContext stored
         // The stored copy was damaged or removed. It is fetched again, for now and for good.
         Downloads.spoiled(book.id, file.id)
-        val version = book.raw.a("files").firstOrNull { it.l("id")?.toInt() == file.id }?.let { it.s("fileHash") ?: it.s("contentVersion") } ?: "${file.size}"
-        val saved = File(folder, "${file.id}-${version.filter(Char::isLetterOrDigit)}.${file.format}")
-        // A kept copy counts only when it is what the server describes. Without a connection it is better than nothing.
-        if (saved.length() > 0 && (Api.offline.value || sound(saved, file.format) && (file.size <= 0 || saved.length() == file.size))) { saved.setLastModified(System.currentTimeMillis()); return@withContext saved }
-        Api.file("/books/files/${file.id}/serve", saved) { have, total -> progress(if (total > 0) have.toFloat() / total else if (file.size > 0) have.toFloat() / file.size else 0f) }
-        // The six files read last are kept, so going back to a book is quick.
-        folder.listFiles()?.sortedByDescending { it.lastModified() }?.drop(6)?.forEach { it.delete() }
+        val saved = place(book, file)
+        if (!good(saved, file)) {
+            // It may be on its way already. Then there is no need to start again: it only stops standing back for others.
+            waited += file.id
+            try { coroutineScope { val watch = launch { while (true) { arriving[file.id]?.let(progress); delay(100) } }; lines.getOrPut(file.id) { Mutex() }.withLock { if (!good(saved, file)) fetch(file, saved, progress) }; watch.cancel() } } finally { waited -= file.id }
+        }
+        saved.setLastModified(System.currentTimeMillis()); tidy(Room.forBooks(), saved)
         saved
     }
 }
@@ -66,6 +98,19 @@ data class Place(val percent: Double, val cfi: String? = null, val page: Int? = 
 class Places(private val book: Int, private val file: Int) {
     suspend fun mine(): Place? = withContext(Dispatchers.IO) { Db.it.readableDatabase.rows("SELECT body FROM places WHERE file = $file") { parseObj(getString(0)) }.firstOrNull()?.let { Place(it.dbl("percent"), it.s("cfi"), it.l("page")?.toInt(), instant(it.s("at")), it.b("sent")) } }
     private suspend fun ask(): Place? = Api.obj("/reading-progress", "bookId" to book).a("items").firstOrNull { it.l("fileId")?.toInt() == file }?.let { Place(it.dbl("percentage"), it.obj("text").s("cfi"), it.obj("text").l("page")?.toInt(), instant(it.obj("text").s("updatedAt") ?: it.s("updatedAt"))) }?.takeIf { it.percent > 0 || it.at != null }
+
+    /**
+     * Both places as far as they can be known at once. The server gets a moment to answer. If it needs longer, the book opens where this phone or
+     * the server's last answer says, and [late] hears the rest. A book nobody has a place for waits longer, because a wrong guess would be seen.
+     */
+    suspend fun soon(scope: kotlinx.coroutines.CoroutineScope, late: (Place?, Place?) -> Unit): Pair<Place?, Place?> {
+        val mine = mine()
+        val before = try { Result.success(kotlinx.coroutines.withContext(app.perigee.net.FromCache()) { ask() }) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+        val answer = scope.async { both() }
+        kotlinx.coroutines.withTimeoutOrNull(if (mine == null && before.isFailure) 5000 else 350) { answer.await() }?.let { return it }
+        scope.launch { val (m, t) = answer.await(); if (t != before.getOrNull() || m != mine) late(m, t) }
+        return mine to before.getOrNull()
+    }
 
     /** Both places. One that the server once had and no longer knows was reset, here or on another device, so it is forgotten. */
     suspend fun both(): Pair<Place?, Place?> {

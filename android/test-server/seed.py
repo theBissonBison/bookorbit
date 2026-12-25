@@ -29,7 +29,7 @@ main = library("Books", "/books/library")
 second = library("Archive", "/books/archive")
 for _ in range(40):
     page = api("POST", "/books/query", {"sort": [], "pagination": {"page": 0, "size": 100}})
-    if page["total"] >= 78: break
+    if page["total"] >= int(sys.argv[4] if len(sys.argv) > 4 else 78): break
     time.sleep(1.5)
 books = {b["title"]: b for b in page["items"]}
 print(page["total"], "books")

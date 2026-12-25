@@ -118,6 +118,12 @@
 
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive" />
 
+        <!-- These two would be set up at every start. The app does it itself when they are needed, so that it opens sooner. -->
+        <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" tools:node="merge">
+            <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
+        </provider>
+        <provider android:name="com.google.mlkit.common.internal.MlKitInitProvider" android:authorities="${applicationId}.mlkitinitprovider" tools:node="remove" />
+
         <!-- The text and barcode readers would report usage to Google. Without these two parts they cannot: nothing leaves the phone. -->
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
         <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove" />

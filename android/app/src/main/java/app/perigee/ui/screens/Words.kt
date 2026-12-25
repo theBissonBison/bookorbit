@@ -93,7 +93,7 @@ fun LookUpSheet(word: String, lang: String, context: String, book: Book?, onClos
             } else {
                 val a = answers[tab]
                 if (a == null) Loading("Looking up") else a.fold({ r ->
-                    if (r == null) Empty(Lu.Search, "Nothing found", "No entry for “$w”.") else { r.summary?.let { Text(r.word, style = T.bookTitle); Text(it, Modifier.padding(vertical = 10.dp)) }; Parts(r, tab == "wiktionary"); r.link?.let { l -> TextBtn(if (tab == "wikipedia") "Read on Wikipedia" else "Open the page", trailing = Lu.ExternalLink) { browse(phone, l) } }; if (r.parts.isNotEmpty()) Text("From ${r.from}", Modifier.padding(top = 12.dp), style = T.small, color = pal.text2) }
+                    if (r == null) Empty(Lu.Search, "Nothing found", "No entry for “$w”.") else { r.summary?.let { SectionTitle(r.word) { Text("Wikipedia", style = T.small, color = pal.text2) }; Text(it, Modifier.padding(vertical = 10.dp)) }; Parts(r, tab == "wiktionary"); r.link?.let { l -> TextBtn(if (tab == "wikipedia") "Read on Wikipedia" else "Read on Wiktionary", icon = Lu.ExternalLink) { browse(phone, l) } }; if (r.parts.isNotEmpty()) Text("From ${r.from}", Modifier.padding(top = 12.dp), style = T.small, color = pal.text2) }
                 }, { Failed(it.say()) { turn++ } })
             }
             Gap(16.dp)
@@ -105,7 +105,7 @@ fun LookUpSheet(word: String, lang: String, context: String, book: Book?, onClos
 
 @Composable
 private fun ColumnScope.Parts(r: Looked, languages: Boolean) = r.parts.forEach { p ->
-    Row(Modifier.padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(p.name, style = T.section, color = pal.accent); if (languages && p.language != null) Text("  ${p.language}", style = T.small, color = pal.text2) }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text(p.name, style = T.section, color = pal.accent); if (languages && p.language != null) Text(p.language, style = T.small, color = pal.text2) }
     p.meanings.forEachIndexed { i, m -> Row(Modifier.padding(vertical = 5.dp)) { Text("${i + 1}.", Modifier.width(27.dp), color = pal.text2); Column { Text(m.text); m.example?.let { Text(it, Modifier.padding(top = 2.dp), color = pal.text2, fontStyle = FontStyle.Italic) } } } }
 }
 
