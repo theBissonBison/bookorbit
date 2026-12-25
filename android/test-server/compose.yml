@@ -1,0 +1,60 @@
+# A throwaway BookOrbit server with made-up books, for trying and testing the Android app.
+# Nothing here is meant to be reachable from outside: every port is bound to this computer only.
+#
+#   cd android/test-server
+#   docker compose up -d --build        # builds the server from this repository
+#   docker compose run --rm seed        # makes the books, accounts and API keys (keys.json)
+#   docker compose down -v              # removes everything again
+#
+# The keys below protect nothing but this test server.
+name: perigee-test
+
+services:
+  books:
+    build: &tools { context: .., dockerfile: Dockerfile }
+    command: python3 /t/make_books.py /books/library
+    volumes: [".:/t:ro", "books:/books"]
+
+  db:
+    image: pgvector/pgvector:pg18-trixie
+    environment: { POSTGRES_USER: bookorbit, POSTGRES_PASSWORD: bookorbit, POSTGRES_DB: bookorbit }
+    tmpfs: [/var/lib/postgresql]
+    healthcheck: { test: [CMD-SHELL, pg_isready -U bookorbit], interval: 3s, retries: 30 }
+
+  server:
+    build: { context: ../.., dockerfile: Dockerfile }
+    depends_on:
+      db: { condition: service_healthy }
+      books: { condition: service_completed_successfully }
+    ports: ["127.0.0.1:3900:3000"]
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_USER: bookorbit
+      POSTGRES_PASSWORD: bookorbit
+      POSTGRES_DB: bookorbit
+      PORT: 3000
+      APP_URL: http://10.0.2.2:3900
+      CLIENT_URL: http://10.0.2.2:3900
+      TZ: America/New_York
+      JWT_SECRET: test-only-0123456789abcdef0123456789abcdef
+      SETUP_BOOTSTRAP_TOKEN: test-only-setup
+      AI_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      BOOK_REQUEST_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      EMAIL_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      MIGRATION_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    volumes: ["books:/books", "downloads:/downloads", "data:/data"]
+
+  # Stands in for a speech service, an AI provider, a book index, a download program and a mail server.
+  fakes:
+    build: *tools
+    command: python3 /t/fakes.py /books/releases /downloads
+    depends_on: { books: { condition: service_completed_successfully } }
+    volumes: [".:/t:ro", "books:/books:ro", "downloads:/downloads"]
+
+  seed:
+    build: *tools
+    profiles: [seed]
+    command: python3 /t/seed.py http://server:3000 test-only-setup /out/keys.json
+    volumes: [".:/t:ro", ".:/out"]
+
+volumes: { books: {}, downloads: {}, data: {} }

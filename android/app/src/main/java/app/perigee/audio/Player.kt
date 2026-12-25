@@ -1,0 +1,487 @@
+package app.perigee.audio
+
+import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Context
+import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.LoudnessEnhancer
+import android.os.Build
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import app.perigee.core.AppScope
+import app.perigee.core.Bus
+import app.perigee.core.Db
+import app.perigee.core.Event
+import app.perigee.core.J
+import app.perigee.core.Prefs
+import app.perigee.core.Toasts
+import app.perigee.core.a
+import app.perigee.core.b
+import app.perigee.core.clock
+import app.perigee.core.d
+import app.perigee.core.i
+import app.perigee.core.instant
+import app.perigee.core.int
+import app.perigee.core.jo
+import app.perigee.core.joSet
+import app.perigee.core.l
+import app.perigee.core.long
+import app.perigee.core.obj
+import app.perigee.core.parseObj
+import app.perigee.core.s
+import app.perigee.core.say
+import app.perigee.core.sl
+import app.perigee.core.str
+import app.perigee.core.values
+import app.perigee.core.with
+import app.perigee.data.Book
+import app.perigee.data.Books
+import app.perigee.net.Api
+import app.perigee.net.Server
+import app.perigee.sync.Outbox
+import app.perigee.sync.PlaybackSync
+import app.perigee.system.Widget
+import app.perigee.work.Downloads
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.util.UUID
+import kotlin.math.abs
+
+@Immutable data class Chapter(val id: String, val title: String, val start: Long, val end: Long) { val length: Long get() = end - start }
+@Immutable data class Asset(val id: String, val file: Int, val start: Long, val length: Long, val format: String)
+
+/** The end of a sleep timer: a moment in time, or a place in the book. */
+sealed interface Sleep {
+    data class At(val time: Long) : Sleep
+    data class Place(val position: Long, val chapters: Int) : Sleep
+}
+
+/**
+ * The audiobook that is loaded. The screens, the notification, the headphones and the car all steer this one object.
+ * Positions are milliseconds from the start of the book, whatever number of files it has.
+ */
+@OptIn(UnstableApi::class)
+object Player {
+    private lateinit var context: Context
+
+    var book by mutableStateOf<Book?>(null); private set
+    var chapters by mutableStateOf<List<Chapter>>(emptyList()); private set
+    var assets by mutableStateOf<List<Asset>>(emptyList()); private set
+    var total by mutableLongStateOf(0); private set
+    var position by mutableLongStateOf(0); private set
+    var playing by mutableStateOf(false); private set
+    var loading by mutableStateOf(false); private set
+    var speed by mutableFloatStateOf(1f); private set
+    var error by mutableStateOf<String?>(null); private set
+    var sleep by mutableStateOf<Sleep?>(null); private set
+    var sleepLeft by mutableLongStateOf(0); private set
+    /** The book that starts by itself in a few seconds unless cancelled. */
+    var upcoming by mutableStateOf<Book?>(null); private set
+    var upcomingIn by mutableIntStateOf(0); private set
+    /** Another device saved a newer place in this book. */
+    var elsewhere by mutableStateOf<Long?>(null)
+    val chapter: Int get() = chapters.indexOfLast { position >= it.start }.coerceAtLeast(0)
+    val current: Chapter? get() = chapters.getOrNull(chapter)
+
+    private var manifest = ""
+    private var ticker: Job? = null
+    private var coming: Job? = null
+    private var pausedAt = 0L
+    private var controller: MediaController? = null
+    private var boost: Any? = null
+    private var stoppedBySleep = 0L
+    private var lastSleep: Sleep? = null
+
+    // The listening session, as the server keeps it
+    private var session: String? = null
+    private var sessionStart = 0L
+    private var sessionSeconds = 0L
+    private var lastPlayTick = 0L
+
+    val exo: ExoPlayer by lazy {
+        val source = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(Api.http as okhttp3.Call.Factory))
+        ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(source))
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
+            .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build().apply { addListener(Listener) }
+    }
+    /** What the notification and the car see: one chapter, or the whole book. */
+    val face by lazy { BookFace(exo) }
+
+    fun init(c: Context) {
+        context = c.applicationContext
+        AppScope.launch { PlaybackSync.conflicts.collect { if (it.book == book?.id) toBook(it.theirs)?.let { p -> if (abs(p - position) > 60_000) elsewhere = p } } }
+        val last = Prefs.lastPlayed.value
+        // The mini player comes back after a restart, paused where it was.
+        if (last.int("id") > 0) AppScope.launch { runCatching { load(last.int("id"), play = false, quiet = true) } }
+    }
+
+    private object Listener : androidx.media3.common.Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            playing = isPlaying
+            if (isPlaying) { started(); tick() } else { paused(); ticker?.cancel() }
+            face.changed()
+            Widget.update(context)
+        }
+        override fun onPlaybackStateChanged(state: Int) {
+            loading = state == androidx.media3.common.Player.STATE_BUFFERING
+            if (state == androidx.media3.common.Player.STATE_ENDED) ended()
+            face.changed()
+        }
+        override fun onPlayerError(e: PlaybackException) {
+            error = if (Api.offline.value || e.errorCode in 2000..2999) "Can't reach the server. Download the book to listen without a connection." else "This file can't be played"
+            Toasts.show(error!!)
+            face.changed()
+        }
+        override fun onPositionDiscontinuity(a: androidx.media3.common.Player.PositionInfo, b: androidx.media3.common.Player.PositionInfo, reason: Int) { read(); face.changed() }
+        override fun onAudioSessionIdChanged(id: Int) = applyBoost()
+    }
+
+    private fun read() {
+        val i = exo.currentMediaItemIndex
+        position = ((assets.getOrNull(i)?.start ?: 0) + exo.currentPosition).coerceIn(0, total.coerceAtLeast(0))
+    }
+
+    /** Loads a book at the newest known place. */
+    fun open(id: Int, play: Boolean = true, at: Long? = null) {
+        AppScope.launch {
+            try {
+                if (book?.id == id) { if (at != null) seek(at, "jump"); if (play) resume() }
+                else load(id, play, at)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.say(); loading = false; Toasts.show(e.say()) }
+        }
+    }
+
+    private suspend fun load(id: Int, play: Boolean, at: Long? = null, quiet: Boolean = false) {
+        cancelUpcoming()
+        if (book != null && book?.id != id) close(keep = true)
+        loading = !quiet
+        error = null
+        val m = Api.obj("/audiobooks/$id/manifest")
+        val detail = runCatching { Books.detail(id) }.getOrNull()
+        val b = detail?.let(Book::of) ?: Book.light(id, m.obj("book").s("title"), m.obj("book").sl("authors"))
+        var start = 0L
+        val list = m.a("assets").sortedBy { it.int("sequence") }.map { a -> Asset(a.str("assetId"), a.int("fileId"), start, a.l("durationMs") ?: 0, a.str("format")).also { start += it.length } }
+        val byAsset = list.associateBy { it.id }
+        total = m.long("totalDurationMs").takeIf { it > 0 } ?: start
+        chapters = m.a("chapters").map { c -> Chapter(c.str("id"), c.str("title").ifBlank { "Chapter ${c.int("sequence") + 1}" }, c.long("startMs"), c.long("endMs")) }.ifEmpty { listOf(Chapter("0", b.title, 0, total)) }
+        assets = list
+        manifest = m.str("revision")
+        book = b
+        val answer = runCatching { PlaybackSync.load(id) }; val theirs = answer.getOrNull()
+        // A place the server once had and no longer knows was reset.
+        val mine = parseObj(Db.get("audio:$id")).let { if (it.b("sent") && theirs == null && answer.isSuccess && !Api.offline.value) { Db.put("audio:$id", "{}"); parseObj("{}") } else it }
+        val newest = listOfNotNull(theirs, mine.takeIf { it.isNotEmpty() }).maxByOrNull { instant(it.s("capturedAt")) ?: Instant.EPOCH }
+        val place = at ?: newest?.let { n -> byAsset[n.str("assetId")]?.let { it.start + n.long("positionMs") } }?.takeIf { it < total - 2000 } ?: 0
+        speed = if (Prefs.speedPerBook.value) (Prefs.bookSpeeds.value.d("$id")?.toFloat() ?: Prefs.lastSpeed.value) else Prefs.lastSpeed.value
+        val items = list.map { a ->
+            val stored = withContext(Dispatchers.IO) { Downloads.file(id, a.file) }
+            MediaItem.Builder().setMediaId(a.id).setUri(stored?.toURI()?.toString() ?: "${Server.BASE}/audiobooks/$id/assets/${a.id}/content").build()
+        }
+        val (index, offset) = locate(place)
+        exo.setMediaItems(items, index, offset)
+        exo.setPlaybackSpeed(speed)
+        applyBoost()
+        position = place
+        exo.prepare()
+        exo.playWhenReady = false
+        Prefs.lastPlayed.value = jo("id" to id)
+        pausedAt = 0
+        face.changed()
+        if (play) { connect(); Downloads.opened(b); resume() }
+        loading = false
+    }
+
+    private fun locate(at: Long): Pair<Int, Long> {
+        val i = assets.indexOfLast { at >= it.start }.coerceAtLeast(0)
+        return i to (at - (assets.getOrNull(i)?.start ?: 0)).coerceAtLeast(0)
+    }
+    private fun toBook(state: J): Long? = assets.firstOrNull { it.id == state.str("assetId") }?.let { it.start + state.long("positionMs") }
+
+    /** Keeps the playback service alive, which shows the notification. */
+    private fun connect() {
+        if (controller != null) return
+        val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync()
+        future.addListener({ controller = runCatching { future.get() }.getOrNull() }, context.mainExecutor)
+    }
+
+    fun toggle() = if (playing || exo.playWhenReady && loading) pause() else resume()
+
+    fun resume() {
+        val b = book ?: return
+        connect()
+        PlaybackService.show(face)
+        app.perigee.speech.Speech.pause()
+        if (exo.playbackState == androidx.media3.common.Player.STATE_IDLE) exo.prepare()
+        if (exo.playbackState == androidx.media3.common.Player.STATE_ENDED || position >= total - 500) seek(0, "jump")
+        if (Prefs.smartResume.value && pausedAt > 0) {
+            val away = System.currentTimeMillis() - pausedAt
+            val rewind = when { away < 30_000 -> 0L; away < 5 * 60_000 -> 3_000L; away < 60 * 60_000 -> 10_000L; away < 24 * 3600_000 -> 20_000L; else -> 30_000L }
+            // Never back into the chapter before.
+            if (rewind > 0) seek((position - rewind).coerceAtLeast(current?.start ?: 0), null)
+        }
+        error = null
+        exo.play()
+        moment("Started")
+        Downloads.opened(b)
+    }
+
+    fun pause() { exo.pause() }
+
+    private fun started() {
+        pausedAt = 0
+        lastPlayTick = SystemClock.elapsedRealtime()
+        val now = System.currentTimeMillis()
+        // A short break belongs to the same sitting.
+        if (session == null || now - sessionEnd > 10 * 60_000) { session = UUID.randomUUID().toString(); sessionStart = now; sessionSeconds = 0; sessionFrom = position }
+        sessionEnd = now
+    }
+    private var sessionEnd = 0L
+    private var sessionFrom = 0L
+
+    private fun paused() {
+        count()
+        pausedAt = System.currentTimeMillis()
+        if (book != null) { moment("Paused"); save(); record() }
+    }
+
+    private fun count() {
+        if (lastPlayTick > 0) sessionSeconds += (SystemClock.elapsedRealtime() - lastPlayTick) / 1000
+        lastPlayTick = if (exo.isPlaying) SystemClock.elapsedRealtime() else 0
+        sessionEnd = System.currentTimeMillis()
+    }
+
+    private fun tick() {
+        ticker?.cancel()
+        ticker = AppScope.launch {
+            var n = 0
+            var before = chapter
+            while (true) {
+                read()
+                watchSleep()
+                if (chapter != before) { before = chapter; save(); face.changed(); Widget.update(context) }
+                if (++n % 30 == 0) save()
+                if (n % 120 == 0) { count(); record() }
+                delay(500)
+            }
+        }
+    }
+
+    fun seek(to: Long, why: String? = "jump") {
+        if (book == null) return
+        val target = to.coerceIn(0, (total - 300).coerceAtLeast(0))
+        if (why != null && abs(target - position) > 45_000) moment("Jumped")
+        val (i, offset) = locate(target)
+        exo.seekTo(i, offset)
+        position = target
+        elsewhere = null
+        save()
+        face.changed()
+    }
+    fun skip(seconds: Int) = seek(position + (seconds * 1000L), null)
+    fun back() = skip(-Prefs.skipBack.value)
+    fun forward() = skip(Prefs.skipForward.value)
+    fun nextChapter() { chapters.getOrNull(chapter + 1)?.let { seek(it.start) } ?: seek(total) }
+    fun previousChapter() { val c = current ?: return; if (position - c.start > 4000 || chapter == 0) seek(c.start) else seek(chapters[chapter - 1].start) }
+
+    fun changeSpeed(to: Float) {
+        speed = (kotlin.math.round(to * 20) / 20).coerceIn(.5f, 4f)
+        exo.setPlaybackSpeed(speed)
+        Prefs.lastSpeed.value = speed
+        book?.let { if (Prefs.speedPerBook.value) Prefs.bookSpeeds.value = Prefs.bookSpeeds.value.with("${it.id}" to speed) }
+        face.changed()
+    }
+
+    private fun save() {
+        val b = book ?: return
+        if (assets.isEmpty()) return
+        val (i, offset) = locate(position)
+        val a = assets[i]
+        val now = Instant.now()
+        val state = jo("assetId" to a.id, "positionMs" to offset, "capturedAt" to now.toString())
+        AppScope.launch(Dispatchers.IO) { Db.put("audio:${b.id}", state.with("percent" to if (total > 0) position * 100.0 / total else null, "file" to "${a.file}").toString()) }
+        if (total > 0) app.perigee.work.Downloads.reached(b.id, position * 100.0 / total)
+        PlaybackSync.save(b.id, a.id, if (a.length > 0) offset.coerceAtMost(a.length) else offset, manifest, now)
+    }
+
+    private fun record() {
+        val b = book ?: return
+        val id = session ?: return
+        if (sessionSeconds < 5) return
+        val file = assets.getOrNull(locate(position).first)?.file ?: return
+        Outbox.add(
+            "session", "POST", "/books/files/$file/sessions",
+            joSet("sessionId" to id, "startedAt" to Instant.ofEpochMilli(sessionStart).toString(), "endedAt" to Instant.ofEpochMilli(sessionEnd).toString(), "durationSeconds" to sessionSeconds, "progressDelta" to if (total > 0) (position - sessionFrom) * 100.0 / total else null, "endProgress" to if (total > 0) position * 100.0 / total else null, "sessionType" to "listen", "source" to "android"),
+            dedupe = "session:$id", then = Event.Progress(b.id),
+        )
+    }
+
+    /** Every start, pause and jump is kept on this phone, so a place lost by accident can be found again. */
+    private fun moment(kind: String) {
+        val b = book ?: return
+        val v = values("book" to b.id, "session" to (session ?: ""), "kind" to kind, "position" to position, "chapter" to current?.title, "at" to System.currentTimeMillis())
+        AppScope.launch(Dispatchers.IO) {
+            Db.it.writableDatabase.insert("moments", null, v)
+            Db.it.writableDatabase.execSQL("DELETE FROM moments WHERE book = ${b.id} AND id NOT IN (SELECT id FROM moments WHERE book = ${b.id} ORDER BY id DESC LIMIT 400)")
+        }
+    }
+
+    val liveFrom: Double get() = if (total > 0) sessionFrom * 100.0 / total else 0.0
+    val liveSession: Pair<String, Long>? get() = session?.takeIf { playing }?.let { it to sessionStart }
+    val liveSeconds: Long get() = sessionSeconds + if (lastPlayTick > 0) (SystemClock.elapsedRealtime() - lastPlayTick) / 1000 else 0
+
+    /** Stops and removes the book from the mini player. */
+    fun close(keep: Boolean = false) {
+        if (book == null) return
+        exo.pause()
+        if (!keep) { controller?.release(); controller = null }
+        exo.stop()
+        exo.clearMediaItems()
+        ticker?.cancel()
+        cancelUpcoming()
+        sleep = null
+        Shake.stop()
+        session = null
+        val id = book!!.id
+        book = null
+        chapters = emptyList()
+        assets = emptyList()
+        position = 0
+        total = 0
+        elsewhere = null
+        if (!keep) Prefs.lastPlayed.reset()
+        face.changed()
+        PlaybackService.hide()
+        Widget.update(context)
+        Bus.send(Event.Progress(id))
+    }
+
+    // What plays next
+
+    private fun ended() {
+        val b = book ?: return
+        position = total
+        count()
+        moment("Finished")
+        val a = assets.lastOrNull() ?: return
+        PlaybackSync.save(b.id, a.id, a.length, manifest)
+        record()
+        session = null
+        Downloads.finished(b.id)
+        Bus.send(Event.Books(setOf(b.id)))
+        if (sleep is Sleep.Place) return finishSleep()
+        AppScope.launch {
+            val queued = Queue.items.value.firstOrNull()
+            val next = queued?.let { Book.light(it.id, it.title, listOf(it.author), it.version) } ?: if (Prefs.continueSeries.value) nextInSeries(b) else null
+            if (next == null) return@launch
+            if (queued != null) { Queue.remove(queued.id); return@launch load(next.id, true) }
+            upcoming = next
+            coming = AppScope.launch {
+                for (s in 8 downTo 1) { upcomingIn = s; delay(1000) }
+                upcoming = null
+                load(next.id, true)
+            }
+        }
+    }
+
+    private suspend fun nextInSeries(b: Book): Book? {
+        val series = b.seriesId ?: return null
+        val n = runCatching { Api.obj("/series/$series/books/${b.id}/next", "formatGroup" to "audio").obj("next") }.getOrNull() ?: return null
+        val id = n.i("bookId") ?: return null
+        return runCatching { Book.of(Books.detail(id)) }.getOrNull() ?: Book.light(id, n.s("title"))
+    }
+    fun cancelUpcoming() { coming?.cancel(); coming = null; upcoming = null }
+
+    // Sleep timer
+
+    fun sleepIn(minutes: Int) { sleep = Sleep.At(System.currentTimeMillis() + minutes * 60_000L); lastSleep = sleep; afterSleepSet() }
+    fun sleepAtChapterEnd(count: Int) { chapters.getOrNull((chapter + count - 1).coerceAtMost(chapters.lastIndex))?.let { sleepAt(it.end, count) } }
+    fun sleepAt(place: Long, count: Int = 1) { sleep = Sleep.Place(place, count); lastSleep = sleep; afterSleepSet() }
+    private fun afterSleepSet() { exo.volume = 1f; watchSleep(); if (Prefs.shakeExtend.value) Shake.start(context) { shaken() } }
+    fun sleepOff() { sleep = null; exo.volume = 1f; Shake.stop() }
+
+    fun sleepMore() {
+        when (val s = sleep) {
+            is Sleep.At -> sleep = Sleep.At(s.time + 15 * 60_000)
+            is Sleep.Place -> chapters.firstOrNull { it.end > s.position + 500 }?.let { sleep = Sleep.Place(it.end, s.chapters + 1) }
+            null -> Unit
+        }
+        exo.volume = 1f
+        watchSleep()
+    }
+
+    /** When it would pause, counting the speed. */
+    fun timeUntil(place: Long): Long = ((place - position).coerceAtLeast(0) / speed).toLong()
+
+    private fun watchSleep() {
+        val left = when (val s = sleep) { null -> return; is Sleep.At -> s.time - System.currentTimeMillis(); is Sleep.Place -> timeUntil(s.position) }
+        sleepLeft = left.coerceAtLeast(0)
+        if (left <= 0) finishSleep() else if (left < 8000) exo.volume = (left / 8000f).coerceIn(.05f, 1f)
+    }
+
+    private fun finishSleep() {
+        sleep = null
+        exo.pause()
+        exo.volume = 1f
+        stoppedBySleep = System.currentTimeMillis()
+        val back = Prefs.sleepRewind.value
+        if (back > 0) seek(position - back * 1000L, null)
+        // Shaking still works for a little while after it stopped.
+        AppScope.launch { delay(120_000); if (sleep == null && !playing) Shake.stop() }
+    }
+
+    private fun shaken() {
+        if (sleep != null) { sleepMore(); Toasts.show("Sleep timer extended") }
+        else if (System.currentTimeMillis() - stoppedBySleep < 120_000) {
+            resume()
+            if (lastSleep is Sleep.Place) sleepAtChapterEnd(1) else sleepIn(15)
+        }
+    }
+
+    // Voice boost
+
+    @SuppressLint("NewApi")
+    fun applyBoost() {
+        val id = exo.audioSessionId
+        (boost as? DynamicsProcessing)?.release()
+        (boost as? LoudnessEnhancer)?.release()
+        boost = null
+        val strong = when (Prefs.voiceBoost.value) { "balanced" -> false; "strong" -> true; else -> return }
+        if (id == C.AUDIO_SESSION_ID_UNSET) return
+        boost = runCatching {
+            if (Build.VERSION.SDK_INT >= 28) {
+                val config = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION, 2, false, 0, true, 1, false, 0, true).build()
+                DynamicsProcessing(0, id, config).apply {
+                    val band = DynamicsProcessing.MbcBand(true, 20_000f, 6f, 120f, if (strong) 5f else 3f, if (strong) -42f else -34f, 8f, -70f, 1f, 0f, if (strong) 14f else 8f)
+                    setMbcBandAllChannelsTo(0, band)
+                    setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 2f, 80f, 10f, -1.5f, 0f))
+                    enabled = true
+                }
+            } else LoudnessEnhancer(id).apply { setTargetGain(if (strong) 1200 else 600); enabled = true }
+        }.getOrNull()
+    }
+
+    val line: String get() = current?.title ?: clock(position)
+}

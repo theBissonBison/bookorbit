@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keys, books and everything else of the account stay on this phone. -->
+<full-backup-content><exclude domain="root" path="." /></full-backup-content>
