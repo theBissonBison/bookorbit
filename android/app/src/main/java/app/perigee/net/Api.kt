@@ -146,6 +146,8 @@ object Api {
             offline.value = true
             throw e
         }
+        // What nobody has asked for yet is not worth much memory.
+        val most = if (currentCoroutineContext()[Quietly] != null) minOf(most, 3L shl 20) else most
         response.use {
             val text = try { if (it.body.source().request(most + 1)) throw ApiError(it.code, null, "The server sent more at once than this phone can hold.", EMPTY); it.body.string() } catch (e: ApiError) { throw e } catch (e: IOException) { throw Offline(e) }
             offline.value = false
@@ -175,8 +177,8 @@ object Api {
     private const val DAY = 86_400_000L
     private class Kept(val text: String, val json: JsonElement, val at: Long)
     /** The last answers as they are, counted by the length of their text. */
-    private val memory = object : LruCache<String, Kept>(1_500_000) { override fun sizeOf(key: String, value: Kept) = value.text.length + 200 }
-    private fun remember(key: String, k: Kept) { if (k.text.length < 400_000) memory.put(key, k) else memory.remove(key) }
+    private val memory = object : LruCache<String, Kept>(1_000_000) { override fun sizeOf(key: String, value: Kept) = value.text.length + 200 }
+    private fun remember(key: String, k: Kept) { if (k.text.length < 250_000) memory.put(key, k) else memory.remove(key) }
     fun forget() = memory.evictAll()
     /** How old the saved answer is, or null when there is none. */
     suspend fun age(path: String, vararg query: Pair<String, Any?>): Long? = withContext(Dispatchers.IO) { runCatching { Db.cachedAt("GET " + url(path, *query)) }.getOrNull()?.let { System.currentTimeMillis() - it } }

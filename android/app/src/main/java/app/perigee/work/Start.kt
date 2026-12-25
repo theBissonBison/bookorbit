@@ -34,6 +34,8 @@ object Start {
     @Volatile var last: HomeData? = null
     /** What Home showed the last time. Null when nothing is saved. */
     suspend fun saved(): HomeData? = last ?: home?.await()
+    /** Home is there, so what it showed before is not needed any more. */
+    fun over() { home = null }
     /** After signing out nothing of the account stays, in memory either. */
     fun forget() { home = null; last = null }
     /** Done when Home can be seen. */

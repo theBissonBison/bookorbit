@@ -240,13 +240,13 @@ object Player {
 
     private class Known(val book: Book, val assets: List<Asset>, val chapters: List<Chapter>, val total: Long, val revision: String)
     /** What the book is made of. */
-    private suspend fun look(id: Int): Known {
+    private suspend fun look(id: Int): Known = withContext(Dispatchers.Default) {
         val m = Api.obj("/audiobooks/$id/manifest")
         val b = runCatching { Books.detail(id) }.getOrNull()?.let(Book::of) ?: Book.light(id, m.obj("book").s("title"), m.obj("book").sl("authors"))
         var start = 0L
         val list = m.a("assets").sortedBy { it.int("sequence") }.map { a -> Asset(a.str("assetId"), a.int("fileId"), start, a.l("durationMs") ?: 0, a.str("format")).also { start += it.length } }
         val total = m.long("totalDurationMs").takeIf { it > 0 } ?: start
-        return Known(b, list, m.a("chapters").map { c -> Chapter(c.str("id"), c.str("title").ifBlank { "Chapter ${c.int("sequence") + 1}" }, c.long("startMs"), c.long("endMs")) }.ifEmpty { listOf(Chapter("0", b.title, 0, total)) }, total, m.str("revision"))
+        Known(b, list, m.a("chapters").map { c -> Chapter(c.str("id"), c.str("title").ifBlank { "Chapter ${c.int("sequence") + 1}" }, c.long("startMs"), c.long("endMs")) }.ifEmpty { listOf(Chapter("0", b.title, 0, total)) }, total, m.str("revision"))
     }
     private fun show(k: Known) { total = k.total; chapters = k.chapters; assets = k.assets; manifest = k.revision; book = k.book }
     private fun speedOf(id: Int) = if (Prefs.speedPerBook.value) (Prefs.bookSpeeds.value.d("$id")?.toFloat() ?: Prefs.lastSpeed.value) else Prefs.lastSpeed.value

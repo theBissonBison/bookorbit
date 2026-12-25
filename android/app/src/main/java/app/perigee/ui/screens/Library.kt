@@ -135,7 +135,8 @@ class Shelf(private val scope: CoroutineScope, private val path: () -> String, p
                 var t = 0
                 for (p in 0 until pages) { val r = Books.page(path(), body(p)); fresh += r.items; t = r.total; if (r.items.size < Books.PAGE) break }
                 page = (fresh.size - 1).coerceAtLeast(0) / Books.PAGE
-                if (fresh != books.toList()) { books.clear(); books += fresh.distinctBy { it.id } }
+                val shown = books.toList()
+                if (withContext(kotlinx.coroutines.Dispatchers.Default) { fresh != shown }) { books.clear(); books += fresh.distinctBy { it.id } }
                 total = t
                 error = null
             } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e } finally { busy = false }

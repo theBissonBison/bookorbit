@@ -1,7 +1,7 @@
 # Function audit
 
 Every function of the build spec (screens, buttons, menus, server calls) was compared with the app, and then tried. This file says how each one was checked, and
-what was not. Last run: December 25, 2026, version 1.1.0.
+what was not. Last run: December 25, 2026, version 1.1.1.
 
 ## How
 
@@ -151,7 +151,7 @@ The groups are described in [README.md](README.md#destructive-tests). They found
 |---|---|---|
 | An answer that names something twice, or without a number | The app closed. The spoiled answer was kept, so it closed again at each start | Rows always have a key of their own. If the app stops twice right after opening, it drops its saved answers |
 | Dates, hours, months and outcomes that do not exist, empty statistics | The app closed | Shown as far as they make sense |
-| Lists with 6,000 entries in every answer | It froze for more than five seconds | Large answers are taken apart one at a time, books are made from them in the background, and long rows draw only what shows. Absurd answers are refused with a message |
+| Lists with 6,000 entries in every answer | It froze for more than five seconds | Large answers are taken apart one at a time, books are made from them in the background, and long rows draw only what shows. Absurd answers are refused with a message. In 1.1.0 the work done ahead first ran out of memory here. It now holds one book at a time and refuses large answers sooner, and answers are compared beside the screen |
 | Answers above two megabytes | They were saved, but could not be read back offline | They are not saved. Spoiled answers no longer replace good saved ones |
 | One wrong 401 from the server or a proxy | "Your key no longer works", and a new sign-in | The key is checked again first, and the message goes away by itself |
 | A file of pure noise with the name of an ebook | An empty page, and the noise was kept | It says that the file is damaged, and fetches it again |

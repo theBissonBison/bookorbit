@@ -99,7 +99,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             val first = !met; met = true
             AppScope.launch {
                 // At the start Home asks for its books by itself, and everything else waits until they are there. Later every screen looks again.
-                if (first) withTimeoutOrNull(5000) { Start.shown.await(); delay(300); Ahead.calm() }
+                if (first) withTimeoutOrNull(5000) { Start.shown.await(); delay(300); Ahead.calm(); Start.over() }
                 Outbox.flush()
                 if (!first) Bus.send(Event.Resume)
                 coroutineScope {

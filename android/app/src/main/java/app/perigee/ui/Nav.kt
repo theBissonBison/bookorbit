@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -96,7 +97,7 @@ val LocalNav = staticCompositionLocalOf<Nav> { error("no Nav") }
  */
 @Stable
 class Loader<T : Any>(private val scope: CoroutineScope, private val on: (Event) -> Boolean = { it == Event.Resume }, private val early: suspend () -> T? = { null }, private val load: suspend () -> T) {
-    var data by mutableStateOf<T?>(null)
+    var data by mutableStateOf<T?>(null, referentialEqualityPolicy())
     var error by mutableStateOf<Throwable?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -119,7 +120,9 @@ class Loader<T : Any>(private val scope: CoroutineScope, private val on: (Event)
             try {
                 // Also when this is not the first try: whatever ended the one before must not leave the screen empty until the server answers.
                 if (data == null) try { data = early() ?: withContext(FromCache()) { load() } } catch (e: CancellationException) { throw e } catch (_: NotCached) { } catch (_: Exception) { }
-                data = load()
+                val fresh = load(); val shown = data
+                // Comparing two large answers takes a while, so that is not done where the screen is drawn. What did not change is not drawn again.
+                if (shown == null || !withContext(Dispatchers.Default) { fresh == shown }) data = fresh
                 error = null
             } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e } finally { busy = false; pulled = false }
         }

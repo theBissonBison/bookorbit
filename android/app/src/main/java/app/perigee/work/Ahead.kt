@@ -20,6 +20,7 @@ import app.perigee.data.Covers
 import app.perigee.data.Kind
 import app.perigee.data.Marks
 import app.perigee.net.Api
+import app.perigee.net.FromCache
 import app.perigee.net.Offline
 import app.perigee.net.Quietly
 import app.perigee.net.Session
@@ -84,13 +85,13 @@ object Ahead {
         // A book can be both read and heard.
         val toHear = (started.filter { it.primary?.kind == Kind.Audio } + home.rows["continue-listening"].orEmpty().filter { it.hasAudio && it.id > 0 }).distinctBy { it.id }.take(3)
 
-        val details = HashMap<Int, Book>()
-        for (b in (toRead.take(2) + toHear.take(1) + toRead + toHear).distinctBy { it.id }) step { details[b.id] = Book.of(Books.detail(b.id)) }
-        toRead.forEachIndexed { i, b -> details[b.id]?.let { reading(it) }; if (i == 0 && b.primary?.kind == Kind.Ebook) page() }
+        val first = (toRead.take(2) + toHear.take(1) + toRead + toHear).distinctBy { it.id }.map { it.id }
+        for (id in first) step { Books.detail(id) }
+        toRead.forEachIndexed { i, b -> reading(b.id); if (i == 0 && b.primary?.kind == Kind.Ebook) page() }
         if (toRead.drop(1).any { it.primary?.kind == Kind.Ebook }) page()
         toHear.forEachIndexed { i, b -> hearing(b.id, if (i == 0) 20 * MINUTE else 5 * MINUTE) }
         step { libraryFirst().let { covers(it, 60) } }
-        for (b in home.rows.values.flatMap { it.take(6) }.distinctBy { it.id }.filter { it.id > 0 && it.id !in details }.take(if (plenty()) 30 else 8)) step { if ((Api.age("/books/${b.id}") ?: Long.MAX_VALUE) > DAY) Books.detail(b.id) }
+        for (b in home.rows.values.flatMap { it.take(6) }.distinctBy { it.id }.filter { it.id > 0 && it.id !in first }.take(if (plenty()) 30 else 8)) step { if ((Api.age("/books/${b.id}") ?: Long.MAX_VALUE) > DAY) Books.detail(b.id) }
         for (path in listOf("/libraries", "/collections", "/smart-scopes")) step { fresh(path) }
         if (Session.can("notification_access")) step { fresh("/notifications/unread-count") }
         withContext(Dispatchers.IO) { Looks.save() }
@@ -104,7 +105,9 @@ object Ahead {
     }
 
     /** What the reader asks for when this book opens, and the book itself. */
-    private suspend fun reading(b: Book) {
+    private suspend fun reading(id: Int) {
+        // Asked for again instead of kept, so that never more than one of these is in memory.
+        val b = try { Book.of(withContext(FromCache()) { Books.detail(id) }) } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
         val f = b.primary ?: return
         step { Marks.highlights(b.id) }; step { Api.get("/books/${b.id}/bookmarks") }; step { fresh("/reader/defaults") }; step { Api.get("/reader/preferences/${f.id}") }
         if (f.kind == Kind.Ebook) for (path in listOf("/fonts", "/server-fonts")) step { fresh(path) }
