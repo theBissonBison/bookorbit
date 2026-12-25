@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<!-- Pages of a book inherit this policy: their scripts never run, and nothing in a book can reach the internet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src https://appassets.androidplatform.net/assets/; style-src 'self' 'unsafe-inline' blob: data:; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob: data:; frame-src blob: 'self'; connect-src 'self' blob: data:; form-action 'none'">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; touch-action: none; -webkit-tap-highlight-color: transparent; }
+foliate-view { display: block; position: fixed; inset: 0; }
+</style>
+</head>
+<body><script src="check.js"></script><script type="module" src="reader.js"></script></body>
+</html>

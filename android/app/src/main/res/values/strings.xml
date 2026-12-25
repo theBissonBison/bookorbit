@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Perigee</string>
+    <string name="widget_name">Continue reading</string>
+    <string name="widget_text">Your current book, one tap away</string>
+</resources>

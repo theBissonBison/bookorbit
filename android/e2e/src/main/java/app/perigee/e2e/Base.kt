@@ -1,0 +1,50 @@
+package app.perigee.e2e
+
+import org.junit.Before
+import org.junit.Rule
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+/** Every test starts signed in, at Home, with a freshly started app. */
+abstract class Base {
+    @get:Rule val camera = object : TestWatcher() {
+        override fun failed(e: Throwable, d: Description) { runCatching { Phone.save("${d.testClass.simpleName}-${d.methodName}") } }
+    }
+
+    @Before fun begin() { Phone.turn(false); Phone.online(true); Phone.stop(); Phone.open(); home() }
+
+    companion object {
+        fun home() {
+            val at = eventually("The app opening", 40) { if (Phone.has("Server address")) "out" else if (Phone.all("Library").isNotEmpty() && Phone.all("Downloads").isNotEmpty()) "in" else null }
+            if (at == "out") signIn()
+        }
+
+        fun signIn(key: String = Server.key) {
+            Phone.fill("books.example.com", Server.address); Phone.enter()
+            Phone.fill("bok_…", key); Phone.enter()
+            Phone.find("Sign in to this server?", 1.5)?.let { Phone.tap("Sign in", nth = 0) }
+            Phone.need("Downloads", 30.0)
+        }
+
+        fun tab(name: String) { Phone.find(name, 6.0); val n = Phone.nodes().lastOrNull { it.text == name && it.box.centerY() > Phone.size().y * .8 } ?: Phone.need(name); Phone.tapAt(n.box.centerX(), n.box.centerY()) }
+
+        /** Finds a book by its name and opens its page. */
+        fun openPage(title: String) {
+            tab("Search"); Phone.tap("Books, authors and series"); Phone.type(title); Phone.enter()
+            eventually("The search result for $title", 20) { Phone.all(title).firstOrNull { !it.editable && it.box.top > Phone.size().y * .2 } }.let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }
+            Phone.need("book-title", 20.0)
+        }
+        fun read(title: String) { openPage(title); val n = Phone.find("Continue reading", 1.0) ?: Phone.need("Read"); Phone.tapAt(n.box.centerX(), n.box.centerY()); Phone.need("Close book", 30.0); eventually("The first page of $title", 40) { Phone.nodes().any { Regex("Page \\d+ of \\d+").matches(it.text) } }; Thread.sleep(500) }
+        fun page(): String = Phone.nodes().firstOrNull { it.id == "reader-page" || Regex("Page \\d+ of \\d+").matches(it.text) }?.text.orEmpty()
+        fun menu(item: String) { show(); Phone.tap("Reader menu"); Phone.need(item); Thread.sleep(350); Phone.tap(item) }
+        fun middle() { val s = Phone.size(); Phone.tapAt(s.x / 2, (s.y * .46).toInt()) }
+        fun forward() { val s = Phone.size(); Phone.tapAt((s.x * .93).toInt(), s.y / 2) }
+        /** Hides the controls when they show. */
+        fun hide() { if (Phone.has("Close book")) { middle(); check(Phone.gone("Close book", 5.0)) { "The controls stayed" }; Thread.sleep(300) } }
+        fun show() { if (!Phone.has("Close book")) { middle(); Phone.need("Close book", 5.0) } }
+        /** Says yes when the phone asks whether the app may use the camera. */
+        fun allowCamera() { Phone.find("While using the app", 2.5)?.let { Phone.tap("While using the app"); Thread.sleep(800) } }
+        fun noTrouble() { val bad = Phone.nodes().firstOrNull { n -> TROUBLE.any { it in n.text } }; check(bad == null) { "Trouble on screen: ${bad?.text}" } }
+        private val TROUBLE = listOf("went wrong", "Can't reach", "can't be opened", "could not", "Try again", "Not saved", "stopped working", "Exception", "null")
+    }
+}

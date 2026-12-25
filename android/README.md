@@ -1,0 +1,236 @@
+# Perigee
+
+An Android app for a BookOrbit server. It reads ebooks, PDFs and comics, plays audiobooks, and works offline. It signs in with just
+an API key and talks to nothing but your own server.
+
+Perigee is powered by [BookOrbit](https://github.com/bookorbit/bookorbit). It is not made or supported by the BookOrbit project.
+
+| | |
+|---|---|
+| Phones | Tested on Android 16 and 17. It installs on Android 8.0 and later, but older versions are not tested |
+| Server | This fork gives the app every feature, both `main` with [PR 1](https://github.com/theBissonBison/bookorbit/pull/1) and the branch `release/3.13.0-full-api`. The original BookOrbit 3.13.0 works with [fewer features](#which-server) |
+| Licence | AGPL-3.0, like the rest of this repository |
+
+- [Installing on a phone](#installing-on-a-phone)
+- [What it can do](#what-it-can-do)
+- [Building](#building)
+- [Signing](#signing)
+- [Testing](#testing)
+- How it is built, and why: [ARCHITECTURE.md](ARCHITECTURE.md)
+
+## Installing on a phone
+
+### 1. Get the app file
+
+Build it as described under [Building](#building), or take a file someone built for you. Which file:
+
+| File | For |
+|---|---|
+| `app-arm64-v8a-release.apk` | Almost every phone and tablet sold since 2017 |
+| `app-armeabi-v7a-release.apk` | Old 32-bit phones |
+| `app-universal-release.apk` | Works everywhere, three times the size. Use it when unsure |
+
+### 2. Make a key on the server
+
+1. Open BookOrbit in a browser and sign in.
+2. Go to **Settings > You > API keys** and create a key with **Full access**.
+3. Copy the key now. It is shown only once. It starts with `bok_` and has 53 characters.
+
+Typing 53 characters on a phone is no fun. Send the key to the phone through a password manager or a message to yourself, or turn it into a QR code
+on your own computer, for example with `qrencode`, and scan that in the app.
+
+### 3. Install
+
+**From the phone itself**
+
+1. Get the file onto the phone, for example through a cloud drive, a message to yourself or a USB cable.
+2. Open it. Android asks whether the app you opened it with may install apps. Allow it for that app, go back and tap **Install**.
+3. Play Protect may say it does not know the app, because it is not from the Play Store. Choose **More details**, then **Install anyway**.
+4. Afterwards, take the permission from step 2 away again in Android's Settings under Special app access > Install unknown apps.
+
+**From a computer**
+
+1. On the phone, open Settings > About phone and tap **Build number** seven times. Then turn on **USB debugging** in Developer options.
+2. Connect the phone and allow the computer on the phone's screen.
+3. Run `adb install app-arm64-v8a-release.apk`.
+
+**If Android refuses, from 2027 on**
+
+From January 2027 Google gradually asks, country by country, that the maker of an app is registered
+([developer verification](https://developer.android.com/developer-verification)). An app you built yourself is not. There are two ways around it:
+
+- Install from a computer with `adb`, as above. Google says that stays possible without registration and without waiting.
+- Allow it once on the phone: turn on Developer options, choose to allow apps from unverified developers, restart, wait 24 hours, and confirm with your
+  fingerprint or PIN. Then choose "indefinitely".
+
+### 4. Connect
+
+1. Open Perigee and type the server's address, such as `books.example.com`. At home, an address like `192.168.1.20:3000` works too.
+2. Paste the key, or tap **Scan a code**. Tap **Sign in**.
+3. Allow notifications when asked. They are used for downloads, uploads, playback and books you requested.
+
+If the server has two addresses, one at home and one for outside, add both under More > your name > Connection addresses.
+
+If a login page such as Authelia stands in front of the server, it must let `/api` through, because the app cannot fill in that page. For a
+service that accepts a fixed header instead, use **There is a login wall in front of my server** and enter the header.
+
+### Updating
+
+Install the newer file over the old one. Books, settings and the sign-in stay. This only works when both files were signed with the same
+key, see [Signing](#signing).
+
+### If something does not work
+
+| What you see | What to do |
+|---|---|
+| "Can't reach the server" | Open the address in the phone's browser. If that fails too, the phone is on another network, or the address is wrong |
+| "This address is not a BookOrbit server" | Something else answered, often a login page in front of the server |
+| "This key is not valid" | The key was revoked or has expired. Make a new one |
+| "Can't do everything" under More > your name | The key is read-only or limited. Make one with full access and tap **Replace** |
+| "App not installed" during an update | The two files were signed with different keys. Remove the old app first. Downloads on the phone are lost, everything on the server stays |
+| "Ebooks need a newer version of Android System WebView" | Update it in the Play Store |
+
+## Which server
+
+| Feature | This fork | Original BookOrbit 3.13.0 |
+|---|---|---|
+| Library, search, reading, listening, highlights, bookmarks, offline reading | Yes | Yes. Make the key with write access, and choose the permissions it needs, such as downloading |
+| Activity, Achievements, Year in Review, Notebook, book requests, live updates | Yes | No. That server does not open these to API keys |
+| Word look-up from the internet | Yes | No. Your own dictionaries on the phone still work |
+
+The app asks the server what it can do and hides the rest. Under Account it says so when the key cannot do everything.
+
+The dictionary's Wiktionary and Wikipedia tabs use the server's `/api/v1/dictionary` route. Until that route accepts a source, the
+Wiktionary tab shows the same meanings as Dictionary.
+
+## What it can do
+
+| Area | |
+|---|---|
+| Home | Ten sections to switch and reorder, four looks for the current book, three for reading figures, pinned shelves |
+| Library | Books, series, authors, genres, tags, collections and smart scopes. Grid or list, filters, sorting, several books at once |
+| Search | Books, authors, series and narrators while typing. Barcode, cover and shelf scanner |
+| Book page | Status, rating, private note, chapters, community ratings, files, editions, similar books, timeline, sharing, email |
+| Editing | Every field with locks, covers, auto-fill and a search on the book sites with a side by side comparison |
+| Ebooks | epub, kepub, mobi, azw, azw3, fb2. 13 themes with a night theme, fonts, spacing, page curl, columns, print page numbers |
+| In the book | Highlights in ten colours, notes, bookmarks, search, look-up, vocabulary, Find Your Page from a photo, automatic page turning |
+| Reading aloud | Voices of the server or the phone, a book's own narration, words marked as they are spoken, sleep timer |
+| Reading help | Constellations with a star map, Ask the Book, Explain and Story recap. Nothing beyond the page you have reached |
+| PDFs and DjVu | Page, vertical and horizontal, spreads, zoom, margins cropped, search, outline, thumbnails |
+| Comics | cbz, cbr, cb7. Paged, scroll and webtoon, right to left, crop, filters, automatic scrolling |
+| Audiobooks | Chapters, speed, sleep timer, Up Next, series that continue, bookmarks, history, voice boost, headset and car buttons, Android Auto, widget |
+| Activity | Year, week and hours, calendar, 87 achievements, Year in Review, history of every read, notebook |
+| Requests | Find, request, approve, choose a release or a magnet link, follow the download, review what arrived |
+| Uploads | Several files with title and cover read on the phone, sent in pieces and resumed after a break |
+| Offline | Downloads by hand or automatically. Places, highlights, notes, ratings and status changes made offline are sent later |
+| Looks | 20 finishes including **Nord**, light and dark, wallpaper colours, seven app icons, nine drawn covers |
+
+Nord uses the official palette and nothing else: Polar Night backgrounds with Snow Storm text in the dark, the reverse in the light, Frost
+for everything that can be tapped, and Aurora for states. Choose it under Settings > Appearance > Finish.
+
+## Building
+
+Docker is all you need. The first build downloads about 3 GB.
+
+```bash
+# In the root of this repository
+docker build -t perigee-build android
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/repo" -v perigee-gradle:/gradle perigee-build ./gradlew assembleRelease
+ls android/app/build/outputs/apk/release
+```
+
+If the build reports that `/gradle` cannot be written, run
+`docker run --rm -v perigee-gradle:/gradle perigee-build chmod 777 /gradle` once as root.
+
+Without Docker: JDK 21, the Android SDK with platform 37.1 and build tools 36, then `./gradlew assembleRelease` in this folder.
+
+| Option | Effect |
+|---|---|
+| `-PserverUrl=https://books.example.com` | Fills in the server address on the sign-in page |
+| `./gradlew assembleDebug` | A build for development. It installs beside the real app |
+
+## Signing
+
+Android accepts an update only when it is signed with the same key as the installed app. Make a key once, keep it, and back it up:
+
+```bash
+keytool -genkeypair -keystore perigee.jks -alias perigee -keyalg RSA -keysize 4096 -validity 18250 -dname "CN=Perigee"
+```
+
+Then create `android/keystore.properties`. Git ignores this file and every `.jks` file.
+
+```properties
+storeFile=/full/path/to/perigee.jks
+storePassword=...
+keyAlias=perigee
+keyPassword=...
+```
+
+Without that file the build uses the debug key of the computer it runs on. Such an app works, but cannot update one signed elsewhere.
+
+For an update, raise `versionCode` and `versionName` in `app/build.gradle.kts` first.
+
+## Testing
+
+| Tests | What they need | Command |
+|---|---|---|
+| Unit tests | Nothing | `./gradlew testDebugUnitTest` |
+| End-to-end and destructive tests | The test server and a phone or emulator | See below |
+
+The end-to-end tests use the app as a person would, and then ask the server whether it really happened. They run against a throwaway
+server with made-up books, which also stands in for a speech service, an AI provider, a book index, a download program and a mail server.
+
+```bash
+cd android/test-server
+docker compose up -d --build && docker compose run --rm seed     # the server, and keys.json
+cd ..
+./gradlew assembleDebug :e2e:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk
+adb install -r e2e/build/outputs/apk/debug/e2e-debug.apk
+adb shell am instrument -w -e key bok_... -e readKey bok_... app.perigee.e2e/androidx.test.runner.AndroidJUnitRunner
+```
+
+The keys are in `test-server/keys.json`, as `full` and `read`. An emulator reaches the test server at `http://10.0.2.2:3900`. Give another
+address with `-e server`, test the release build with `-e app app.perigee.reader`, and run one group with `-e class app.perigee.e2e.ReadTest`.
+
+| Group | Proves |
+|---|---|
+| `SignInTest` | Wrong addresses and keys are explained, the key alone is enough, signing out asks first |
+| `LibraryTest` | Tabs, search, filters, series, authors, status, rating, collections and smart scopes reach the server |
+| `FormatsTest` | One book of every kind opens, turns its pages and closes |
+| `ReadTest` | Exact places, highlights, bookmarks, search, contents, themes, the end page, fast page turning, a reset from elsewhere |
+| `ListenTest` | Playing, headset buttons, other apps in front, chapters, books of several files, the mini player, reading aloud, narration |
+| `OfflineTest` | Downloading, reading and changing things without a connection, and the sync afterwards |
+| `SendingTest` | A file shared from another app reaches the library, and a request runs from search to delivery |
+| `ScannerTest` | A shelf, a cover and a printed page are recognised from photos, and the camera takes one |
+| `MoreTest` | The menu on covers, several books at once, sorting, Up Next, the sleep timer, notes, vocabulary, automatic downloads, widget |
+| `PagesTest` | Every other page opens with content and without an error, and Nord shows only its own colours |
+| `TrafficTest` | The phone's firewall counts what the app sends: everything to the server, nothing to anywhere else |
+| Unit tests | Dates and sizes, address and key rules, the key never reaching another server, names in a story, page order, Nord's colours |
+
+### Destructive tests
+
+These try to break the app on purpose. Whatever happens, three things must hold: it does not crash, it still answers, and it recovers by itself when the
+trouble is over.
+
+| Group | What it does |
+|---|---|
+| `BreakServerTest` | The server answers with errors, login pages, noise, nothing, half answers, silence, or real answers with fields missing, of the wrong type or absurdly long. Lists of thousands, a passing 401, one Save tapped six times on a slow line |
+| `BreakFilesTest` | More than forty damaged, endless or malicious books: cut off, noise, no chapters, a zip bomb, 300,000 letters without a space, scripts, pages without a size |
+| `BreakStateTest` | Kills at random moments, no memory, a full disk, a fluttering network, wrong clocks, a spoiled database, odd screens, huge text, right-to-left languages, permissions taken away |
+| `BreakInputTest` | Absurd text in every field, hammering, sixty pages deep, links and messages from other apps with nonsense in them |
+| `WanderTest` | Walks through the whole app while the answers are spoiled in ever new ways, and lists every crash it met instead of stopping at the first |
+| `MonkeyTest` | Thousands of random touches from fixed seeds, also in the reader and on a bad server |
+| `FuzzTest` (unit test) | About 150,000 random inputs for the rules behind it all |
+
+They need two more helpers from `test-server/`: `chaos.py`, which stands between the app and the server and misbehaves on command, and `damaged.py`, which makes the
+broken books. Both only need Python.
+
+```bash
+python3 test-server/damaged.py /tmp/damaged
+python3 test-server/chaos.py http://127.0.0.1:3900 3902 &
+adb shell am instrument -w -e key bok_... -e chaos http://10.0.2.2:3902 -e damaged /tmp/damaged \
+  -e class app.perigee.e2e.BreakServerTest app.perigee.e2e/androidx.test.runner.AndroidJUnitRunner
+```
+
+Run these groups only against a test server: they change and delete things. They need the debug build, because they spoil its storage from inside.
