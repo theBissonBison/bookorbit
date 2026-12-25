@@ -20,8 +20,9 @@ abstract class Base {
         }
 
         fun signIn(key: String = Server.key) {
-            Phone.fill("books.example.com", Server.address); Phone.enter()
-            Phone.fill("bok_…", key); Phone.enter()
+            // On a phone that has just started, the keyboard may swallow Enter. The button does the same.
+            Phone.fill("books.example.com", Server.address); Phone.enter(); if (Phone.find("bok_…", 5.0) == null && Phone.has("Continue")) Phone.tap("Continue")
+            Phone.fill("bok_…", key); Phone.enter(); if (Phone.find("Downloads", 6.0) == null && Phone.has("Scan a code")) Phone.tap("Sign in")
             Phone.find("Sign in to this server?", 1.5)?.let { Phone.tap("Sign in", nth = 0) }
             Phone.need("Downloads", 30.0)
         }

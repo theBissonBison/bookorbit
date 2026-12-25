@@ -104,28 +104,28 @@ The list is long, so only the ones a reader would have noticed:
 
 ## Speed
 
-Version 1.0.0 against 1.1.0, on the same emulated Android 16 phone, with the same server and books as large as real ones (11 MB ebook, 20 MB PDF, 30 MB comic, audiobooks of
+Version 1.0.0 against 1.1.1, on the same emulated Android 16 phone, with the same server and books as large as real ones (11 MB ebook, 20 MB PDF, 30 MB comic, audiobooks of
 8 and 11 hours whose index stands at the end of the file). "Away" is a line with 150 ms delay and 1.2 MB a second, "home" one with 20 ms and 6 MB a second. Measured from the touch
 until a thing can be seen or heard, the middle of several runs, by `SpeedTest`. A phone draws much faster than an emulator without a graphics chip, so on a real phone every
 number is smaller.
 
-| What a person waits for | 1.0.0 | 1.1.0 |
+| What a person waits for | 1.0.0 | 1.1.1 |
 |---|---|---|
-| Opening the app until books show, away | 2.4 s | 1.9 s |
-| The same when the server does not answer | Never | 1.9 s |
+| Opening the app until books show, away | 2.4 s | 1.8 s |
+| The same when the server does not answer | Never | 1.8 s |
 | Of that, the app's own work. The rest is the emulator drawing without a graphics chip | about 1.35 s | 0.37 s |
-| An ebook opened for the first time on this phone, away (11 MB, 2.5 MB, small) | 12.4, 4.6, 3.0 s | 1.5, 0.8, 0.8 s |
-| A 20 MB PDF for the first time, away | 17.7 s | 0.5 s |
-| A comic for the first time, away | 0.9 s | 0.6 s |
-| An ebook opened before, at home | 3.7 s | 1.1 s |
+| An ebook opened for the first time on this phone, away (11 MB, 2.5 MB, small) | 12.4, 4.6, 3.0 s | 1.4, 0.9, 0.9 s |
+| A 20 MB PDF for the first time, away | 17.7 s | 0.7 s |
+| A comic for the first time, away | 0.9 s | 0.7 s |
+| An ebook opened before, at home | 3.7 s | 1.0 s |
 | The same, away | 3.0 s | 1.3 s |
 | A chapter that is not loaded yet (time marks inside the reading page) | 1.3 s | 0.1 to 0.2 s |
 | An audiobook until it sounds, away, first time | 4.9 s | 0.9 s |
-| The same, again | 4.9 s | 0.7 s |
+| The same, again | 4.9 s | 1.0 s |
 | The page of a book for the first time, away | 0.7 s | 0.5 s |
-| The Library for the first time after a start, home and away | 0.9, 0.8 s | 1.0, 0.9 s |
+| The Library for the first time after a start, home and away | 0.9, 0.8 s | 1.1, 0.9 s |
 
-"First time" in 1.1.0 means a book in progress that nobody opened on this phone, half a minute after signing in. Any other book still has to arrive when it is opened,
+"First time" in 1.1.1 means a book in progress that nobody opened on this phone, half a minute after signing in. Any other book still has to arrive when it is opened,
 as before. The Library is the one thing that did not get faster: both versions show their saved copy.
 
 What made 1.0.0 slow, in the order of how much it cost:
