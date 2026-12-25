@@ -3550,7 +3550,7 @@
         "usernameLabel": "Uporabniško ime",
         "usernamePlaceholder": "npr. koreader",
         "password": "Geslo",
-        "passwordPlaceholder": "Najmanj 8 znakov",
+        "passwordPlaceholder": "Najmanj 6 znakov",
         "defaultSort": "Privzeto razvrščanje",
         "sortLabel": "Razvrsti",
         "creating": "Ustvarjanje ...",
@@ -5576,7 +5576,7 @@
       "confirmPassword": "Potrdi geslo",
       "confirmNewPassword": "Potrdi novo geslo",
       "currentPassword": "Trenutno geslo",
-      "passwordHint": "Najmanj 8 znakov z veliko, malo črko in številko",
+      "passwordHint": "Najmanj 6 znakov",
       "showPassword": "Prikaži geslo",
       "hidePassword": "Skrij geslo",
       "capsLockOn": "Kapa je vključena."

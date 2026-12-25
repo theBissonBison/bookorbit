@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { Permission, type AppInfoResponse, type ReadingHelpEvent } from '@bookorbit/types';
+import type { AppInfoResponse, ReadingHelpEvent } from '@bookorbit/types';
 import { and, eq, sql } from 'drizzle-orm';
 
 import * as schema from '../src/db/schema';
@@ -267,14 +267,12 @@ describe('Reading help (e2e)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect((await call(admin, 'PUT', '/admin/ai/settings/features/story-guides', { readerMonthlyBudget: 1 })).statusCode).toBe(400);
   });
 
-  it('refuses an API key, as every App Attest route does', async () => {
-    const owner = await createUserAndLogin(ctx, { permissions: [Permission.ApiKeys] });
-    const created = await call(owner, 'POST', '/api-keys', { name: 'Helper', access: 'write' });
+  it('answers an API key as it answers its owner', async () => {
+    const created = await call(admin, 'POST', '/api-keys', { name: 'Helper' });
     expect(created.statusCode, created.body).toBe(201);
     const { token } = created.json() as { token: string };
     const response = await call(null, 'POST', '/mobile/reading-help', question(), { 'x-api-key': token });
-    expect(response.statusCode).toBe(403);
-    expect(response.json().errorCode).toBe('API_KEY_ROUTE_FORBIDDEN');
+    expect(response.statusCode, response.body).toBe(200);
   });
 
   it('says reading help is off again once the admin turns it off', async () => {

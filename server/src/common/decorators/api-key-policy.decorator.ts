@@ -6,12 +6,12 @@ export const ALLOW_API_KEY_KEY = 'apiKey:allow';
 export const KEY_READ_SAFE_KEY = 'apiKey:readSafe';
 
 /**
- * Only a signed-in session may call this route or controller: managing credentials, sessions and
- * account security is never delegated to an API key.
+ * Only a signed-in session or a full access API key may call this route or controller: managing
+ * credentials, sessions and account security would let a limited key lift its own limits.
  */
-export const InteractiveOnly = () => applyDecorators(SetMetadata(INTERACTIVE_ONLY_KEY, true), ApiExtension('x-api-key', 'interactive'));
+export const InteractiveOnly = () => applyDecorators(SetMetadata(INTERACTIVE_ONLY_KEY, true), ApiExtension('x-api-key', 'full-access'));
 
-/** Lets an API key call one handler of an `@InteractiveOnly()` controller. */
+/** Lets a limited API key call one handler of an `@InteractiveOnly()` controller. */
 export const AllowApiKey = () => applyDecorators(SetMetadata(ALLOW_API_KEY_KEY, true), ApiExtension('x-api-key', 'allowed'));
 
 /**

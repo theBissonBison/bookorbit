@@ -41,6 +41,13 @@ async function typeName(value: string) {
   await flushPromises()
 }
 
+async function choose(name: string, value: string) {
+  const input = radios(name).find((radio) => radio.value === value)!
+  input.checked = true
+  input.dispatchEvent(new Event('change'))
+  await flushPromises()
+}
+
 async function submit() {
   dialog().querySelector('form')!.dispatchEvent(new Event('submit'))
   await flushPromises()
@@ -51,20 +58,46 @@ describe('ApiKeyCreateDialog', () => {
     document.body.innerHTML = ''
   })
 
-  it('starts on a read-only key for every library that expires in 90 days', async () => {
+  it('starts on a full access key that never expires, with no limits to fill in', async () => {
+    const wrapper = mountDialog({ ownerIsSuperuser: true })
+    await flushPromises()
+
+    expect(checkedValue('scope')).toBe('full')
+    expect(checkedValue('expiry')).toBe('never')
+    expect(radios('access')).toEqual([])
+    expect(radios('libraries')).toEqual([])
+    expect(dialog().querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
+
+    await typeName('Phone')
+    await submit()
+
+    const [request] = wrapper.emitted('submit')![0] as [CreateApiKeyRequest]
+    expect(request).toEqual({ name: 'Phone', fullAccess: true, expiresInDays: null })
+    wrapper.unmount()
+  })
+
+  it('starts a limited key read-only, for every library', async () => {
     const wrapper = mountDialog()
     await flushPromises()
+    await choose('scope', 'limited')
 
     expect(checkedValue('access')).toBe('read')
     expect(checkedValue('libraries')).toBe('all')
-    expect(checkedValue('expiry')).toBe('90')
     expect(radios('expiry').map((input) => input.value)).toEqual(['30', '90', '365', 'never'])
 
     await typeName('  Backup  ')
     await submit()
 
     const [request] = wrapper.emitted('submit')![0] as [CreateApiKeyRequest]
-    expect(request).toEqual({ name: 'Backup', access: 'read', permissions: [], admin: false, libraryIds: null, expiresInDays: 90 })
+    expect(request).toEqual({
+      name: 'Backup',
+      fullAccess: false,
+      access: 'read',
+      permissions: [],
+      admin: false,
+      libraryIds: null,
+      expiresInDays: null,
+    })
     wrapper.unmount()
   })
 
@@ -79,6 +112,7 @@ describe('ApiKeyCreateDialog', () => {
   it('offers only the permissions its owner holds, never the one that creates keys', async () => {
     const wrapper = mountDialog()
     await flushPromises()
+    await choose('scope', 'limited')
 
     const labels = [...dialog().querySelectorAll('input[type="checkbox"]')].map((input) => input.closest('label')?.textContent?.trim())
     expect(labels).toEqual([PERMISSION_LABELS[Permission.KoboSync], PERMISSION_LABELS[Permission.OpdsAccess]])
@@ -88,26 +122,22 @@ describe('ApiKeyCreateDialog', () => {
   it('shows administrator access only to an administrator, and never alongside a library limit', async () => {
     const plain = mountDialog()
     await flushPromises()
+    await choose('scope', 'limited')
     expect(dialog().textContent).not.toContain('Administrator access')
     plain.unmount()
 
     const wrapper = mountDialog({ ownerIsSuperuser: true })
     await flushPromises()
+    await choose('scope', 'limited')
     const adminBox = [...dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((input) =>
       input.closest('label')?.textContent?.includes('Administrator access'),
     )!
     expect(adminBox.disabled).toBe(false)
 
-    const some = radios('libraries').find((input) => input.value === 'some')!
-    some.checked = true
-    some.dispatchEvent(new Event('change'))
-    await flushPromises()
+    await choose('libraries', 'some')
     expect(adminBox.disabled).toBe(true)
 
-    const all = radios('libraries').find((input) => input.value === 'all')!
-    all.checked = true
-    all.dispatchEvent(new Event('change'))
-    await flushPromises()
+    await choose('libraries', 'all')
     adminBox.checked = true
     adminBox.dispatchEvent(new Event('change'))
     await flushPromises()
@@ -123,12 +153,10 @@ describe('ApiKeyCreateDialog', () => {
   it('will not submit a library-limited key with no library chosen', async () => {
     const wrapper = mountDialog()
     await flushPromises()
+    await choose('scope', 'limited')
     await typeName('Comics only')
 
-    const some = radios('libraries').find((input) => input.value === 'some')!
-    some.checked = true
-    some.dispatchEvent(new Event('change'))
-    await flushPromises()
+    await choose('libraries', 'some')
     await submit()
     expect(wrapper.emitted('submit')).toBeUndefined()
 

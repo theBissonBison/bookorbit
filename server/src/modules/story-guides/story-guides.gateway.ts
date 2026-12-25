@@ -4,7 +4,7 @@ import { Permission, STORY_GUIDE_FEATURE, type StoryGuideChangedEvent } from '@b
 import { Server, Socket } from 'socket.io';
 
 import { BookChangesService } from '../../common/book-changes/book-changes.service';
-import { apiKeyCredentialOf, type RequestUser } from '../../common/types/request-user';
+import type { RequestUser } from '../../common/types/request-user';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { rejectSocketConnection, resolveSocketUser, trackSocketHandshake } from '../../common/utils/ws-auth.utils';
 import { wsCorsOrigin } from '../../common/utils/ws-cors.utils';
@@ -167,7 +167,6 @@ export class StoryGuidesGateway implements OnGatewayConnection, OnGatewayDisconn
   private async authenticate(client: Socket): Promise<RequestUser | null> {
     try {
       const user = await this.authenticator.authenticateSocket(client);
-      if (apiKeyCredentialOf(user)) throw new ForbiddenException('API keys cannot follow story guides');
       // Read once at connect: a permission taken away mid session is caught by the token version.
       if (!user.isSuperuser && !user.permissions.includes(Permission.LibraryGenerateStoryGuide)) {
         throw new ForbiddenException('Missing permission: library_generate_story_guide');

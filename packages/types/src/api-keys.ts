@@ -16,15 +16,21 @@ export type ApiKeyAudience = (typeof API_KEY_AUDIENCES)[number];
 /** Lifetimes offered when a key is created, in days. `null` is a key that never expires. */
 export const API_KEY_EXPIRY_PRESETS = [30, 90, 365, null] as const;
 export type ApiKeyExpiryPreset = (typeof API_KEY_EXPIRY_PRESETS)[number];
-export const API_KEY_DEFAULT_EXPIRY_DAYS = 90;
+/** A new key never expires, unless the server caps how long keys may last. */
+export const API_KEY_DEFAULT_EXPIRY_DAYS: ApiKeyExpiryPreset = null;
 
 /**
- * Permissions a key can be granted. Restrictive ones are never granted: a key keeps every one its
- * owner holds. Key management and Story Guide generation require a signed-in session.
+ * Stored as the only permission of a full access key. Such a key acts exactly as its owner does when
+ * signed in, following what the owner holds at the time of each request.
+ */
+export const API_KEY_FULL_ACCESS = "*";
+
+/**
+ * Permissions a limited key can be granted. Restrictive ones are never granted: a key keeps every one
+ * its owner holds. Key management needs a full access key.
  */
 export const API_KEY_GRANTABLE_PERMISSIONS: readonly Permission[] = Object.values(Permission).filter(
-  (permission) =>
-    permission !== Permission.ApiKeys && permission !== Permission.LibraryGenerateStoryGuide && !RESTRICTIVE_PERMISSIONS.includes(permission),
+  (permission) => permission !== Permission.ApiKeys && !RESTRICTIVE_PERMISSIONS.includes(permission),
 );
 
 export const API_KEY_MAX_ACTIVE_PER_USER = 25;
@@ -42,8 +48,10 @@ export interface ApiKeySummary {
   /** The last characters of the token, shown as `bok_...a1b2` so a key can be recognised. */
   hint: string;
   audience: ApiKeyAudience;
+  /** True when the key acts as its owner without limits; `access`, `permissions` and `libraryIds` then narrow nothing. */
+  fullAccess: boolean;
   access: ApiKeyAccess;
-  /** The permissions the key was granted. It can only ever use those its owner still holds. */
+  /** The permissions a limited key was granted. It can only ever use those its owner still holds. */
   permissions: string[];
   admin: boolean;
   /** The only libraries the key may reach, or null for every library its owner can see. */
@@ -61,7 +69,12 @@ export interface CreateApiKeyRequest {
   name: string;
   /** One of `API_KEY_EXPIRY_PRESETS`. Omitted means the default lifetime. */
   expiresInDays?: number | null;
-  /** Omitted means `read`. */
+  /**
+   * The key acts as its owner without limits. Omitted means true when no limit below is given, and
+   * false as soon as one is.
+   */
+  fullAccess?: boolean;
+  /** Omitted means `read` for a limited key. */
   access?: ApiKeyAccess;
   /** Omitted means none. */
   permissions?: string[];
@@ -99,6 +112,7 @@ export const API_KEY_ERROR_CODES = [
   "API_KEY_SCOPE_EXCEEDS_OWNER",
   "API_KEY_EXPIRY_EXCEEDS_CAP",
   "API_KEY_ADMIN_WITH_LIBRARIES",
+  "API_KEY_FULL_ACCESS_WITH_LIMITS",
   "API_KEY_OWNER_NOT_PERMITTED",
 ] as const;
 export type ApiKeyErrorCode = (typeof API_KEY_ERROR_CODES)[number];

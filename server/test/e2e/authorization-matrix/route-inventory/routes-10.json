@@ -634,7 +634,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": ["JwtAuthGuard"],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/book-request/download-clients/download-client.controller.ts",
@@ -1531,7 +1531,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/story-edits/story-edits.controller.ts",
@@ -1544,7 +1544,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/story-guides/story-guides.controller.ts",
@@ -1557,7 +1557,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/story-guides/story-guides.controller.ts",
@@ -1570,7 +1570,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/story-guides/story-guides.controller.ts",
@@ -1583,7 +1583,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/story-guides/story-guides.controller.ts",
@@ -1596,7 +1596,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/story-guides/story-guides.controller.ts",
@@ -1609,7 +1609,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/story-guides/story-guides.controller.ts",
@@ -1622,7 +1622,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/story-guides/story-guides-admin.controller.ts",
@@ -1635,7 +1635,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/story-guides/story-guides-admin.controller.ts",
@@ -1648,7 +1648,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/story-guides/story-guides-admin.controller.ts",
@@ -1661,7 +1661,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/story-guides/story-guides-admin.controller.ts",
@@ -1674,7 +1674,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/story-guides/story-guides-admin.controller.ts",
@@ -1687,7 +1687,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/story-guides/story-guides-admin.controller.ts",
@@ -1700,7 +1700,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/story-guides/story-guide-content.controller.ts",
@@ -1713,7 +1713,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/story-guides/fixes/story-guide-fixes.controller.ts",
@@ -1726,7 +1726,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/story-guides/fixes/story-guide-fixes.controller.ts",
@@ -1739,7 +1739,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/ai-jobs/ai-jobs.controller.ts",
@@ -1753,7 +1753,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/ai-jobs/ai-jobs.controller.ts",
@@ -1767,7 +1767,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/jobs/jobs.controller.ts",
@@ -1792,7 +1792,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/jobs/jobs.controller.ts",
@@ -1817,7 +1817,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "read"
   },
   {
     "file": "server/src/modules/jobs/jobs.controller.ts",
@@ -1842,7 +1842,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/setup-overview/setup-overview.controller.ts",
@@ -1907,7 +1907,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/app-settings/app-settings.controller.ts",
@@ -1933,7 +1933,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/user/user.controller.ts",
@@ -1972,7 +1972,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/book-generation/book-generation.controller.ts",
@@ -1985,7 +1985,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "write"
   },
   {
     "file": "server/src/modules/book-generation/book-generation.controller.ts",
@@ -2363,5 +2363,18 @@
     "allowDefault": false,
     "useGuards": [],
     "apiKey": "write"
+  },
+  {
+    "file": "server/src/modules/dictionary/dictionary.controller.ts",
+    "className": "DictionaryController",
+    "methodName": "lookup",
+    "httpMethod": "GET",
+    "path": "/dictionary",
+    "permissions": [],
+    "libraryAccess": [],
+    "isPublic": false,
+    "allowDefault": false,
+    "useGuards": [],
+    "apiKey": "read"
   }
 ]

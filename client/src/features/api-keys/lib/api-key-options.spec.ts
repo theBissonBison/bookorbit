@@ -8,17 +8,17 @@ describe('expiryChoices', () => {
   it('offers every preset, Never included, when the server sets no cap', () => {
     const choices = expiryChoices(null)
     expect(choices.map((choice) => choice.days)).toEqual([30, 90, 365, null])
-    expect(defaultExpiryChoice(choices)).toBe('90')
+    expect(defaultExpiryChoice(choices)).toBe('never')
     expect(choices.find((choice) => choice.id === 'never')?.request).toBeNull()
   })
 
   it('hides Never and every preset above the cap', () => {
     const choices = expiryChoices(365)
     expect(choices.map((choice) => choice.days)).toEqual([30, 90, 365])
-    expect(defaultExpiryChoice(choices)).toBe('90')
+    expect(defaultExpiryChoice(choices)).toBe('365')
   })
 
-  it('offers the server default when a cap leaves no preset at the default lifetime', () => {
+  it('offers the cap itself when no preset matches it', () => {
     const choices = expiryChoices(60)
     expect(choices.map((choice) => [choice.id, choice.days])).toEqual([
       ['30', 30],
