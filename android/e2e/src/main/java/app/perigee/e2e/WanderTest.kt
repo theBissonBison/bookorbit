@@ -17,7 +17,7 @@ class WanderTest : Harm() {
         for (i in 0 until steps) {
             look()
             if (i % 13 == 0) { repeat(4) { if (!Phone.has("Downloads")) { Phone.back(); Thread.sleep(200) } }; corner(i / 13 % 5); Thread.sleep(700) }
-            if (Phone.shell("dumpsys activity activities | grep -m1 ResumedActivity").let { it.isNotBlank() && "app.perigee.reader" !in it }) { Phone.open(); Thread.sleep(700) }
+            if (!Phone.inFront()) { Phone.open(); Thread.sleep(700) }
             val s = Phone.size(); val l = runCatching { Phone.nodes() }.getOrDefault(emptyList()).filter { it.enabled && it.name.isNotBlank() && !it.editable && !HANDS_OFF.containsMatchIn(it.name) && it.box.centerY() in 60..(s.y * .9).toInt() }
             when (r.nextInt(12)) { 0 -> Phone.back(); 1, 2 -> Phone.down(); 3 -> Phone.up(); else -> if (l.isEmpty()) Phone.back() else l[r.nextInt(l.size)].let { Phone.tapAt(it.box.centerX(), it.box.centerY()) } }
             Thread.sleep(260)

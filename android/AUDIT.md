@@ -76,6 +76,7 @@ Every group of tests ran on both systems, with the signed release build. The des
 | Server | Result |
 |---|---|
 | This fork | Everything |
+| BookOrbit 3.13.0 with this fork's changes (branch `release/3.13.0-full-api`) | Everything. The normal groups ran against it as well |
 | Original BookOrbit 3.13.0 | Everything that server opens to API keys, see [README.md](README.md#which-server) |
 
 Not tried: a real phone, a tablet or a folding phone in the hand, and the changed Android versions of phone makers.
@@ -100,7 +101,7 @@ The list is long, so only the ones a reader would have noticed:
 
 ## Destructive tests
 
-The groups are described in [README.md](README.md#destructive-tests). They found these, all of them fixed:
+The groups are described in [README.md](README.md#destructive-tests). They found these:
 
 | Provoked by | What happened | Now |
 |---|---|---|
@@ -112,6 +113,7 @@ The groups are described in [README.md](README.md#destructive-tests). They found
 | A file of pure noise with the name of an ebook | An empty page, and the noise was kept | It says that the file is damaged, and fetches it again |
 | A downloaded book that was damaged or deleted on the phone | It would not open until the download was removed by hand | It opens from the server, and the download is repaired |
 | A comic page that arrived damaged | The damaged picture was kept | It is fetched again at the next look |
+| A book with thousands of elements inside each other | Android's web engine, a process of its own, gave up on Android 17 | Nothing to fix: the app says that the page stopped working, and lives on |
 | PDF pages with a size of zero or several metres | Division by zero, or more memory than the phone has | Drawn smaller, or in the shape of a sheet of paper |
 
 What held from the start: kills at random moments, a full disk, no memory, a fluttering network, wrong clocks, a spoiled database and settings, screens

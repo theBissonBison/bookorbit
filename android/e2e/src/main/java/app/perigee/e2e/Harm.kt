@@ -35,9 +35,9 @@ abstract class Harm {
         }
 
         fun pid(): String = Phone.shell("pidof ${Phone.app}").trim()
-        /** The last crash or freeze of the app, if there was one. */
+        /** The last crash or freeze of the app, if there was one. A book can bring down the web engine's own process. The app then says so and lives on. */
         fun crash(): String? {
-            val c = Phone.shell("logcat -b crash -d").lines(); val i = c.indexOfLast { "Process: ${Phone.app}" in it || "Cmdline: ${Phone.app}" in it }
+            val c = Phone.shell("logcat -b crash -d").lines(); val i = c.indexOfLast { l -> listOf("Process: ", "Cmdline: ").any { "$it${Phone.app}" in l } && "sandboxed_process" !in l }
             if (i >= 0) return c.drop((i - 1).coerceAtLeast(0)).take(28).joinToString("\n") { it.substringAfter(": ").take(220) }
             return Phone.shell("logcat -b events -d -s am_anr").lines().firstOrNull { Phone.app in it }?.let { "The app froze: ${it.take(400)}" }
         }
@@ -64,7 +64,7 @@ abstract class Harm {
             chaos("pass"); eventually("The app recovering by itself", 60) {
                 if (Phone.has("NEW ACHIEVEMENT")) Phone.congratulations()
                 // Too many steps back leave the app, as they should. That is not what this is about.
-                if (Phone.has("Google search") || pid().isEmpty()) { Phone.open(); Thread.sleep(2500) }
+                if (!Phone.inFront()) { Phone.open(); Thread.sleep(2500) }
                 soft("Close book", .1); if (!Phone.has("Downloads")) { Phone.back(); Thread.sleep(400) }; corner(1); Thread.sleep(700); while (Phone.has("Back")) { Phone.back(); Thread.sleep(300) }
                 val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .35).toInt(), s.x / 2, (s.y * .8).toInt(), 380); Thread.sleep(2200); Phone.nodes().count { "Road" in it.text || "Night" in it.text || "Moon" in it.text || "Atlas" in it.text || "Winter" in it.text || " and Ash" in it.text } >= 2
             }

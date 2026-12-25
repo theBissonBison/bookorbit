@@ -105,6 +105,8 @@ object Phone {
         hands.setRotation(if (sideways) UiAutomation.ROTATION_FREEZE_90 else UiAutomation.ROTATION_FREEZE_0); Thread.sleep(900)
     }
     fun stop() { shell("am force-stop $app") }
+    /** Whether the app is what a person looks at, and not the home screen or another app. */
+    fun inFront(): Boolean = shell("dumpsys activity activities").lines().firstOrNull { "ResumedActivity" in it }?.contains(app) ?: false
     /** The app only obeys players that Android trusts, as a car or a watch is. Unknown apps may look, but not touch. */
     fun trusted(yes: Boolean) { if (yes) hands.adoptShellPermissionIdentity("android.permission.MEDIA_CONTENT_CONTROL") else hands.dropShellPermissionIdentity() }
 }

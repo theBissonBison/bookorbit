@@ -14,7 +14,8 @@ class BreakStateTest : Harm() {
 
     @Test fun a_killedAgainAndAgain() { val dice = java.util.Random(1); repeat(14) { Phone.open(); Thread.sleep(200L + dice.nextInt(1800)); if (dice.nextBoolean()) corner(dice.nextInt(5)); Thread.sleep(dice.nextInt(500).toLong()); Phone.stop() }; Phone.open(); recovers() }
     @Test fun b_killedWhileReading() {
-        val book = "The Drowned Bell"; Server.reset(book); Base.read(book); Base.hide(); repeat(5) { Base.forward(); Thread.sleep(500) }; val at = Regex("\\d+").find(Base.page())!!.value.toInt(); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0)
+        fun number() = Regex("\\d+").find(Base.page())!!.value.toInt()
+        val book = "The Drowned Bell"; Server.reset(book); Base.read(book); Base.hide(); repeat(5) { Base.forward(); Thread.sleep(500) }; var at = number(); while (true) { Thread.sleep(1500); val n = number(); if (n == at) break; at = n }; Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0)
         Base.read(book); val now = Regex("\\d+").find(Base.page())!!.value.toInt(); check(now == at) { "Killed on page $at, opened on page $now" }
     }
     @Test fun c_killedWhileDownloading() { Base.openPage("The Lighthouse Atlas"); if (!Phone.has("Downloaded")) { Phone.tap("Download"); soft("Everything", 2.0); Thread.sleep(300); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); eventually("The download going on after the kill", 90) { corner(2); Thread.sleep(700); soft("Download now", .2); Phone.nodes().any { "ready without a connection" in it.text } && !Phone.has("Arriving") } } }

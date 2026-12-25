@@ -8,7 +8,7 @@ Perigee is powered by [BookOrbit](https://github.com/bookorbit/bookorbit). It is
 | | |
 |---|---|
 | Phones | Tested on Android 16 and 17. It installs on Android 8.0 and later, but older versions are not tested |
-| Server | This fork gives the app every feature. The original BookOrbit 3.13.0 works with [fewer features](#which-server) |
+| Server | This fork gives the app every feature, both `main` with [PR 1](https://github.com/theBissonBison/bookorbit/pull/1) and the branch `release/3.13.0-full-api`. The original BookOrbit 3.13.0 works with [fewer features](#which-server) |
 | Licence | AGPL-3.0, like the rest of this repository |
 
 - [Installing on a phone](#installing-on-a-phone)

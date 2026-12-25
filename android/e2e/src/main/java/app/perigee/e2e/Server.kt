@@ -40,7 +40,8 @@ object Server {
     fun book(title: String): JSONObject = get("/books/${id(title)}")
     fun status(title: String): String? = book(title).optJSONObject("readStatus")?.optString("status")
     fun progress(title: String): List<JSONObject> = get("/reading-progress?bookId=${id(title)}").getJSONArray("items").list()
-    fun percent(title: String): Double = progress(title).maxOfOrNull { it.optDouble("percentage", 0.0) } ?: 0.0
+    /** How far a book is, reading or listening. BookOrbit 3.13.0 keeps the listening place apart from that of the files. */
+    fun percent(title: String): Double = maxOf(progress(title).maxOfOrNull { it.optDouble("percentage", 0.0) } ?: 0.0, runCatching { get("/audiobooks/${id(title)}/playback-state").optDouble("percentage", 0.0) }.getOrDefault(0.0))
     fun marks(title: String): List<JSONObject> = get("/annotations?bookId=${id(title)}&pageSize=100").getJSONArray("items").list()
     /** Back to never opened, as "Reset reading" on the web does it. */
     fun reset(title: String) { send("POST", "/books/${id(title)}/reset-reading-state") }
