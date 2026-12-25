@@ -220,4 +220,94 @@ describe('DictionaryService', () => {
     serve({ [`${FREE_DICTIONARY}hello`]: HELLO });
     await expect(service.lookup('hello')).resolves.toMatchObject({ word: 'hello' });
   });
+
+  describe('when one source is asked for by name', () => {
+    const WIKIPEDIA = 'https://en.wikipedia.org/api/rest_v1/page/summary/';
+    const sense = (definition: string) => [{ definition }];
+
+    it('asks only Free Dictionary, and only for English', async () => {
+      serve({ [`${WIKTIONARY}hello`]: noun('A greeting.') });
+      await expect(service.lookup('hello', 'en', 'free-dictionary')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.lookup('hallo', 'de', 'free-dictionary')).rejects.toBeInstanceOf(NotFoundException);
+      expect(requested()).toEqual([`${FREE_DICTIONARY}hello`]);
+    });
+
+    it('asks only Wiktionary, and names each language with the wanted one first', async () => {
+      serve({
+        [`${FREE_DICTIONARY}mist`]: HELLO,
+        [`${WIKTIONARY}mist`]: {
+          da: [{ partOfSpeech: 'Verb', language: 'Danish', definitions: sense('imperative of miste') }],
+          en: [
+            { partOfSpeech: 'Noun', language: 'English', definitions: sense('Fine drops in the air.') },
+            { partOfSpeech: 'Verb', language: 'English', definitions: sense('To form mist.') },
+          ],
+          other: [
+            { partOfSpeech: 'Noun', language: 'Middle English', definitions: sense('mist') },
+            { partOfSpeech: 'Noun', language: 'Old English', definitions: sense('gloom') },
+          ],
+        },
+      });
+      const result = await service.lookup('mist', 'en', 'wiktionary');
+      expect(result).toMatchObject({ word: 'mist', provider: 'wiktionary', url: 'https://en.wiktionary.org/wiki/mist' });
+      expect('entries' in result && result.entries.map((entry) => `${entry.partOfSpeech}, ${entry.language}`)).toEqual([
+        'Noun, English',
+        'Verb, English',
+        'Verb, Danish',
+        'Noun, Middle English',
+        'Noun, Old English',
+      ]);
+      expect(requested()).toEqual([`${WIKTIONARY}mist`]);
+    });
+
+    it('explains a foreign word in an English book, which the plain lookup does not', async () => {
+      wiktionary({ merci: { fr: [{ partOfSpeech: 'Interjection', language: 'French', definitions: sense('thank you') }] } });
+      await expect(service.lookup('merci', 'en', 'wiktionary')).resolves.toMatchObject({ entries: [{ language: 'French' }] });
+      await expect(service.lookup('merci', 'en')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('finds a word with the capital of a sentence', async () => {
+      wiktionary({
+        Mist: { de: [{ partOfSpeech: 'Noun', language: 'German', definitions: sense('manure') }] },
+        mist: { en: [{ partOfSpeech: 'Noun', language: 'English', definitions: sense('Fine drops in the air.') }] },
+      });
+      await expect(service.lookup('Mist', 'en', 'wiktionary')).resolves.toMatchObject({ word: 'mist', entries: [{ language: 'English' }] });
+      await expect(service.lookup('Mist', 'de', 'wiktionary')).resolves.toMatchObject({ word: 'Mist', entries: [{ language: 'German' }] });
+    });
+
+    it('limits how many other languages it lists', async () => {
+      wiktionary({
+        a: { other: Array.from({ length: 150 }, (_, i) => ({ partOfSpeech: 'Letter', language: `Language ${i}`, definitions: sense('A.') })) },
+      });
+      const result = await service.lookup('a', 'en', 'wiktionary');
+      expect('entries' in result && result.entries).toHaveLength(12);
+    });
+
+    it('answers the opening of a Wikipedia article in the language of the word', async () => {
+      const article = (title: string, page: string) => ({ title, extract: ` ${title} is weather. `, content_urls: { desktop: { page } } });
+      serve({
+        [`${WIKIPEDIA}candles`]: article('Candle', 'https://en.wikipedia.org/wiki/Candle'),
+        'https://de.wikipedia.org/api/rest_v1/page/summary/Nebel': article('Nebel', 'https://de.wikipedia.org/wiki/Nebel'),
+      });
+      await expect(service.lookup('candles', undefined, 'wikipedia')).resolves.toEqual({
+        title: 'Candle',
+        extract: 'Candle is weather.',
+        url: 'https://en.wikipedia.org/wiki/Candle',
+        provider: 'wikipedia',
+      });
+      await expect(service.lookup('Nebel', 'German', 'wikipedia')).resolves.toMatchObject({ url: 'https://de.wikipedia.org/wiki/Nebel' });
+    });
+
+    it.each([undefined, 'https://outside.example/Fog', 42])('never links outside Wikipedia, given %j', async (page) => {
+      serve({ [`${WIKIPEDIA}fog`]: { title: 'Fog bank', extract: 'Fog.', content_urls: { desktop: { page } } } });
+      await expect(service.lookup('fog', 'en', 'wikipedia')).resolves.toMatchObject({ url: 'https://en.wikipedia.org/wiki/Fog%20bank' });
+    });
+
+    it('answers 404 for an article that does not exist or says nothing, and 502 when Wikipedia is down', async () => {
+      serve({ [`${WIKIPEDIA}empty`]: { title: 'Empty', extract: '' } });
+      await expect(service.lookup('zzzz', 'en', 'wikipedia')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.lookup('empty', 'en', 'wikipedia')).rejects.toBeInstanceOf(NotFoundException);
+      fetchMock.mockRejectedValue(new Error('down'));
+      await expect(service.lookup('fog', 'en', 'wikipedia')).rejects.toBeInstanceOf(BadGatewayException);
+    });
+  });
 });
