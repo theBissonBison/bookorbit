@@ -55,7 +55,9 @@ class ReadTest : Base() {
     }
     @Test fun i_fastTurningNeverGetsStuck() {
         Server.reset(book); read(book); hide(); repeat(30) { forward() }; val s = Phone.size(); Thread.sleep(1500); val at = number(); check(at > 5) { "Only at page $at" }
-        repeat(10) { Phone.tapAt((s.x * .07).toInt(), s.y / 2) }; Thread.sleep(1500); check(number() < at) { "Could not go back from $at" }; val now = number(); forward(); eventually("One page on", 6) { number() == now + 1 }
+        repeat(10) { Phone.tapAt((s.x * .07).toInt(), s.y / 2) }; Thread.sleep(1500); check(number() < at) { "Could not go back from $at" }
+        // The turns still waiting are carried out first.
+        var now = number(); while (true) { Thread.sleep(1200); val n = number(); if (n == now) break; now = n }; forward(); eventually("One page on", 6) { number() == now + 1 }
     }
     @Test fun k_aResetElsewhereIsFollowedHere() {
         read(book); hide(); repeat(3) { forward(); Thread.sleep(700) }; show(); Phone.tap("Close book"); eventually("The place on the server") { Server.percent(book) > 1.0 }

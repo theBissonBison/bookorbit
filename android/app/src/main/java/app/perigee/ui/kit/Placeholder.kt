@@ -31,7 +31,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlin.math.sin
 
 val PLACEHOLDERS = listOf(
@@ -48,7 +47,7 @@ private val SETS = listOf(
 /** A cover drawn from the title, author and series, for a book without art. The same book always looks the same. */
 @Composable
 fun Placeholder(style: String, title: String, author: String?, series: String?, modifier: Modifier = Modifier) {
-    val seed = abs((title + author).hashCode())
+    val seed = (title + author).hashCode() and Int.MAX_VALUE
     val c = SETS[seed % SETS.size]
     BoxWithConstraints(modifier.fillMaxSize()) {
         val w = maxWidth

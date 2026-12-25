@@ -7,3 +7,6 @@ keystore.properties
 *.keystore
 *.apk
 test-server/keys.json
+
+# The repository ignores every folder called data. This one is source code.
+!/app/src/main/java/app/perigee/data/

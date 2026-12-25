@@ -95,6 +95,7 @@ The list is long, so only the ones a reader would have noticed:
 - Page numbers could skip or repeat at some screen widths.
 - The playback notification had no cover.
 - Pressing "+" for the text size several times in one place only switched between two sizes, because a reset arrow appeared under the finger.
+- On the bookshelf look of the Home screen, the titles on the spines were cut off after a few letters.
 - A reading session added by hand without a percentage was shown as "at 0%", and tapping it would have gone there.
 
 ## Destructive tests
@@ -105,7 +106,7 @@ The groups are described in [README.md](README.md#destructive-tests). They found
 |---|---|---|
 | An answer that names something twice, or without a number | The app closed. The spoiled answer was kept, so it closed again at each start | Rows always have a key of their own. If the app stops twice right after opening, it drops its saved answers |
 | Dates, hours, months and outcomes that do not exist, empty statistics | The app closed | Shown as far as they make sense |
-| Lists with 6,000 entries in every answer | It froze for more than five seconds | Large answers are taken apart one at a time, absurd ones refused with a message |
+| Lists with 6,000 entries in every answer | It froze for more than five seconds | Large answers are taken apart one at a time, books are made from them in the background, and long rows draw only what shows. Absurd answers are refused with a message |
 | Answers above two megabytes | They were saved, but could not be read back offline | They are not saved. Spoiled answers no longer replace good saved ones |
 | One wrong 401 from the server or a proxy | "Your key no longer works", and a new sign-in | The key is checked again first, and the message goes away by itself |
 | A file of pure noise with the name of an ebook | An empty page, and the noise was kept | It says that the file is damaged, and fetches it again |

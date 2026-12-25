@@ -56,7 +56,7 @@ class MoreTest : Base() {
     @Test fun m_aDictionaryOfOnesOwn() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
         Server.reset("The Drowned Bell"); read("The Drowned Bell"); hide(); val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .5).toInt(), s.x / 2, (s.y * .5).toInt(), 850); Phone.tap("Look up"); Phone.need("Your dictionaries", 10.0)
-        val word = Phone.nodes().filter { it.box.top < s.y * .25 && it.text.matches(Regex("\\p{L}[\\p{L}'’-]+")) }.map { it.text }.first { it != "Done" }
+        val word = Phone.nodes().filter { it.box.top < s.y * .25 && it.text.matches(Regex("\\p{L}[\\p{L}'’-]*")) }.map { it.text }.first { it != "Done" }
         // A StarDict dictionary with three words, packed the way they are offered for download.
         val words = sortedMapOf<String, String>(String.CASE_INSENSITIVE_ORDER).apply { put("aardvark", "An animal."); put(word, "Meaning of $word in a dictionary of my own."); put("zebra", "A striped animal.") }
         val data = java.io.ByteArrayOutputStream(); val index = java.io.ByteArrayOutputStream(); val number = java.io.DataOutputStream(index)
