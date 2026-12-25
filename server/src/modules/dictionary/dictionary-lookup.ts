@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import type { DictionaryDefinition, DictionaryEntry, DictionaryResult } from '@bookorbit/types';
+import type { DictionaryDefinition, DictionaryEntry, DictionaryResult, DictionarySource, WikipediaSummary } from '@bookorbit/types';
 
 /**
  * Word lookups for API clients, by the same rules as the web reader's `useDictionary`: Free Dictionary
@@ -9,12 +9,17 @@ import type { DictionaryDefinition, DictionaryEntry, DictionaryResult } from '@b
 const FREE_DICTIONARY_URL = 'https://api.dictionaryapi.dev/api/v2/entries/en/';
 // Only the English Wiktionary has this endpoint. Its answers cover words of every language.
 const WIKTIONARY_URL = 'https://en.wiktionary.org/api/rest_v1/page/definition/';
+const WIKTIONARY_PAGE_URL = 'https://en.wiktionary.org/wiki/';
+/** Wikipedias whose address differs from the code of their language. */
+const WIKIPEDIA_CODES: Record<string, string> = { nb: 'no', fil: 'tl' };
 const REQUEST_HEADERS = { Accept: 'application/json', 'User-Agent': 'BookOrbit (self-hosted, modified version)' };
 const REQUEST_TIMEOUT_MS = 8_000;
 
 const MAX_DEFINITIONS_PER_ENTRY = 5;
 const MAX_LEMMA_DEPTH = 2;
 const MAX_LEMMA_LOOKUPS = 3;
+/** A short word such as "a" is spelled the same in more than a hundred languages. */
+const MAX_FOREIGN_ENTRIES = 12;
 
 const FILLER_TERMS = new Set(['a', 'an', 'the', 'and', 'or']);
 
@@ -41,6 +46,8 @@ const POINTER_PATTERN = /^(?:\([^)]*\)\s*)?([\p{L}\p{M}/ -]+?)\s+of\s+([\p{L}\p{
 
 interface SenseBlock {
   partOfSpeech: string;
+  /** English name of the language, where the dictionary covers more than one. */
+  language?: string;
   definitions: DictionaryDefinition[];
 }
 
@@ -48,17 +55,19 @@ export interface ProviderPayload {
   word: string;
   phonetic: string | null;
   blocks: SenseBlock[];
+  /** Senses of words in other languages that are spelled the same way. */
+  foreign?: SenseBlock[];
 }
 
 type PayloadFetcher = (word: string) => Promise<ProviderPayload | null>;
 
 /** Answers from what a dictionary said before, or loads it. A load that fails must not be remembered. */
-export type RememberPayload = (dictionary: string, word: string, load: () => Promise<ProviderPayload | null>) => Promise<ProviderPayload | null>;
+export type Remember = <T>(dictionary: string, word: string, load: () => Promise<T | null>) => Promise<T | null>;
 
 /** Null when neither dictionary knows the word. Rejects when one that might know it could not be asked. */
-export async function lookUpWord(word: string, language: string, remember: RememberPayload): Promise<DictionaryResult | null> {
-  const askFreeDictionary: PayloadFetcher = (candidate) => remember('free-dictionary', candidate, () => fetchFreeDictionary(candidate));
-  const askWiktionary: PayloadFetcher = (candidate) => remember(`wiktionary:${language}`, candidate, () => fetchWiktionary(candidate, language));
+export async function lookUpWord(word: string, language: string, remember: Remember): Promise<DictionaryResult | null> {
+  const askFreeDictionary = freeDictionary(remember);
+  const askWiktionary = wiktionary(language, remember);
 
   let freeDictionaryError: Error | null = null;
   if (language === 'en') {
@@ -70,17 +79,69 @@ export async function lookUpWord(word: string, language: string, remember: Remem
     }
   }
 
-  const payload = await askWiktionary(word);
-  if (payload) return toResult(payload, 'wiktionary', askWiktionary);
+  const payload = await inEitherCase(word, askWiktionary);
+  if (payload && payload.blocks.length > 0) return toResult(payload, 'wiktionary', askWiktionary);
   if (freeDictionaryError) throw freeDictionaryError;
   return null;
 }
 
-async function toResult(payload: ProviderPayload, provider: DictionaryResult['provider'], fetchWord: PayloadFetcher): Promise<DictionaryResult> {
+/** What one source alone says. Null when it does not know the word. */
+export async function lookUpSource(
+  source: DictionarySource,
+  word: string,
+  language: string,
+  remember: Remember,
+): Promise<DictionaryResult | WikipediaSummary | null> {
+  if (source === 'wikipedia') return remember(`wikipedia:${language}`, word, () => fetchWikipedia(word, language));
+  if (source === 'wiktionary') {
+    const askWiktionary = wiktionary(language, remember);
+    const payload = await inEitherCase(word, askWiktionary);
+    if (!payload) return null;
+    const result = await toResult(payload, 'wiktionary', askWiktionary, true);
+    const foreign = (payload.foreign ?? []).slice(0, MAX_FOREIGN_ENTRIES).map((block) => toEntry(block, payload.word, true));
+    return { ...result, entries: [...result.entries, ...foreign], url: WIKTIONARY_PAGE_URL + encodeURIComponent(payload.word) };
+  }
+  // Free Dictionary knows only English.
+  if (language !== 'en') return null;
+  const askFreeDictionary = freeDictionary(remember);
+  const payload = await askFreeDictionary(word);
+  return payload && toResult(payload, 'free-dictionary', askFreeDictionary);
+}
+
+function freeDictionary(remember: Remember): PayloadFetcher {
+  return (word) => remember('free-dictionary', word, () => fetchFreeDictionary(word));
+}
+
+/** A word that only other languages have is answered with `foreign` senses and no `blocks`. */
+function wiktionary(language: string, remember: Remember): PayloadFetcher {
+  return (word) => remember(`wiktionary:${language}`, word, () => fetchWiktionary(word, language));
+}
+
+/** Wiktionary keeps "Mist" and "mist" apart, but a word that starts a sentence has a capital either way. */
+async function inEitherCase(word: string, fetchWord: PayloadFetcher): Promise<ProviderPayload | null> {
+  const asWritten = await fetchWord(word);
+  const lowered = word.toLowerCase();
+  if (asWritten?.blocks.length || lowered === word) return asWritten;
+  const inLowerCase = await fetchWord(lowered);
+  return inLowerCase?.blocks.length ? inLowerCase : (asWritten ?? inLowerCase);
+}
+
+async function toResult(
+  payload: ProviderPayload,
+  provider: DictionaryResult['provider'],
+  fetchWord: PayloadFetcher,
+  withLanguage = false,
+): Promise<DictionaryResult> {
   const { word, phonetic } = payload;
   // Free Dictionary still names recordings, but its host no longer has them, and an app is to need no
   // address outside this server. A client can speak the word with a voice from `/tts` instead.
-  return { word, phonetic, audioUrl: null, entries: await expandPointers(payload, fetchWord), provider };
+  return { word, phonetic, audioUrl: null, entries: await expandPointers(payload, fetchWord, withLanguage), provider };
+}
+
+function toEntry(block: SenseBlock, sourceWord: string, withLanguage: boolean): DictionaryEntry {
+  const { partOfSpeech, definitions, language } = block;
+  const entry: DictionaryEntry = { partOfSpeech, definitions: definitions.slice(0, MAX_DEFINITIONS_PER_ENTRY), sourceWord };
+  return withLanguage && language ? { ...entry, language } : entry;
 }
 
 async function fetchJson(url: string): Promise<unknown> {
@@ -112,17 +173,42 @@ async function fetchFreeDictionary(word: string): Promise<ProviderPayload | null
 }
 
 async function fetchWiktionary(word: string, language: string): Promise<ProviderPayload | null> {
-  // One page covers every language that spells the word this way; only the requested one is wanted.
+  // One page covers every language that spells the word this way.
   const page = recordOf(await fetchJson(WIKTIONARY_URL + encodeURIComponent(word)));
-  const blocks = mergeBlocks(
-    recordsOf(page?.[language]).map((entry) => ({
+  if (!page) return null;
+  const blocks = wiktionaryBlocks(page[language]);
+  const foreign = Object.keys(page)
+    .filter((code) => code !== language)
+    .flatMap((code) => wiktionaryBlocks(page[code]));
+  return blocks.length + foreign.length > 0 ? { word, phonetic: null, blocks, foreign } : null;
+}
+
+function wiktionaryBlocks(section: unknown): SenseBlock[] {
+  return mergeBlocks(
+    recordsOf(section).map((entry) => ({
       partOfSpeech: textOf(entry.partOfSpeech),
+      language: textOf(entry.language) || undefined,
       definitions: recordsOf(entry.definitions)
         .map((sense) => ({ definition: plainText(textOf(sense.definition)), example: firstExample(sense.examples) }))
         .filter((sense) => sense.definition),
     })),
   );
-  return blocks.length > 0 ? { word, phonetic: null, blocks } : null;
+}
+
+/** The opening of the article of that name in the Wikipedia of that language. */
+async function fetchWikipedia(word: string, language: string): Promise<WikipediaSummary | null> {
+  const origin = `https://${WIKIPEDIA_CODES[language] ?? language}.wikipedia.org`;
+  const page = recordOf(await fetchJson(`${origin}/api/rest_v1/page/summary/${encodeURIComponent(word)}`));
+  const extract = textOf(page?.extract).trim();
+  if (!page || !extract) return null;
+  const title = textOf(page.title) || word;
+  const address = textOf(recordOf(recordOf(page.content_urls)?.desktop)?.page);
+  return {
+    title,
+    extract,
+    url: address.startsWith(`${origin}/`) ? address : `${origin}/wiki/${encodeURIComponent(title)}`,
+    provider: 'wikipedia',
+  };
 }
 
 function firstExample(examples: unknown): string | null {
@@ -142,11 +228,12 @@ function plainText(html: string): string {
 /** Both dictionaries split a word into one block per origin; a reader wants one per part of speech. */
 function mergeBlocks(blocks: SenseBlock[]): SenseBlock[] {
   const merged = new Map<string, SenseBlock>();
-  for (const { partOfSpeech, definitions } of blocks) {
+  for (const { partOfSpeech, language, definitions } of blocks) {
     if (definitions.length === 0) continue;
-    const existing = merged.get(partOfSpeech);
+    const key = `${language ?? ''}:${partOfSpeech}`;
+    const existing = merged.get(key);
     if (existing) existing.definitions.push(...definitions);
-    else merged.set(partOfSpeech, { partOfSpeech, definitions: [...definitions] });
+    else merged.set(key, { partOfSpeech, language, definitions: [...definitions] });
   }
   return [...merged.values()];
 }
@@ -155,16 +242,14 @@ function mergeBlocks(blocks: SenseBlock[]): SenseBlock[] {
  * The entries of a word and of the words it is a form of ("candelabras", "candelabra", "candelabrum").
  * Only the first sense of a block is followed: a pointer further down is trivia.
  */
-async function expandPointers(root: ProviderPayload, fetchWord: PayloadFetcher): Promise<DictionaryEntry[]> {
+async function expandPointers(root: ProviderPayload, fetchWord: PayloadFetcher, withLanguage: boolean): Promise<DictionaryEntry[]> {
   const entries: DictionaryEntry[] = [];
   const visited = new Set([root.word.toLowerCase()]);
   const queue = [{ word: root.word, blocks: root.blocks, depth: 0 }];
   let lookups = 0;
 
   for (let current = queue.shift(); current; current = queue.shift()) {
-    for (const { partOfSpeech, definitions } of current.blocks) {
-      entries.push({ partOfSpeech, definitions: definitions.slice(0, MAX_DEFINITIONS_PER_ENTRY), sourceWord: current.word });
-    }
+    for (const block of current.blocks) entries.push(toEntry(block, current.word, withLanguage));
     if (current.depth >= MAX_LEMMA_DEPTH) continue;
 
     for (const block of current.blocks) {

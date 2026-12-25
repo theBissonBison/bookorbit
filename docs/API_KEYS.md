@@ -32,9 +32,11 @@ curl -H "X-Api-Key: $BOOKORBIT_API_KEY" https://books.example.com/api/v1/auth/me
 An app needs no service of its own for these two, only this server:
 
 - **Dictionary.** `GET /api/v1/dictionary?word=candelabras&lang=en` answers with the meanings of a word, grouped by part of speech. `lang` is the language of the word, as a tag, a code, or an English name, and English when left out. BookOrbit asks Free Dictionary and Wiktionary and remembers each answer for a day. A word nobody knows answers `404` with `DICTIONARY_WORD_NOT_FOUND`, and `502` with `DICTIONARY_UNAVAILABLE` means that the dictionaries could not be reached. Each address may look up 60 words a minute. Both dictionaries publish under Creative Commons BY-SA licenses, so show the `provider` named in the answer.
+  - `source=free-dictionary` or `source=wiktionary` asks only that one. The answer from Wiktionary then names the `language` of each part of speech, the language of `lang` first and others that spell a word the same way after it, and the `url` of its page.
+  - `source=wikipedia` answers `title`, `extract` and `url` from the opening of the article of that name, in the Wikipedia of `lang`.
 - **Voices.** `GET /api/v1/tts/voices` lists the voices of the text-to-speech services an administrator added, `POST /api/v1/tts/synthesize` returns speech as audio, and `POST /api/v1/tts/synthesize/captioned` adds the time each word is spoken. The list is empty until a service is added. [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) is a free one that runs on your own hardware and reports word times.
 
-`GET /api/v1/app-info` lists `dictionary` under `features` on servers that have the dictionary route.
+`GET /api/v1/app-info` lists `dictionary` under `features` on servers that have the dictionary route, and `dictionary-sources` when it accepts `source`.
 
 ## What a key can do
 

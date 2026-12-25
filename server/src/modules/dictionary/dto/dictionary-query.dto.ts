@@ -1,5 +1,6 @@
+import { DICTIONARY_SOURCES, type DictionarySource } from '@bookorbit/types';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class DictionaryQueryDto {
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
@@ -13,4 +14,9 @@ export class DictionaryQueryDto {
   @IsString()
   @MaxLength(50)
   lang?: string;
+
+  /** Asks only this one. Without it, Free Dictionary and then Wiktionary. */
+  @IsOptional()
+  @IsIn(DICTIONARY_SOURCES)
+  source?: DictionarySource;
 }
