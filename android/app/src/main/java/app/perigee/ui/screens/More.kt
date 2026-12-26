@@ -44,7 +44,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-fun moreScreen(): Screen = Screen("more") { e -> MorePage(e) }
+fun youScreen(): Screen = Screen("you") { e -> YouPage(e) }
 
 @Composable
 fun ProfileCard(onClick: (() -> Unit)? = null) {
@@ -57,16 +57,20 @@ fun ProfileCard(onClick: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun MorePage(e: Entry) {
+private fun YouPage(e: Entry) {
     val nav = LocalNav.current; val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(nav.again[Tab.More]) { if ((nav.again[Tab.More] ?: 0) > 0) list.animateScrollToItem(0) }
+    LaunchedEffect(nav.again[Tab.You]) { if ((nav.again[Tab.You] ?: 0) > 0) list.animateScrollToItem(0) }
     val waiting = Outbox.pending.nowState(); val access = Session.access.nowState()
     val unread = if (Session.can("notification_access")) e.hold("notes") { Loader(e.scope, { it == Event.Notifications || it == Event.Resume }) { (Api.get("/notifications/unread-count") as? J) ?: EMPTY } }.data?.let { it.i("count") ?: it.i("unreadCount") } ?: 0 else 0
-    Page("More", state = list, actions = { if (Session.can("notification_access")) Box { IconBtn(Lu.Bell, "Notifications") { nav.open(notificationsScreen()) }; if (unread > 0) Badge(unread.coerceAtMost(99)) } }) {
+    Page("You", state = list, actions = { if (Session.can("notification_access")) Box { IconBtn(Lu.Bell, "Notifications") { nav.open(notificationsScreen()) }; if (unread > 0) Badge(unread.coerceAtMost(99)) } }) {
         item {
             ProfileCard { nav.open(accountScreen()) }
             if (access != Access.Full) { Gap(); Notice(if (access == Access.OldServer) "This server has no full access keys, so Activity, Notebook and the AI features are empty." else "Activity, Notebook and the AI features need a key with full access.", Lu.KeyRound, action = "Account", onAction = { nav.open(accountScreen()) }) }
-            SectionTitle("You"); Rows { LinkRow("Activity", icon = Lu.Activity) { nav.open(activityScreen()) }; Line(); LinkRow("History", icon = Lu.History) { nav.open(historyScreen()) }; Line(); LinkRow("Notebook", icon = Lu.NotebookPen) { nav.open(notebookScreen()) } }
+            // What is on this phone comes first: it is what works without a connection.
+            val stored = app.perigee.work.Downloads.all.nowState().values.filter { it.stored }
+            Gap(8.dp); Rows { LinkRow("Downloads", icon = Lu.Download, value = if (stored.isEmpty()) "None" else "${count(stored.size, "book")} · ${app.perigee.core.bytes(stored.sumOf { it.size })}") { nav.select(Tab.Downloads) } }
+            val words = wallCount()
+            SectionTitle("Reading"); Rows { LinkRow("Activity", icon = Lu.Activity) { nav.open(activityScreen()) }; Line(); LinkRow("History", icon = Lu.History) { nav.open(historyScreen()) }; Line(); LinkRow("Notebook", icon = Lu.NotebookPen) { nav.open(notebookScreen()) }; Line(); LinkRow("Word wall", icon = Lu.BookA, value = if (words == 0) null else "$words") { nav.open(wordWallScreen()) } }
             if (canRequest() || Session.can("library_upload")) { SectionTitle("Library"); Rows { if (canRequest()) LinkRow("Book requests", icon = Lu.Inbox) { nav.open(requestsScreen()) }; if (canRequest() && Session.can("library_upload")) Line(); if (Session.can("library_upload")) LinkRow("Uploads", null, Lu.Upload, Uploads.all.nowState().count { it.open }.takeIf { it > 0 }?.toString()) { nav.open(uploadsScreen()) } } }
             SectionTitle("App"); Rows { LinkRow("Settings", icon = Lu.Settings) { nav.open(settingsScreen()) } }
             if (waiting > 0) Footnote("${count(waiting, "change")} on this phone ${if (waiting == 1) "waits" else "wait"} for the server.")
@@ -102,8 +106,8 @@ private fun AccountPage(e: Entry) {
 /** Says what is lost before the phone forgets the server. */
 @Composable
 fun SignOutConfirm(onClose: () -> Unit) {
-    val left = Outbox.pending.nowState(); val sending = Uploads.all.nowState().count { it.open }
-    Confirm("Sign out?", listOfNotNull(if (left > 0) "${count(left, "change")} ${if (left == 1) "has" else "have"} not reached the server yet and will be lost." else null, if (sending > 0) "${count(sending, "upload")} will stop." else null, "Downloads and saved pages are removed from this phone. Recent searches and the Home layout stay.", if (Session.withKey) "Your key keeps working until you revoke it on the web, under Settings > You > API keys." else null).joinToString("\n\n"), "Sign out", onClose = onClose) { AppScope.launch { App.signOut() } }
+    val left = Outbox.pending.nowState(); val sending = Uploads.all.nowState().count { it.open }; val words = wallCount()
+    Confirm("Sign out?", listOfNotNull(if (left > 0) "${count(left, "change")} ${if (left == 1) "has" else "have"} not reached the server yet and will be lost." else null, if (sending > 0) "${count(sending, "upload")} will stop." else null, if (words > 0) "Your word wall with ${count(words, "word")} is only on this phone and will be deleted. To keep the words, share them first." else null, "Downloads and saved pages are removed from this phone. Recent searches and the Home layout stay.", if (Session.withKey) "Your key keeps working until you revoke it on the web, under Settings > You > API keys." else null).joinToString("\n\n"), "Sign out", onClose = onClose) { AppScope.launch { App.signOut() } }
 }
 
 @Composable

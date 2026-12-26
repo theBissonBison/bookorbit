@@ -253,7 +253,7 @@ private fun PdfPanel(m: PagesModel, p: ReaderPrefs, onClose: () -> Unit) {
             "zoom" -> {
                 val z = p.s("zoomMode"); val now = if (z == "custom") (p.n("customScale") ?: 1.0).toFloat() else m.mover.percent
                 fun to(v: Float) { p.set("customScale", Math.round(v.coerceIn(.25f, 4f) * 20) / 20.0); p.set("zoomMode", "custom") }
-                Stepper("${(now * 100).roundToInt()}%", "Zoom", canDown = now > .26f, canUp = now < 3.99f, onDown = { to(now - .1f) }, onUp = { to(now + .1f) })
+                Stepper("${(now * 100).roundToInt()}%", "Zoom", canDown = now > .26f, canUp = now < 3.99f, less = "Zoom out", more = "Zoom in", onDown = { to(now - .1f) }, onUp = { to(now + .1f) })
                 Text("Fit", style = T.label, color = pal.text2); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(Triple("auto", "Auto", Lu.Contrast), Triple("fit-page", "Page", Lu.FileText), Triple("fit-width", "Width", Lu.MoveHorizontal), Triple("custom", "Custom", Lu.SlidersHorizontal)).forEach { (id, n, i) -> Column(Modifier.weight(1f).outlined(z == id).pick(z == id, n) { if (id == "custom") to(now) else p.set("zoomMode", id) }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) { Ic(i, null, if (z == id) pal.accent else pal.text2, 21.dp); Text(n, Modifier.padding(top = 5.dp), style = T.tiny) } } }
                 Segmented(listOf(Seg(false, "Full page"), Seg(true, "Cropped")), Prefs.pdfCrop.now(), quiet = true) { Prefs.pdfCrop.value = it }; Text("Margins apply to all PDFs on this phone.", style = T.small, color = pal.text2)
             }

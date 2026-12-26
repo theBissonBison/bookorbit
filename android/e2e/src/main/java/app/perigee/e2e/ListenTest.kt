@@ -29,7 +29,7 @@ class ListenTest : Base() {
     }
     @Test fun d_aBookOfSeveralFiles() { listen("Winter Signals"); noTrouble(); Phone.tap("Next chapter"); Thread.sleep(1500); noTrouble(); check(playing()) { "The next file did not play" }; Phone.tap("Pause") }
     @Test fun e_theMiniPlayer() {
-        listen("Night Trains"); Phone.tap("Shrink player"); Phone.need("Close player"); tab("Library"); Phone.need("Pause"); Phone.tap("Pause"); eventually("Silence") { !playing() }; Phone.tap("Close player"); check(Phone.gone("Close player", 5.0)) { "The small player stayed" }
+        listen("Night Trains"); Phone.tap("Shrink player"); Phone.need("Back 15 seconds"); tab("Library"); Phone.need("Pause"); Phone.tap("Pause"); eventually("Silence") { !playing() }; closePlayer()
     }
     @Test fun f_readingAloud() {
         read("Amber Road"); show(); Phone.tap("Listen"); eventually("The voice", 30) { playing() }; Phone.tap("Next sentence"); Thread.sleep(1500); check(playing()) { "It stopped after moving on" }; Phone.tap("Pause"); eventually("Silence") { !playing() }; noTrouble()
@@ -85,7 +85,7 @@ class ListenTest : Base() {
         listen("The Lighthouse Atlas"); Phone.tap("Chapters"); Phone.need("Search chapters"); Phone.tap("Chapter 5"); eventually("Chapter 5") { Phone.all("player-chapter").firstOrNull()?.text == "Chapter 5" }; Thread.sleep(6000); Phone.tap("Pause"); eventually("Silence") { !playing() }
         // Its page used to make the phone forget the place in the audiobook.
         Phone.tap("Shrink player"); openPage("The Lighthouse Atlas"); Thread.sleep(1500); check(Phone.has("Resume")) { "The page forgot how far it is" }
-        Phone.tap("Close player"); Thread.sleep(1500); Phone.stop()
+        closePlayer(); Thread.sleep(1500); Phone.stop()
         drive { car -> car.control.transportControls.play(); eventually("Sound after a long stop", 25) { playing() }; check(car.book == "The Lighthouse Atlas" && car.title == "Chapter 5") { "It went on with ${car.book}, ${car.title}" } }
         Phone.stop(); Phone.online(false)
         try { drive { car -> check(car.list("continue").first().title == "The Lighthouse Atlas") { "The list is empty without a connection" }; car.control.transportControls.play(); eventually("The same place without a connection", 25) { car.book == "The Lighthouse Atlas" && car.title == "Chapter 5" }; Unit } }

@@ -36,7 +36,7 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 | | Editions and suggestions for them, email, files, chapters, timeline | Hand |
 | Editing | Fields, locks, saving, provider search with comparison | Hand |
 | Ebooks | Opening epub, azw3 and fb2, turning, exact places, themes, layouts, search, contents, highlights, bookmarks, the end page | Auto |
-| | Notes, look-up in Dictionary, Wikipedia and Wiktionary, your own dictionary, vocabulary | Auto |
+| | Notes, look-up in Dictionary, Wikipedia and Wiktionary, your own dictionary, the word wall | Auto |
 | | Page curl, night theme, automatic page turn, print page numbers | Hand |
 | | mobi, azw, kepub | No: the same engine and path as azw3 and epub |
 | Finding the page | From a photo of it | Auto |
@@ -60,7 +60,11 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 
 ## Compatibility
 
-Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well.
+Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well, last with version 1.3.
+
+Version 1.4.0: 103 of 105 tests on both. The other two showed faults that are corrected: a list did not go back to its first book after another
+order was chosen, and two buttons in the reading options had the same name. After that the 46 tests of the library, the reader and the new features
+ran again on both, and all passed. An update over 1.3.1 on Android 17 kept the sign-in and the saved words.
 
 Version 1.3.0: 91 of 91 tests on both. In an earlier run on Android 16 the system's own drawing code ended the app once
 (`AnimatorManager::pushStaging` in `libhwui`), a fault that

@@ -42,12 +42,17 @@ val PDF_PHONE = jo("scrollMode" to "page", "spread" to "none", "zoomMode" to "fi
  * to the server when the server has a field for it.
  *
  * @param file 0 on the settings pages, where only the defaults are changed
+ * @param everywhere changes made in a book count for every book, until the reader keeps them to this one
  */
-class ReaderPrefs(private val group: String, private val file: Int, private val server: J, private val phone: J, private val phoneDefaults: Pref<J>, private val onServer: Boolean = true) {
+class ReaderPrefs(private val group: String, private val file: Int, private val server: J, private val phone: J, private val phoneDefaults: Pref<J>, private val onServer: Boolean = true, everywhere: Boolean = false) {
     private var defaults by mutableStateOf(EMPTY)
     private var own by mutableStateOf(EMPTY)
     /** What the next changes are saved for. */
-    var allBooks by mutableStateOf(file == 0)
+    var allBooks by mutableStateOf(file == 0 || everywhere)
+    /** What was just changed for every book, with the defaults before. Asked once whether it was meant for this book only. */
+    var fresh by mutableStateOf<Map<String, JsonElement?>>(emptyMap()); private set
+    fun settle() { fresh = emptyMap() }
+    fun onlyHere() { val l = fresh; fresh = emptyMap(); l.forEach { (k, before) -> val now = get(k); setDefault(k, before ?: JsonNull); own = own.with(k to (now ?: JsonNull)); keep(); if (onServer && k in server.keys) Outbox.add("pref", "PATCH", "/reader/preferences/$file", jo("set" to jo(k to (now ?: JsonNull))), dedupe = "pref:$file:$k") } }
 
     init {
         defaults = parseObj(Db.get("defaults:$group"))
@@ -79,7 +84,8 @@ class ReaderPrefs(private val group: String, private val file: Int, private val 
 
     fun set(key: String, value: Any?) {
         val v = value.toJson()
-        if (allBooks) { setDefault(key, v); if (key in own.keys) unset(key) } else {
+        // What this book has of its own stays its own.
+        if (allBooks && (file == 0 || key !in own.keys)) { if (file != 0 && key !in fresh) fresh = fresh + (key to default(key)); setDefault(key, v) } else {
             own = own.with(key to v)
             keep()
             if (onServer && key in server.keys) Outbox.add("pref", "PATCH", "/reader/preferences/$file", jo("set" to jo(key to v)), dedupe = "pref:$file:$key")

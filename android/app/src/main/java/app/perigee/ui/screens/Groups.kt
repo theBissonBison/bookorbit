@@ -78,6 +78,7 @@ fun authorScreen(id: Int, name: String): Screen = Screen("author:$id") { e ->
     val a = info.data
     val edit = Session.can("library_edit_metadata")
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) scope.launch { try { val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }; Api.multipart("POST", "/authors/$id/image", "picture.jpg", "image/jpeg", bytes.toRequestBody((context.contentResolver.getType(uri) ?: "image/jpeg").toMediaType())); picture++; info.refresh() } catch (x: Exception) { Toasts.show(x.say()) } } }
+    val width = LocalPageWidth.current; val rows = shelfRows(books.data.orEmpty(), width - 32.dp, across(width, 3))
     Page(a?.str("name") ?: name, { nav.back() }) {
         item {
             Body {
@@ -107,16 +108,16 @@ fun authorScreen(id: Int, name: String): Screen = Screen("author:$id") { e ->
                 ).filter { it.items.isNotEmpty() })
             }
         }
-        bookGrid(books.data, books.error, false) { books.refresh() }
+        bookGrid(rows, books.data, books.error, false) { books.refresh() }
     }
     if (sorting) { val (s, d) = sort.now().split(':'); SortSheet(listOf("title" to "Title", "publishedYear" to "Year", "addedAt" to "Date added"), s, d, { sorting = false }) { f, x -> sort.value = "$f:$x"; books.refresh() } }
 }
 
-/** Covers in three columns inside a normal page. */
-fun androidx.compose.foundation.lazy.LazyListScope.bookGrid(books: List<Book>?, error: Throwable?, authors: Boolean, onRetry: () -> Unit) {
+/** Covers of one height inside a normal page, as wide as the page is. */
+fun androidx.compose.foundation.lazy.LazyListScope.bookGrid(rows: ShelfRows, books: List<Book>?, error: Throwable?, authors: Boolean, onRetry: () -> Unit) {
     if (books == null) { item { if (error != null) Failed(error.say(), onRetry = onRetry) else Loading() }; return }
     if (books.isEmpty()) { item { Empty(Lu.BookOpen, "No books") }; return }
-    items(books.chunked(3).size) { i -> Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), Arrangement.spacedBy(14.dp)) { val row = books.chunked(3)[i]; row.forEach { ShelfBook(it, Modifier.weight(1f), true, authors) }; repeat(3 - row.size) { Box(Modifier.weight(1f)) } } }
+    items(rows.rows, { "shelf${it[0].id}" }) { r -> rows.Row(r, Modifier.padding(bottom = 18.dp)) { b, tall -> ShelfBook(b, tall = tall, titles = true, authors = authors) } }
 }
 
 fun seriesScreen(id: Int, name: String): Screen = Screen("series:$id") { e ->

@@ -110,6 +110,8 @@ object Prefs {
     val orientation by lazy { text("orientation", "auto") }
 
     // Ebook reader, this phone
+    /** From 0 to 1, or below 0 to leave it to the phone. */
+    val pageLight by lazy { dec("pageLight", -1f) }
     val tapZones by lazy { text("tapZones", "sides") }
     val swipeTurns by lazy { flag("swipeTurns", true) }
     val volumeTurns by lazy { flag("volumeTurns", false) }
@@ -194,6 +196,8 @@ object Prefs {
     val recentSearches by lazy { list("recentSearches") }
     val recentRequests by lazy { list("recentRequests") }
     val requestKind by lazy { text("requestKind", "ebook") }
+    /** The word wall with passages and meanings, or the bare words. */
+    val wallCards by lazy { flag("wallCards", true) }
     val providerSearchOnOpen by lazy { flag("providerSearchOnOpen", false) }
     val achievementsSeen by lazy { long("achievementsSeen", 0L) }
 

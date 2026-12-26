@@ -9,7 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Everything this phone remembers beyond settings: saved answers, waiting changes, transfers and words. */
-class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 1) {
+class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 2) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.enableWriteAheadLogging()
     }
@@ -21,7 +21,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 1) {
             "CREATE TABLE downloads (book INTEGER PRIMARY KEY, title TEXT, author TEXT, kind TEXT, format TEXT, size INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, auto INTEGER NOT NULL DEFAULT 0, error TEXT, card TEXT, detail TEXT, added INTEGER NOT NULL, opened INTEGER, done INTEGER, progress REAL, status TEXT)",
             "CREATE TABLE download_files (book INTEGER NOT NULL, file INTEGER NOT NULL, part INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, format TEXT, url TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, have INTEGER NOT NULL DEFAULT 0, etag TEXT, done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (book, file, part))",
             "CREATE TABLE uploads (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, title TEXT, author TEXT, cover TEXT, format TEXT, size INTEGER NOT NULL, uri TEXT NOT NULL, target TEXT NOT NULL, targetName TEXT, idem TEXT NOT NULL, session TEXT, sent INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, error TEXT, book INTEGER, at INTEGER NOT NULL)",
-            "CREATE TABLE words (word TEXT PRIMARY KEY, meaning TEXT, sentence TEXT, book INTEGER, bookTitle TEXT, known INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)",
+            "CREATE TABLE words (word TEXT PRIMARY KEY, meaning TEXT, sentence TEXT, book INTEGER, bookTitle TEXT, known INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, cfi TEXT)",
             "CREATE TABLE moments (id INTEGER PRIMARY KEY AUTOINCREMENT, book INTEGER NOT NULL, session TEXT NOT NULL, kind TEXT NOT NULL, position INTEGER NOT NULL, chapter TEXT, at INTEGER NOT NULL)",
             "CREATE TABLE places (file INTEGER PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL)",
             "CREATE TABLE kv (key TEXT PRIMARY KEY, body TEXT NOT NULL)",
@@ -32,7 +32,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 1) {
         ).forEach(db::execSQL)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        // The place in the book a word was found at.
+        if (old < 2) db.execSQL("ALTER TABLE words ADD COLUMN cfi TEXT")
+    }
 
     companion object {
         lateinit var it: Db

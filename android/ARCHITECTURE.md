@@ -42,7 +42,7 @@ tools/                        makes the icon set and the app icons
 | An answer is never trusted to be well formed | Fields may be missing, of another type or named twice. Reading one never throws, and every list gives its rows keys of their own (`ui/kit/Lists.kt`). The destructive tests spoil real answers in thousands of ways to keep it so |
 | A way out when the app can't start | Saved answers are only copies. When the app stops twice within seconds of opening, `core/Rescue.kt` drops them. Downloads and waiting changes stay |
 | A refused key is asked about twice | A server that restarts, or a proxy, may refuse a good key for a moment. Nobody should have to type 53 characters because of that |
-| Plain SQLite instead of an ORM | Eleven small tables, no migrations yet, and less to build |
+| Plain SQLite instead of an ORM | Eleven small tables, one small change since the first version, and less to build |
 | Few libraries | Media3, OkHttp, Coil, CameraX, ML Kit, PDFium, Socket.IO, kotlinx. No analytics, no crash reporter |
 | ML Kit is bundled, and its reporting is removed | Text and barcodes are read on the phone, also offline. The services that would send usage data are taken out in the manifest, and `TrafficTest` proves that nothing is sent |
 | Plain http only for private addresses | Many home servers have no certificate. For any other address the app insists on https |
@@ -86,16 +86,36 @@ The first version followed the look of the original iPhone app closely. Since 1.
 | One kind of heading, in plain letters | `SectionTitle` |
 | Lists stand on the page itself, with thin lines between the rows. A box is only for one thing that opens or acts as a whole, and for fields to type in | `Rows`, `Body`, `Card` |
 | The serif is for the titles and the words of books | `T.bookTitle` |
-| One effect: a cover lends its colour to its book's page and to the player. No stars, glows, waves or gradients elsewhere | `Backdrop` |
+| Covers lend their colour: to Home's sky with its stars and the button on it, to a book's page and to the player. No stars, glows or waves elsewhere | `Sky`, `Backdrop` |
+| All covers on a shelf have one height, halfway between a book (three to two) and an audiobook (square). Each is as wide as its picture | `ShelfRows`, `TALL` |
+| A thin line leads from the heading of a shelf to its count | `SectionTitle(line = true)` |
 | A name says what a thing is. A line of explanation only where something can surprise: money, privacy, deleting, other people | `Footnote` |
 | Labels on covers stand along the lower edge, because titles are at the top. EPUB is not labelled | `Badges` |
-| Numbers are numbers, bars or a calendar. Each picture answers one question | `Activity.kt` |
+| Numbers are numbers, bars or a calendar, and the year is a wheel. No goals and no forecasts: only what was read | `Activity.kt` |
+| Settings with a clear name stand alone. A second line shows a value, such as the colours in use | `SettingsScreens.kt` |
 | New achievements are one line at the bottom, however many there are | `NewAchievements` |
+
+## Getting around
+
+| Rule | Where |
+|---|---|
+| Five tabs that stay in sight everywhere but inside a book. Held sideways, and on tablets, they stand at the side with the loaded audiobook below them | `Frame`, `SideBar` |
+| A tab remembers its page for ten minutes, then starts over. Home always opens Home | `Nav.select` |
+| Search only searches. Kinds of books, and what is on this phone, are buttons in the library | `QUICK` |
+| What a page looks like is set in one place, "View". The menu beside it only does things | `ViewSheet` |
+| The reader's options open with what people change at night: size, page colour, brightness. A change counts for all books, and "Only this book" is offered once | `ReadingPanel`, `ReaderPrefs.fresh` |
+| Nothing that closes stands beside "play". The small player is pushed down to close it | `swipeAway` |
+
+## The word wall
+
+Looking a word up keeps nothing. The button with the plus puts it on the wall, with its meaning, the passage around it and its exact place in the book (`WordWall`,
+table `words`). The passage is the paragraph, or in a long one the sentence and its neighbours, as `contextOf` in `reader.js` finds them. The words stay on the phone,
+because the server has no place for them. Signing out deletes them, and says so.
 
 ## Colours and Nord
 
 A `Finish` is a palette: about twenty colours with a role each (`ui/theme/Palette.kt`). Most are mixed from two colours, one for what can be tapped and one for the ground. Nord is written
-out instead, and marked as `pure`. In a pure palette nothing else gets in: backgrounds are not tinted by covers, and colours with a meaning of their own,
+out instead, and marked as `pure`. In a pure palette little else gets in: only Home's sky takes the colour of a cover, and colours with a meaning of their own,
 such as file formats and rarities, become the Frost or Aurora colour of the same hue.
 
 | Role | Dark | Light |

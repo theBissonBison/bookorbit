@@ -29,6 +29,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,10 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -97,7 +101,7 @@ var keyListener: ((KeyEvent) -> Boolean)? = null
 
 /** Holds the pages, so they survive turning the phone. */
 class Shell : ViewModel() {
-    val nav = Nav(mapOf(Tab.Home to homeScreen(), Tab.Library to libraryScreen(), Tab.Downloads to downloadsScreen(), Tab.Search to searchScreen(), Tab.More to moreScreen()))
+    val nav = Nav(mapOf(Tab.Home to homeScreen(), Tab.Library to libraryScreen(), Tab.Downloads to downloadsScreen(), Tab.Search to searchScreen(), Tab.You to youScreen()))
     override fun onCleared() = nav.close()
 }
 
@@ -128,7 +132,7 @@ class MainActivity : ComponentActivity() {
 
     private fun shared(files: List<Uri>) {
         if (Session.state.value == Session.State.Out) return
-        shell.nav.show(Tab.More, uploadsScreen(files))
+        shell.nav.show(Tab.You, uploadsScreen(files))
     }
 
     private fun go(target: String) {
@@ -138,8 +142,8 @@ class MainActivity : ComponentActivity() {
         when (target.substringBefore(':')) {
             "player" -> if (Player.book != null) nav.player = true
             "downloads" -> nav.show(Tab.Downloads)
-            "uploads" -> nav.show(Tab.More, uploadsScreen(emptyList()))
-            "requests" -> nav.show(Tab.More, requestsScreen(part = "mine"))
+            "uploads" -> nav.show(Tab.You, uploadsScreen(emptyList()))
+            "requests" -> nav.show(Tab.You, requestsScreen(part = "mine"))
             "search" -> nav.show(Tab.Search)
             "scan" -> nav.show(Tab.Search, scannerScreen())
             "book" -> id?.let { nav.show(Tab.Home, bookScreen(it, null)) }
@@ -175,18 +179,9 @@ private fun Root(nav: Nav) {
 @Composable
 private fun Frame(nav: Nav) {
     val holder = rememberSaveableStateHolder()
-    var bar by remember { mutableStateOf(true) }
     val top = nav.top
     val full = top.screen.full
-    val hide = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -6) bar = false else if (available.y > 6) bar = true
-                return Offset.Zero
-            }
-        }
-    }
-    LaunchedEffect(top.key) { bar = true }
+    val side = sideways()
     // A page that opens over a text field must not keep the keyboard of the one before it.
     val focus = androidx.compose.ui.platform.LocalFocusManager.current; val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(top.key, nav.player) { if (full || nav.player || nav.stack.size > 1) { focus.clearFocus(); keys?.hide() } }
@@ -196,11 +191,13 @@ private fun Frame(nav: Nav) {
 
     val low = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val mini = Player.book != null && !full
-    val room = low + 76.dp + if (mini) 70.dp else 0.dp
+    // The book that is loaded stands in the side bar when there is one, so it covers nothing.
+    val room = if (side) low else low + BAR + if (mini) 70.dp else 0.dp
+    val rail by androidx.compose.animation.core.animateDpAsState(if (side && !full) RAIL + WindowInsets.safeDrawing.asPaddingValues().calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current) else 0.dp, tween(180), label = "rail")
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalBottomRoom provides if (full) low else room) {
+        CompositionLocalProvider(LocalBottomRoom provides if (full) low else room, LocalPageWidth provides androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - (if (side && !full) RAIL else 0.dp)) {
             AnimatedContent(
-                top, Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics { } else Modifier).nestedScroll(hide), contentKey = { it.key }, label = "page",
+                top, Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics { } else Modifier).padding(start = rail).then(if (rail > 0.dp) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Start)) else Modifier), contentKey = { it.key }, label = "page",
                 transitionSpec = {
                     when {
                         nav.direction == 0 || targetState.screen.full != initialState.screen.full -> fadeIn(tween(180)) togetherWith fadeOut(tween(140))
@@ -210,26 +207,45 @@ private fun Frame(nav: Nav) {
                 },
             ) { entry -> holder.SaveableStateProvider(entry.key) { entry.screen.content(entry) } }
         }
-        if (!full) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (covered) Modifier.clearAndSetSemantics { } else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!full && side) {
+            SideBar(nav, mini, Modifier.align(Alignment.CenterStart).then(if (covered) Modifier.clearAndSetSemantics { } else Modifier))
+            Box(Modifier.align(Alignment.BottomCenter).padding(start = RAIL).navigationBarsPadding()) { ToastHost() }
+        } else if (!full) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (covered) Modifier.clearAndSetSemantics { } else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
             ToastHost()
-            if (mini) MiniPlayer(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).then(if (bar) Modifier else Modifier.navigationBarsPadding())) { nav.player = true }
-            AnimatedVisibility(bar, enter = slideInVertically { it }, exit = slideOutVertically { it }) { BottomBar(nav) }
+            if (mini) MiniPlayer(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { nav.player = true }
+            BottomBar(nav)
         }
         AnimatedVisibility(nav.player && Player.book != null, enter = slideInVertically(tween(280)) { it }, exit = slideOutVertically(tween(240)) { it }) { PlayerScreen { nav.player = false } }
         if (full || nav.player) ToastHost(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 90.dp))
     }
 }
 
+private val BAR = 72.dp
+private val RAIL = 84.dp
+
+@Composable
+private fun TabButton(t: Tab, nav: Nav, modifier: Modifier) {
+    val on = nav.tab == t
+    Column(modifier.testTag("tab-${t.name}").clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).clickable(role = Role.Tab) { nav.select(t) }.semantics(true) { selected = on }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(56.dp, 30.dp).background(if (on) lerpColor(pal.card, pal.accent, if (pal.dark) .16f else .12f) else androidx.compose.ui.graphics.Color.Transparent, Pill), Alignment.Center) { Ic(t.icon, null, if (on) pal.accent else pal.text2, 23.dp) }
+        Text(t.label, Modifier.padding(top = 3.dp), style = T.tiny.copy(fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = if (on) pal.accent else pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The tabs at the side, for a phone held sideways and for tablets. */
+@Composable
+private fun SideBar(nav: Nav, mini: Boolean, modifier: Modifier) = Column(
+    modifier.fillMaxHeight().background(pal.card).windowInsetsPadding(WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Start + androidx.compose.foundation.layout.WindowInsetsSides.Vertical)).width(RAIL).padding(horizontal = 6.dp, vertical = 4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    Column(Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState()), Arrangement.spacedBy(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp > 560) 10.dp else 0.dp)) { Tab.entries.forEach { TabButton(it, nav, Modifier.fillMaxWidth()) } }
+    if (mini) SidePlayer { nav.player = true }
+}
+
 @Composable
 private fun BottomBar(nav: Nav) = Row(
-    Modifier.fillMaxWidth().background(pal.card).border(androidx.compose.foundation.BorderStroke(.5.dp, pal.line.copy(alpha = .5f))).navigationBarsPadding().height(76.dp).padding(horizontal = 4.dp),
+    Modifier.fillMaxWidth().background(pal.card).border(androidx.compose.foundation.BorderStroke(.5.dp, pal.line.copy(alpha = .5f))).navigationBarsPadding().height(BAR).padding(horizontal = 4.dp),
     Arrangement.SpaceEvenly, Alignment.CenterVertically,
 ) {
-    Tab.entries.forEach { t ->
-        val on = nav.tab == t
-        Column(Modifier.weight(1f).widthIn(max = 120.dp).testTag("tab-${t.name}").clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).clickable(role = Role.Tab) { nav.select(t) }.semantics(true) { selected = on }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(56.dp, 32.dp).background(if (on) (if (pal.dark) lerpColor(pal.card, pal.accent, .16f) else lerpColor(pal.card, pal.accent, .12f)) else androidx.compose.ui.graphics.Color.Transparent, Pill), Alignment.Center) { Ic(t.icon, null, if (on) pal.accent else pal.text2, 23.dp) }
-            Text(t.label, Modifier.padding(top = 4.dp), style = T.tiny.copy(fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, letterSpacing = .3.sp), color = if (on) pal.accent else pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+    Tab.entries.forEach { TabButton(it, nav, Modifier.weight(1f).widthIn(max = 120.dp)) }
 }

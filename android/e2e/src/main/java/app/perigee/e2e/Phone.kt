@@ -47,6 +47,8 @@ object Phone {
 
     /** Best match first: the whole text, then its start, then a part of it. */
     fun all(what: String, deep: Boolean = false): List<Node> { val l = nodes(deep); return l.filter { what == it.text || what == it.label || what == it.id }.ifEmpty { l.filter { it.text.startsWith(what) || it.label.startsWith(what) } }.ifEmpty { l.filter { it.text.contains(what, true) || it.label.contains(what, true) } } }
+    /** "Back", but not "Back 15 seconds". */
+    fun exactly(what: String) = nodes().any { it.text == what || it.label == what }
     fun names(): String = nodes().joinToString(" | ") { it.name }.take(1200)
     fun has(what: String, deep: Boolean = false): Boolean = all(what, deep).isNotEmpty()
 

@@ -31,7 +31,7 @@ class ReadTest : Base() {
     }
     @Test fun d_bookmark() {
         val id = Server.id(book); val had = Server.get("/books/$id/bookmarks").getJSONArray("items").length()
-        read(book); show(); menu("Add bookmark"); eventually("The bookmark on the server") { Server.get("/books/$id/bookmarks").getJSONArray("items").length() == had + 1 }
+        read(book); show(); Phone.tap("Add bookmark"); Phone.need("Remove bookmark", 5.0); eventually("The bookmark on the server") { Server.get("/books/$id/bookmarks").getJSONArray("items").length() == had + 1 }
         Server.get("/books/$id/bookmarks").getJSONArray("items").list().forEach { Server.call("DELETE", "/bookmarks/${it.getInt("id")}"); Server.call("DELETE", "/books/$id/bookmarks/${it.getInt("id")}") }
     }
     @Test fun e_searchInTheBook() { read(book); show(); menu("Search in book"); Phone.need("Search"); Phone.find("Search in this book", 2.0)?.let { Phone.tap("Search in this book") }; Phone.type("lantern"); Phone.enter(); eventually("Results", 25) { Phone.nodes().any { "lantern" in it.text && it.text.length > 25 } } }
@@ -41,14 +41,15 @@ class ReadTest : Base() {
         Phone.tapAt(last.box.centerX(), last.box.centerY()); eventually("Another page") { number().let { it > 0 && it != was } }; Phone.need("Return to"); Phone.tap("Return to"); eventually("The page from before") { number() == was }
     }
     @Test fun g_looksChangeAtOnce() {
-        read(book); show(); Phone.tap("Reading options"); for (t in listOf("Theme", "Layout")) { Phone.tap(t); Thread.sleep(300); noTrouble() }
+        read(book); show(); Phone.tap("Reading options"); Phone.tap("More"); for (t in listOf("Theme", "Layout")) { Phone.tap(t); Thread.sleep(300); noTrouble() }
         Phone.tap("Scrolled"); Thread.sleep(700); Phone.tap("Paginated"); Phone.tap("Close options"); noTrouble()
     }
     /** Five presses in the same place are five steps, whatever appears beside the button. */
     @Test fun g_textSizeStepByStep() {
-        read(book); show(); Phone.tap("Reading options"); Phone.tap("Text"); Thread.sleep(400); val more = Phone.nodes().last { it.label == "More" }.box; val size = { Phone.nodes().first { it.text.toIntOrNull() in 6..32 }.text.toInt() }; val from = size()
+        read(book); show(); Phone.tap("Reading options"); Phone.need("Brightness"); Thread.sleep(400); val more = Phone.need("Larger text").box; val size = { Phone.nodes().first { it.text.toIntOrNull() in 6..32 }.text.toInt() }; val from = size()
         repeat(5) { Phone.tapAt(more.centerX(), more.centerY()); Thread.sleep(250) }; check(size() == from + 5) { "From $from to ${size()} in five steps" }
-        Phone.tap("Back to your default"); eventually("The usual text size", 5) { size() == from }; Phone.tap("Close options"); noTrouble()
+        // It counts for all books until it is kept to this one, and a book of its own can go back.
+        Phone.tap("Only this book"); Phone.tap("This book"); Thread.sleep(400); Phone.tap("Text size"); eventually("The usual text size", 5) { size() == from }; Phone.tap("Close options"); noTrouble()
     }
     @Test fun h_turningTheLastPageFinishesTheBook() {
         Server.reset(book); read(book); show(); val s = Phone.need("Place in the book").box; Phone.tapAt(s.right - 4, s.centerY()); Thread.sleep(1200); hide()

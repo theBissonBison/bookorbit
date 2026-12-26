@@ -154,7 +154,7 @@ private fun BookPage(m: BookModel) {
     val past by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 1500 } }
     if (b == null) { Page(null, { nav.back() }) { item { if (m.detail.error != null) Failed(m.detail.error!!.say()) { m.detail.refresh() } else Loading() } }; return }
     val tint = coverColour(b)
-    var build by remember { mutableStateOf(false) }
+    var build by remember { mutableStateOf(false) }; var review by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) nav.open(uploadsScreen(uris, b)) }
     val requests = Session.can("book_request_access") && Session.settings["showBookRequests"]?.toString() != "false"
     val main = mainAction(b)
@@ -164,15 +164,16 @@ private fun BookPage(m: BookModel) {
         titleContent = {
             if (past) { Thumb(b, 28.dp); Text(b.title, Modifier.weight(1f).padding(horizontal = 11.dp), style = T.rowBold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (main != null) PrimaryBtn(main.short, height = 40.dp) { nav.go(b, main) } } else Spacer(Modifier.weight(1f))
         },
-        actions = { MenuBtn(Lu.EllipsisVertical, "Book menu", bookPageMenu(b, { nav.open(editScreen(b.id)) }, { build = true }) { scope.launch { Toasts.show("Refreshing"); try { Api.post("/books/${b.id}/refresh-metadata"); Bus.send(Event.Books(setOf(b.id))); Toasts.show("Details refreshed") } catch (x: Exception) { Toasts.show(x.say()) } } }) },
+        actions = { MenuBtn(Lu.EllipsisVertical, "Book menu", bookPageMenu(b, { nav.open(editScreen(b.id)) }, { build = true }, { review = true }) { scope.launch { Toasts.show("Refreshing"); try { Api.post("/books/${b.id}/refresh-metadata"); Bus.send(Event.Books(setOf(b.id))); Toasts.show("Details refreshed") } catch (x: Exception) { Toasts.show(x.say()) } } }) },
     ) {
         item("head") { Inset { Head(m, b, d, main) } }
+        // What the book is about, then how far one is in it. The chapters stay folded until somebody wants them.
+        val text = plain(d?.s("description"))
+        if (text.isNotEmpty() || d?.a("genreRefs")?.isNotEmpty() == true || d?.a("tagRefs")?.isNotEmpty() == true) item("about") { Inset { About(text, d!!) } }
         val kept = m.sessions.data
         if (b.started || (kept?.int("total") ?: 0) > 0 && b.status?.inProgress == true) item("reading") { Inset { YourReadingCard(m, b, kept) } }
         val chapters = m.chapters.data.orEmpty()
-        if (chapters.isNotEmpty()) item("chapters") { Inset { Chapters(chapters, d, b) } }
-        val text = plain(d?.s("description"))
-        if (text.isNotEmpty() || d?.a("genreRefs")?.isNotEmpty() == true || d?.a("tagRefs")?.isNotEmpty() == true) item("about") { Inset { About(text, d!!) } }
+        if (chapters.isNotEmpty()) item("chapters") { Inset { Chapters(chapters, b) } }
         val ratings = d?.a("communityRatings").orEmpty()
         if (ratings.isNotEmpty() && Prefs.communityRatings.value) item("ratings") { Inset { SectionTitle("Community ratings"); ratings.forEach { r -> CommunityCard(r, d!!) } } }
         if (d != null) {
@@ -181,11 +182,11 @@ private fun BookPage(m: BookModel) {
             if (Session.can("library_edit_metadata") && !d.b("libraryReadOnly")) item("suggestions") { Inset { EditionSuggestions(b, editions.size) } }
             item("files") { Inset { Files(d, b, requests) { pick.launch(arrayOf("*/*")) } } }
             item("details") { Inset { Details(d, b) } }
-            item("collections") { Inset {
+            if (d.a("collections").isNotEmpty()) item("collections") { Inset {
                 SectionTitle("Collections")
                 Body { Chips { d.a("collections").forEach { c -> Chip(c.str("name"), icon = Lu.Folder) { nav.open(shelfScreen("collection", c.int("id"), c.str("name"))) } }; Chip("Add to collection", icon = Lu.Plus) { Ask.collections = listOf(b.id) } } }
             } }
-            item("review") { Inset { Review(d, b) } }
+            if (!d.s("personalNote").isNullOrBlank()) item("review") { Inset { Review(d) { review = true } } }
             item("notebook") { Inset { NotebookLink(b) } }
         }
         m.series.data?.filter { it.id != b.id }?.takeIf { it.isNotEmpty() }?.let { r -> item("series") { Shelf("More in this series", r, b.seriesId?.let { id -> { nav.open(seriesScreen(id, b.series.orEmpty())) } }) } }
@@ -194,6 +195,7 @@ private fun BookPage(m: BookModel) {
         if (d == null && m.detail.error != null) item { Failed(m.detail.error!!.say()) { m.detail.refresh() } }
     }
     if (build) BuildSheet(b) { build = false }
+    if (review) ReviewSheet(m.detail.data?.s("personalNote")?.ifBlank { null }, b) { review = false }
 }
 
 @Composable
@@ -202,7 +204,7 @@ private fun Inset(content: @Composable () -> Unit) = Column(Modifier.widthIn(max
 @Composable
 private fun Shelf(title: String, books: List<Book>, onAll: (() -> Unit)?) = Column {
     SectionTitle(title, Modifier.padding(horizontal = 16.dp)) { if (onAll != null) CountLink("See all", onAll) }
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(books, { it.id }) { ShelfBook(it, Modifier.width(112.dp), true, false) } }
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(books, { it.id }) { ShelfBook(it, titles = true, authors = false) } }
 }
 
 private data class Main(val label: String, val sub: String?, val short: String, val file: BookFile?, val audio: Boolean)
@@ -226,7 +228,7 @@ private fun Head(m: BookModel, b: Book, d: J?, main: Main?) {
     val nav = LocalNav.current
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         var ratio by remember(b.id, b.coverVersion) { mutableStateOf(if (b.square) 1f else 2f / 3f) }
-        Box(Modifier.padding(top = 8.dp, bottom = 22.dp).then(if (ratio > 1.15f) Modifier.fillMaxWidth(.86f) else Modifier.fillMaxWidth(if (ratio > .9f) .62f else .52f).widthIn(max = 300.dp))) {
+        Box(Modifier.padding(top = 8.dp, bottom = 22.dp).then(if (ratio > 1.15f) Modifier.fillMaxWidth(.86f) else Modifier.fillMaxWidth(if (ratio > .9f) .62f else .52f).widthIn(max = minOf(300.dp, (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .56f * ratio).dp)))) {
             Box(Modifier.clip(RoundedCornerShape(10.dp)).background(pal.card)) { CoverFull(b, ratio) { ratio = it } }
         }
         Text(b.title, Modifier.testTag("book-title"), style = T.bookTitle, textAlign = TextAlign.Center)
@@ -331,18 +333,17 @@ private fun YourReadingCard(m: BookModel, b: Book, s: J?) {
 }
 
 @Composable
-private fun Chapters(rows: List<ChapterRow>, d: J?, b: Book) {
+private fun Chapters(rows: List<ChapterRow>, b: Book) {
     val nav = LocalNav.current
-    var all by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     val seconds = b.files.filter { it.kind == Kind.Audio }.sumOf { it.seconds ?: 0.0 }
-    SectionTitle("Chapters") { CountText(listOfNotNull(count(rows.size, "chapter"), if (seconds > 0) span((seconds * 1000).toLong()) else null).joinToString(" · ")) }
-    Rows {
-        (if (all) rows else rows.take(6)).forEachIndexed { i, c ->
+    Row(Modifier.bleed().fillMaxWidth().clickable(onClickLabel = if (open) "Fold the chapters" else "Show the chapters") { open = !open }.padding(horizontal = 16.dp)) { SectionTitle("Chapters") { CountText(listOfNotNull("${rows.size}", if (seconds > 0) span((seconds * 1000).toLong()) else null).joinToString(" · ")); Ic(if (open) Lu.ChevronUp else Lu.ChevronDown, null, pal.text2, 20.dp, Modifier.padding(start = 6.dp).size(20.dp)) } }
+    if (open) Rows {
+        rows.forEachIndexed { i, c ->
             Row(Modifier.fillMaxWidth().clickable { if (c.start != null) nav.listen(b, c.start) else nav.read(b, b.readable, c.href) }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${i + 1}", Modifier.widthIn(min = 26.dp), style = T.small, color = pal.text2); Text(c.title, Modifier.weight(1f).padding(end = 10.dp), style = T.row.copy(fontSize = 16.sp)); Text(c.length, style = T.small, color = pal.text2)
             }
         }
-        if (rows.size > 6) TextBtn(if (all) "Show fewer" else "Show all ${rows.size} chapters", Modifier.fillMaxWidth()) { all = !all }
     }
 }
 
@@ -447,7 +448,7 @@ private fun Files(d: J, b: Book, requests: Boolean, onAdd: () -> Unit) {
         for ((missing, kind, icon) in listOf(Triple(b.readable == null, "ebook", Lu.Book), Triple(!b.hasAudio && b.primary?.kind != Kind.Comic, "audiobook", Lu.Headphones))) if (missing && requests && files.isNotEmpty()) {
             Line()
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) { Tag(kind.uppercase(), pal.text2, icon, filled = false); Text("Not in this book yet", style = T.small, color = pal.text2) }
+                Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) { Tag(kind.replaceFirstChar(Char::uppercase), pal.text2, icon, filled = false); Text("Not in this book yet", style = T.small, color = pal.text2) }
                 QuietBtn("Request") { nav.open(requestsScreen(title = b.title, author = b.authors.firstOrNull(), kind = kind, forBook = b)) }
             }
         }
@@ -468,16 +469,16 @@ private fun Details(d: J, b: Book) {
 }
 
 @Composable
-private fun Review(d: J, b: Book) {
-    var edit by remember { mutableStateOf(false) }
-    val note = d.s("personalNote")?.ifBlank { null }
+private fun Review(d: J, onEdit: () -> Unit) {
     SectionTitle("My review")
-    if (note != null) Column(Modifier.bleed().fillMaxWidth().clickable { edit = true }.padding(16.dp, 6.dp)) { Text(note, style = T.body.copy(fontSize = 16.sp, lineHeight = 24.sp)) } else Rows { ActionRow("Add a private note", Lu.Plus) { edit = true } }
-    if (edit) {
+    Column(Modifier.bleed().fillMaxWidth().clickable(onClickLabel = "Edit", onClick = onEdit).padding(16.dp, 6.dp)) { Text(d.str("personalNote"), style = T.body.copy(fontSize = 16.sp, lineHeight = 24.sp)) }
+}
+
+@Composable
+private fun ReviewSheet(note: String?, b: Book, onClose: () -> Unit) {
         var text by remember { mutableStateOf(note.orEmpty()) }
-        Sheet({ edit = false }, "My review", left = { c -> TextBtn("Cancel", onClick = c) }, right = { c -> SheetAction("Save", text.trim() != note.orEmpty() && text.length <= 10_000) { Books.note(b.id, text.trim().ifEmpty { null }); c() } }) {
+        Sheet(onClose, "My review", left = { c -> TextBtn("Cancel", onClick = c) }, right = { c -> SheetAction("Save", text.trim() != note.orEmpty() && text.length <= 10_000) { Books.note(b.id, text.trim().ifEmpty { null }); c() } }) {
             TextArea(text, { text = it }, "What did you think?", lines = 9, autoFocus = true)
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween) { Text("Only you can see this.", style = T.small, color = pal.text2); Text("${text.length} / 10,000", style = T.small, color = if (text.length > 10_000) pal.warn else pal.text2) }
         }
-    }
 }

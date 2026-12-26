@@ -148,7 +148,7 @@ private fun Stored(d: Dl, m: DownloadsModel) {
 }
 
 @Composable
-private fun StorageSheet(done: List<Dl>, onClose: () -> Unit) = Sheet(onClose, "Storage", bytes(done.sumOf { it.size }), tall = true) {
+fun StorageSheet(done: List<Dl>, onClose: () -> Unit) = Sheet(onClose, "Storage", bytes(done.sumOf { it.size }), tall = true) {
     if (done.isEmpty()) Text("No downloads", Modifier.padding(12.dp), color = pal.text2)
     TYPES.forEach { (k, n) -> done.filter { kindOf(it) == k }.sortedByDescending { it.size }.takeIf { it.isNotEmpty() }?.let { l -> SectionTitle("$n · ${bytes(l.sumOf { it.size })}") { TextBtn("Remove all", color = pal.danger) { Downloads.remove(l.map { it.id }) } }; Rows { l.forEachIndexed { i, d -> if (i > 0) Line(); CardRow(d.book.title, if (d.auto) "Stored when opened" else "Stored by you", value = bytes(d.size)) { IconBtn(Lu.Trash2, "Remove ${d.book.title}", tint = pal.text2, size = 19.dp) { Downloads.remove(listOf(d.id)) } } } } } }
     val (free, total) = Downloads.freeSpace(); Footnote("${bytes(free)} of ${bytes(total)} is free on this phone.")

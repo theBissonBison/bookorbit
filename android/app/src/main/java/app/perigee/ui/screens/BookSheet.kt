@@ -1,5 +1,7 @@
 package app.perigee.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -226,7 +228,10 @@ fun ListeningPanel(m: EbookModel) {
     Back(tab != null) { tab = null }
     FloatingPanel {
         val open = tab
-        if (open == null) Box(Modifier.fillMaxWidth().height(22.dp).pointerInput(Unit) { detectVerticalDragGestures { p, d -> if (d < -6) { p.consume(); tab = "voice" } } }.clickable(onClickLabel = "Open") { tab = "voice" }.semantics { contentDescription = "Listening options" }, Alignment.TopCenter) { Box(Modifier.size(38.dp, 4.dp).background(pal.text2.copy(alpha = .55f), Pill)) }
+        if (open == null) Box(Modifier.fillMaxWidth().height(34.dp)) {
+            Box(Modifier.fillMaxSize().padding(horizontal = 48.dp).pointerInput(Unit) { detectVerticalDragGestures { p, d -> if (d < -6) { p.consume(); tab = "voice" } } }.clickable(onClickLabel = "Open") { tab = "voice" }.semantics { contentDescription = "Listening options" }, Alignment.TopCenter) { Box(Modifier.size(38.dp, 4.dp).background(pal.text2.copy(alpha = .55f), Pill)) }
+            IconBtn(Lu.X, "Stop listening", tint = pal.text2, size = 20.dp, modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-12).dp)) { Speech.stop() }
+        }
         else {
             TabRow(listOf(PanelTab("voice", "Voice", Lu.AudioLines), PanelTab("speed", "Speed", Lu.Gauge), PanelTab("mark", "Highlight", Lu.Highlighter), PanelTab("chapter", "Chapter", Lu.BookOpen), PanelTab("timer", "Timer", Lu.Moon)), open) { tab = it }
             Column(Modifier.fillMaxWidth().height(minOf(214.dp, panelRoom())).verticalScroll(rememberScrollState()).padding(top = 10.dp), Arrangement.spacedBy(9.dp)) {
@@ -313,7 +318,6 @@ private fun TimerTab() {
     Text("Stop after", style = T.label, color = pal.text2)
     Presets(listOf(15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "1 hour"), null, 2, quiet = true) { Speech.timer(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip("End of chapter", Speech.stopAtChapterEnd, round = true, modifier = Modifier.weight(1f)) { Speech.timerChapter() }; if (Speech.stopAt != null) Chip("${app.perigee.core.clock(Speech.timeLeft)} left", true, trailing = Lu.X, round = true, modifier = Modifier.weight(1f)) { Speech.timer(null) } }
-    TextBtn("Stop listening", Modifier.fillMaxWidth(), color = pal.danger) { Speech.stop() }
 }
 
 /** Every voice, by language. The speaker button plays a sample. */

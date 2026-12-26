@@ -66,6 +66,7 @@ private fun c(hex: Long) = Color(0xFF000000 or hex)
 
 val FINISHES = listOf(
     Finish("brass", "Sand", c(0xD1B47E), c(0x110E08)),
+    Finish("nord", "Nord", c(0x88C0D0), c(0x191D24)),
     Finish("gold", "Gold", c(0xDFC068), c(0x090804)),
     Finish("vellum", "Cream", c(0xCFC6B4), c(0x0E0C09)),
     Finish("electrum", "Olive", c(0xC3BF8C), c(0x0D0C07)),
@@ -84,7 +85,6 @@ val FINISHES = listOf(
     Finish("niello", "Grey", c(0xA0A0A7), c(0x09090B)),
     Finish("irongall", "Mauve", c(0x908289), c(0x090809)),
     Finish("obsidian", "Brown", c(0x887D6F), c(0x080706)),
-    Finish("nord", "Nord", c(0x88C0D0), c(0x191D24)),
 )
 fun finish(id: String) = FINISHES.firstOrNull { it.id == id } ?: FINISHES.first()
 
@@ -228,6 +228,9 @@ fun PerigeeTheme(dark: Boolean = isDark(), palette: Palette? = null, bars: Boole
 /** A dark or pale version of a cover's colour that still leaves text readable. */
 fun Color.wash(dark: Boolean): Color = hsl().let { (h, s, _) -> if (dark) hsl(h, s.coerceIn(0.05f, 0.6f), 0.17f) else hsl(h, s.coerceIn(0.05f, 0.6f), 0.72f) }
 fun Color.deep(dark: Boolean): Color = hsl().let { (h, s, _) -> if (dark) hsl(h, s.coerceIn(0.05f, 0.58f), 0.26f) else hsl(h, s.coerceIn(0.05f, 0.6f), 0.84f) }
+/** Home's sky over the book in front, and the button on it: the same colour, darker, so that it stands out. */
+fun Color.sky(dark: Boolean): Color = hsl().let { (h, s, _) -> if (dark) hsl(h, s.coerceIn(0.06f, 0.55f), 0.235f) else hsl(h, s.coerceIn(0.06f, 0.6f), 0.80f) }
+fun Color.onSky(dark: Boolean): Color = hsl().let { (h, s, _) -> if (dark) hsl(h, s.coerceIn(0.08f, 0.62f), 0.125f) else hsl(h, s.coerceIn(0.08f, 0.62f), 0.60f) }
 /** An accent taken from a cover: bright on dark, as in the player. */
 fun Color.lively(): Color = hsl().let { (h, s, _) -> hsl(h, if (s < 0.12f) s else (s * 1.3f).coerceIn(0.45f, 1f), 0.83f) }
 val Color.isLight: Boolean get() = luminance() > 0.4f

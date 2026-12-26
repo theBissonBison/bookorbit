@@ -31,6 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
+import app.perigee.core.Prefs
 import app.perigee.core.AppScope
 import app.perigee.core.Toasts
 import app.perigee.core.ago
@@ -42,8 +46,9 @@ import app.perigee.data.Dict
 import app.perigee.data.Dictionaries
 import app.perigee.data.LookUp
 import app.perigee.data.Looked
-import app.perigee.data.Vocabulary
+import app.perigee.data.Books
 import app.perigee.data.Word
+import app.perigee.data.WordWall
 import app.perigee.ui.LocalNav
 import app.perigee.ui.Lu
 import app.perigee.ui.Screen
@@ -56,26 +61,27 @@ import kotlinx.coroutines.launch
 
 /** What a word means: from free dictionaries through the server, or from the user's own on the phone. */
 @Composable
-fun LookUpSheet(word: String, lang: String, context: String, book: Book?, onClose: () -> Unit) {
+fun LookUpSheet(word: String, lang: String, passage: String, book: Book?, cfi: String? = null, onClose: () -> Unit) {
     val w = remember(word) { word.trim().trim('.', ',', ';', ':', '!', '?', '"', '“', '”', '‘', '(', ')').ifEmpty { word } }
     val phone = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("free-dictionary") }
-    var kept by remember { mutableStateOf(true) }
+    var kept by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
     var turn by remember { mutableIntStateOf(0) }
     var apps by remember { mutableStateOf(false) }
     val answers = remember { mutableStateMapOf<String, Result<Looked?>>() }
     var mine by remember { mutableStateOf<Pair<Boolean, List<Pair<String, String>>>?>(null) }
-    LaunchedEffect(w) { Vocabulary.add(w, context, book) }
+    LaunchedEffect(w) { kept = WordWall.has(w) }
     LaunchedEffect(tab, turn, manage) {
         if (tab == "mine") mine = Dictionaries.all().isNotEmpty() to Dictionaries.find(w)
-        else if (answers[tab]?.isSuccess != true) { answers.remove(tab); answers[tab] = try { Result.success(LookUp.ask(tab, w, lang)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }; answers[tab]?.getOrNull()?.let { a -> (a.parts.firstOrNull()?.meanings?.firstOrNull()?.text ?: a.summary)?.let { Vocabulary.meaning(w, it) } } }
+        else if (answers[tab]?.isSuccess != true) { answers.remove(tab); answers[tab] = try { Result.success(LookUp.ask(tab, w, lang)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }; }
+        meaning(answers, mine)?.let { WordWall.explain(w, it) }
     }
     Sheet(onClose, w, answers.values.firstNotNullOfOrNull { it.getOrNull()?.sound }, left = { IconBtn(Lu.Library, "Your dictionaries") { manage = true } }, tall = true, scroll = false, footer = {
-        Row(Modifier.fillMaxWidth().background(pal.card).padding(horizontal = 18.dp, vertical = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text(if (kept) "Added to your vocabulary" else "Removed from your vocabulary", style = T.small, color = pal.text2)
-            TextBtn(if (kept) "Remove" else "Add") { kept = !kept; scope.launch { if (kept) Vocabulary.add(w, context, book) else Vocabulary.remove(w) } }
+        Row(Modifier.fillMaxWidth().background(pal.card).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.End, Alignment.CenterVertically) {
+            if (kept) QuietBtn("On your word wall", icon = Lu.Check) { kept = false; scope.launch { WordWall.remove(w) } }
+            else PrimaryBtn("Word wall", icon = Lu.Plus, height = 48.dp) { kept = true; AppScope.launch { WordWall.add(Word(w, meaning(answers, mine), passage, book?.id, book?.title, cfi = cfi)) } }
         }
     }) {
         Segmented(listOf(Seg("free-dictionary", "Dictionary"), Seg("mine", "Mine"), Seg("wikipedia", "Wikipedia"), Seg("wiktionary", "Wiktionary")), tab) { tab = it }
@@ -99,6 +105,12 @@ fun LookUpSheet(word: String, lang: String, context: String, book: Book?, onClos
         }
     }
     if (manage) DictionariesSheet { manage = false }
+}
+
+/** What goes on the wall: the first meaning anybody gave, with the kind of word. */
+private fun meaning(answers: Map<String, Result<Looked?>>, mine: Pair<Boolean, List<Pair<String, String>>>?): String? {
+    for (from in listOf("free-dictionary", "wiktionary")) answers[from]?.getOrNull()?.parts?.firstOrNull { it.meanings.isNotEmpty() }?.let { p -> return p.name.ifBlank { null }?.let { "(${it.lowercase()}) " }.orEmpty() + p.meanings[0].text }
+    return mine?.second?.firstOrNull()?.second?.lines()?.firstOrNull { it.isNotBlank() && !it.startsWith("/") } ?: answers["wikipedia"]?.getOrNull()?.summary
 }
 
 @Composable
@@ -131,41 +143,70 @@ fun DictionariesSheet(onClose: () -> Unit) {
 
 private val WORD_SORTS = listOf("new" to "Newest first", "old" to "Oldest first", "az" to "A to Z", "book" to "By book")
 
-fun vocabularyScreen(): Screen = Screen("vocabulary") { _ -> Words() }
+fun wordWallScreen(): Screen = Screen("word-wall") { _ -> Wall() }
+
+/** How many words are on the wall, all of them or those of one year. */
+@Composable
+fun wallCount(year: Int? = null): Int {
+    val turn = WordWall.changed.nowState()
+    val n by androidx.compose.runtime.produceState(0, turn, year) { value = if (year == null) WordWall.count() else java.time.ZoneId.systemDefault().let { z -> val from = java.time.LocalDate.of(year, 1, 1).atStartOfDay(z).toInstant().toEpochMilli(); val to = java.time.LocalDate.of(year + 1, 1, 1).atStartOfDay(z).toInstant().toEpochMilli(); WordWall.count(from) - WordWall.count(to) } }
+    return n
+}
+
+/** The passage a word stood in, with the word itself marked. */
+@Composable
+private fun passage(w: Word): androidx.compose.ui.text.AnnotatedString { val c = pal.accent; val t = w.passage.orEmpty().trim(); return androidx.compose.ui.text.buildAnnotatedString {
+    append(t); val i = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(w.word) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).find(t)?.range?.first ?: t.indexOf(w.word, ignoreCase = true)
+    if (i >= 0) addStyle(androidx.compose.ui.text.SpanStyle(color = c, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), i, i + w.word.length)
+} }
 
 @Composable
-private fun Words() {
-    val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
+private fun Wall() {
+    val nav = LocalNav.current; val scope = rememberCoroutineScope(); val phone = LocalContext.current
     var all by remember { mutableStateOf<List<Word>?>(null) }
     var q by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf("new") }
     var show by remember { mutableStateOf("all") }
     var look by remember { mutableStateOf<Word?>(null) }
     var dicts by remember { mutableStateOf(false) }
-    val turn = Vocabulary.changed.nowState()
-    LaunchedEffect(turn) { all = Vocabulary.all() }
-    val list = all.orEmpty().filter { (q.isBlank() || it.word.contains(q, true) || it.meaning?.contains(q, true) == true) && (show == "all" || it.known == (show == "known")) }
+    val turn = WordWall.changed.nowState()
+    LaunchedEffect(turn) { all = WordWall.all() }
+    val list = all.orEmpty().filter { (q.isBlank() || it.word.contains(q, true) || it.meaning?.contains(q, true) == true || it.passage?.contains(q, true) == true || it.bookTitle?.contains(q, true) == true) && (show == "all" || it.known == (show == "known")) }
         .let { l -> when (sort) { "old" -> l.sortedBy { it.at }; "az" -> l.sortedBy { it.word.lowercase() }; "book" -> l.sortedBy { it.bookTitle ?: "~" }; else -> l } }
-    Page("Vocabulary", { nav.back() }, all?.let { count(it.size, "word") }, actions = { IconBtn(Lu.Library, "Your dictionaries") { dicts = true }; MenuBtn(Lu.ArrowUpDown, "Sort", listOf(Block(WORD_SORTS.map { (id, n) -> Item(n, checked = sort == id) { sort = id } }))) }) {
+    val cards = Prefs.wallCards.now()
+    fun share() { val text = list.joinToString("\n\n") { w -> listOfNotNull(w.word, w.meaning, w.passage?.let { "“${it.trim()}”" }, w.bookTitle).joinToString("\n") }; phone.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Word wall").putExtra(Intent.EXTRA_TEXT, text), "Word wall")) }
+    Page("Word wall", { nav.back() }, all?.let { count(it.size, "word") }, actions = {
+        MenuBtn(Lu.ArrowUpDown, "Sort", listOf(Block(WORD_SORTS.map { (id, n) -> Item(n, checked = sort == id) { sort = id } })))
+        MenuBtn(Lu.EllipsisVertical, "More", listOf(block(Item("Share these words", Lu.Share2, enabled = list.isNotEmpty()) { share() }, Item("Your dictionaries", Lu.Library) { dicts = true })))
+    }) {
+        if (all == null) { item { Loading() }; return@Page }
+        if (all!!.isEmpty()) { item { Empty(Lu.BookA, "No words yet", "Select a word in a book, tap “Look up”, and then the button with the plus.") }; return@Page }
         item {
             SearchBox(q, { q = it }, "Search words"); Gap()
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { listOf("all" to "All ${all.orEmpty().size}", "learning" to "Learning ${all.orEmpty().count { !it.known }}", "known" to "Known ${all.orEmpty().count { it.known }}").forEach { (id, n) -> Chip(n, show == id) { show = id } } }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (all!!.any { it.known }) listOf("all" to "All", "learning" to "Learning", "known" to "Known").forEach { (id, n) -> Chip(n, show == id, round = true) { show = id } }
+                Spacer(Modifier.weight(1f)); Segmented(listOf(Seg(true, "Cards"), Seg(false, "Words")), cards, Modifier.width(170.dp), quiet = true) { Prefs.wallCards.value = it }
+            }
             Gap()
-            if (all == null) Loading() else if (all!!.isEmpty()) Empty(Lu.BookA, "No words yet", "Words you look up while reading are kept here.") else if (list.isEmpty()) Empty(Lu.Search, "No words match")
+            if (list.isEmpty()) Empty(Lu.Search, "No words match")
         }
-        items(list, { it.word }) { w ->
-            Rows(Modifier.clickable { look = w }) { Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Text(w.word, style = T.rowBold); if (w.known) { Spacer(Modifier.width(8.dp)); Tag("Known", pal.good, Lu.Check) } }
-                    w.meaning?.let { Text(it, Modifier.padding(top = 3.dp), maxLines = 3) }
-                    w.sentence?.let { Text("“${it.trim()}”", Modifier.padding(top = 5.dp), style = T.small, color = pal.text2, maxLines = 3) }
-                    Text(listOfNotNull(w.bookTitle, ago(w.at)).joinToString(" · "), Modifier.padding(top = 5.dp), style = T.tiny, color = pal.text2)
+        if (!cards) item { Chips(Modifier.fillMaxWidth(), 8.dp) { list.forEach { w -> Text(w.word, Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(if (w.known) pal.quiet.copy(alpha = .5f) else pal.quiet).clickable { look = w }.padding(horizontal = 13.dp, vertical = 9.dp), style = T.row.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif), color = if (w.known) pal.text2 else pal.text) } } }
+        else items(list, { it.word }) { w ->
+            Card(Modifier.padding(bottom = 10.dp).clickable(onClickLabel = "Look up") { look = w }, androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 12.dp, bottom = 14.dp, end = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { Text(w.word, Modifier.weight(1f, false), style = T.bookTitle.copy(fontSize = androidx.compose.ui.unit.TextUnit(21f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp))); if (w.known) { Spacer(Modifier.width(9.dp)); Tag("Known", pal.good, Lu.Check) } }
+                    MenuBtn(Lu.EllipsisVertical, "Actions for ${w.word}", listOf(
+                        block(Item(if (w.known) "Still learning" else "Mark as known", Lu.Check) { scope.launch { WordWall.known(w.word, !w.known) } }, if (w.book != null) Item(if (w.cfi != null) "Go to the passage" else "Open the book", Lu.BookOpen) { AppScope.launch { try { val b = Book.of(Books.detail(w.book)); if (w.cfi != null) nav.read(b, null, w.cfi) else nav.open(bookScreen(b.id, b)) } catch (e: Exception) { Toasts.show(e.say()) } } } else null),
+                        block(Item("Remove", Lu.Trash2, danger = true) { AppScope.launch { WordWall.remove(w.word); Toasts.show("Removed ${w.word}", "Undo") { AppScope.launch { WordWall.add(w) } } } })))
                 }
-                RoundMenuBtn("Actions for ${w.word}", listOf(block(Item(if (w.known) "Still learning" else "Mark as known", Lu.Check) { scope.launch { Vocabulary.known(w.word, !w.known) } }, if (w.book != null) Item("Open the book", Lu.BookOpen) { nav.open(bookScreen(w.book, null)) } else null), block(Item("Remove", Lu.Trash2, danger = true) { AppScope.launch { Vocabulary.remove(w.word); Toasts.show("Removed ${w.word}", "Undo") { AppScope.launch { Vocabulary.add(w.word, w.sentence, w.book?.let { Book.light(it, w.bookTitle) }); w.meaning?.let { Vocabulary.meaning(w.word, it) } } } } })))
-            }; Line() }
+                Column(Modifier.padding(end = 12.dp)) {
+                    Text(w.meaning ?: "No meaning saved", Modifier.padding(top = 2.dp), color = if (w.meaning == null) pal.text2 else pal.text)
+                    if (!w.passage.isNullOrBlank()) Row(Modifier.padding(top = 11.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(pal.accent.copy(alpha = .6f))); Text(passage(w), Modifier.padding(start = 12.dp), style = T.body.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif), color = pal.text2) }
+                    Text(listOfNotNull(w.bookTitle, ago(w.at)).joinToString(" · "), Modifier.padding(top = 10.dp), style = T.small, color = pal.text2)
+                }
+            }
         }
     }
-    look?.let { LookUpSheet(it.word, "en", it.sentence.orEmpty(), it.book?.let { b -> Book.light(b, it.bookTitle) }) { look = null } }
+    look?.let { LookUpSheet(it.word, "en", it.passage.orEmpty(), it.book?.let { b -> Book.light(b, it.bookTitle) }, it.cfi) { look = null } }
     if (dicts) DictionariesSheet { dicts = false }
 }

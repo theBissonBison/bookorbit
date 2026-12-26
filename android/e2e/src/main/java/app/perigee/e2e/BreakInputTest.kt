@@ -21,7 +21,7 @@ class BreakInputTest : Harm() {
     @Test fun e_notesAndNames() {
         val id = Server.id("Pine Road")
         for (t in listOf("💥👩‍👩‍👧‍👦".repeat(300), "'; DROP TABLE books; --", "\u202e\u202dsdrawkcab", "<b>bold</b>&amp;", "x".repeat(12_000))) survives("A note with '${t.take(20)}'") {
-            Server.call("PATCH", "/books/$id/personal-note", JSONObject().put("note", t.take(9_000))); Base.openPage("Pine Road"); Phone.down(); Phone.down(); Phone.reach("My review"); Thread.sleep(300); Phone.back(); Thread.sleep(400)
+            Server.call("PATCH", "/books/$id/personal-note", JSONObject().put("note", t.take(9_000))); Base.openPage("Pine Road"); Phone.down(); Phone.down(); Phone.tap("Book menu"); Thread.sleep(300); Phone.tap("My review"); Thread.sleep(700); Phone.back(); Thread.sleep(400); Phone.back(); Thread.sleep(400)
         }
         Server.call("PATCH", "/books/$id/personal-note", JSONObject().put("note", JSONObject.NULL))
         val names = listOf("💥".repeat(60), "<i>x</i>", "\u202eabc", "a".repeat(200)); val made = names.map { Server.call("POST", "/collections", JSONObject().put("name", it).put("icon", "NoSuchIcon")).second }.mapNotNull { runCatching { JSONObject(it).getInt("id") }.getOrNull() }

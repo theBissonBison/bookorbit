@@ -2,6 +2,9 @@ package app.perigee.ui.screens
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyRow
 import app.perigee.ui.kit.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,8 +35,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotateRad
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -71,7 +81,9 @@ import app.perigee.ui.kit.*
 import app.perigee.ui.read
 import app.perigee.ui.readLabel
 import app.perigee.ui.theme.T
+import app.perigee.ui.theme.onSky
 import app.perigee.ui.theme.pal
+import app.perigee.ui.theme.sky
 import app.perigee.work.Start
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,14 +93,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 import java.time.format.TextStyle
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 data class HomeSection(val id: String, val name: String, val text: String?, val icon: androidx.compose.ui.graphics.vector.ImageVector, val row: String? = null)
 
 val HOME_SECTIONS = listOf(
-    HomeSection("upnext", "Current books", null, Lu.BookOpen), HomeSection("reading", "Your reading", "Days in a row, this week and this year", Lu.Activity),
+    HomeSection("upnext", "Current books", null, Lu.BookOpen), HomeSection("reading", "Your reading", null, Lu.Activity),
     HomeSection("continueReading", "Continue reading", null, Lu.Bookmark, "continue-reading"), HomeSection("continueListening", "Continue listening", null, Lu.Headphones, "continue-listening"),
     HomeSection("recent", "Recently added", null, Lu.Clock, "recently-added"), HomeSection("want", "Want to read", null, Lu.BookmarkPlus, "want-to-read"),
-    HomeSection("series", "Up next in series", null, Lu.Layers, "up-next-in-series"), HomeSection("discover", "Not read yet", "A few at random", Lu.Shuffle, "random"),
+    HomeSection("series", "Up next in series", null, Lu.Layers, "up-next-in-series"), HomeSection("discover", "Not read yet", null, Lu.Shuffle, "random"),
     HomeSection("highlights", "From your highlights", null, Lu.Highlighter), HomeSection("pinned", "Pinned shelves", null, Lu.Pin),
 )
 
@@ -142,15 +156,20 @@ private fun Home(m: HomeModel) {
     val style = Prefs.upNextStyle.now()
     val books = data?.current.orEmpty().filter { it.id != 0 }
     val pager = rememberPagerState { books.size.coerceAtLeast(1) }
-    Page("Home", state = list, pad = 0.dp, onRefresh = { m.loader.refresh(pull = true) }, refreshing = m.loader.pulled, actions = { IconBtn(Lu.SlidersHorizontal, "Home screen settings") { nav.open(homeSettingsScreen()) } }) {
+    val shows = "upnext" !in off && books.isNotEmpty()
+    val plain = pal.accent
+    // Each book's colour comes in softly once its cover is known. Between two books it follows the finger.
+    val colours = if (shows) books.map { b -> androidx.compose.runtime.key(b.id) { animateColorAsState(coverColour(b, always = true) ?: plain, tween(500), label = "cover").value } } else emptyList()
+    fun colour(): Color { val at = pager.currentPage; val f = pager.currentPageOffsetFraction; val a = colours.getOrNull(at) ?: plain; val b = colours.getOrNull(at + if (f > 0) 1 else -1) ?: a; return lerp(a, b, abs(f).coerceIn(0f, 1f)) }
+    Page("Home", state = list, pad = 0.dp, ground = if (shows) ({ Backdrop(); Sky(::colour, { pager.currentPage + pager.currentPageOffsetFraction }, list) }) else null, onRefresh = { m.loader.refresh(pull = true) }, refreshing = m.loader.pulled, actions = { IconBtn(Lu.SlidersHorizontal, "Home screen settings") { nav.open(homeSettingsScreen()) } }) {
         if (data == null) { item { if (m.loader.error != null) Failed(m.loader.error!!.say()) { m.loader.refresh() } else Loading() }; return@Page }
         val shown = order.filter { !data.empty(it.id) && (it.id != "upnext" || books.isNotEmpty()) }
         if (shown.none { it.id != "reading" }) item { Empty(Lu.Library, "No books yet", "Add books in Uploads, or start one from the library.", action = "Open the library", onAction = { nav.select(Tab.Library) }) }
         items(shown, { it.id }) { s ->
             Box(Modifier.widthIn(max = if (s.id == "upnext") 640.dp else 1100.dp).fillMaxWidth()) {
                 when (s.id) {
-                    "upnext" -> UpNext(books, pager, style)
-                    "reading" -> Column(Modifier.padding(top = 10.dp).clickable(onClickLabel = "Open Activity") { nav.open(activityScreen()) }.padding(horizontal = 16.dp, vertical = 8.dp)) { YourReading(data) }
+                    "upnext" -> UpNext(books, ::colour, pager, style)
+                    "reading" -> Column(Modifier.padding(top = if (shows) 20.dp else 0.dp, bottom = 6.dp).clickable(onClickLabel = "Open Activity") { nav.open(activityScreen()) }.padding(horizontal = 16.dp, vertical = 10.dp)) { YourReading(data) }
                     "highlights" -> HighlightCard(data)
                     "pinned" -> Column { data.pinned.filter { it.books.isNotEmpty() }.forEach { p -> CoverRow(p.pin.str("name"), p.books, link = "Open") { nav.open(shelfScreen(p.pin.str("type"), p.pin.int("id"), p.pin.str("name"))) } } }
                     "discover" -> CoverRow(s.name, m.shuffled ?: data.rows[s.row].orEmpty(), trailing = { Shuffle(m) })
@@ -174,28 +193,54 @@ private fun Shuffle(m: HomeModel) {
     IconBtn(Lu.Shuffle, "Pick other books", size = 20.dp) { turn++ }
 }
 
+private class Star(val x: Float, val y: Float, val look: Float)
+/** Stars all over, and a denser stripe of small ones straight through the middle. Their places are measured from the middle of the sky. */
+private val STARS: List<Star> = java.util.Random(42).let { r -> List(110) { val a = r.nextFloat() * 6.283f; val d = .1f + r.nextFloat() * 1.2f; Star(cos(a) * d, sin(a) * d, r.nextFloat()) } }
+private val STRIPE: List<Star> = java.util.Random(7).let { r -> List(260) { val x = r.nextFloat() * 2.6f - 1.3f; Star(x, r.nextGaussian().toFloat() * .062f + sin(x * 3.1f) * .02f, r.nextFloat()) } }
+
+/** The night sky behind the book in front, in the colour of its cover. It turns as the books are swiped, and scrolls away with them. */
+@Composable
+private fun Sky(colour: () -> Color, turn: () -> Float, list: androidx.compose.foundation.lazy.LazyListState) {
+    val p = pal
+    Canvas(Modifier.fillMaxSize().graphicsLayer { translationY = if (list.firstVisibleItemIndex > 0) -size.height else -list.firstVisibleItemScrollOffset.toFloat() }) {
+        val tint = colour().sky(p.dark); val h = 660.dp.toPx(); val w = size.width
+        drawRect(Brush.verticalGradient(0f to tint, .62f to tint.copy(alpha = .93f), 1f to tint.copy(alpha = 0f), endY = h), size = Size(w, h))
+        val c = Offset(w * .5f, 236.dp.toPx()); val span = 230.dp.toPx() * (w / 411.dp.toPx()).coerceAtLeast(1f); val now = turn()
+        fun fade(y: Float) = (1f - (y - h * .34f) / (h * .42f)).coerceIn(0f, 1f)
+        val white = if (p.dark) 1f else .9f
+        // The stripe climbs from the left to the right, as the Milky Way does.
+        val lean = -.42f + now * .32f
+        rotateRad(lean, c) { for (i in -4..4) { val far = 1f - abs(i) / 5.5f; val r = span * .5f; val at = Offset(c.x + i * span * .3f, c.y + sin(i * 1.7f) * span * .035f); scale(1f, .34f, at) { drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = .1f * far * white), .5f to Color.White.copy(alpha = .042f * far * white), 1f to Color.Transparent, center = at, radius = r), r, at) } } }
+        fun dot(x: Float, y: Float, size: Float, alpha: Float) { val f = fade(y); if (f > 0 && y > -4) drawCircle(Color.White.copy(alpha = (alpha * f * white).coerceIn(0f, 1f)), size, Offset(x, y)) }
+        val cs = cos(lean); val sn = sin(lean)
+        for (s in STRIPE) { val x = s.x * span; val y = s.y * span; dot(c.x + x * cs - y * sn, c.y + x * sn + y * cs, (.35f + s.look * .5f).dp.toPx(), .16f + s.look * .5f) }
+        val a = now * .42f; val ca = cos(a); val sa = sin(a)
+        for (s in STARS) { val x = s.x * span; val y = s.y * span; dot(c.x + x * ca - y * sa, c.y + x * sa + y * ca, (.5f + s.look * s.look * 1.1f).dp.toPx(), .3f + s.look * .65f) }
+    }
+}
+
 /** The books being read or heard, one at a time, and the button that goes on with the one in front. */
 @Composable
-private fun UpNext(books: List<Book>, pager: PagerState, style: String) {
+private fun UpNext(books: List<Book>, colour: () -> Color, pager: PagerState, style: String) {
     val nav = LocalNav.current
     val b = books[pager.currentPage.coerceIn(0, books.lastIndex)]
     var menu by remember { mutableStateOf<Int?>(null) }
     Prefs.ways.now()
-    @Composable fun Button() = PrimaryBtn(readLabel(b), Modifier.fillMaxWidth(), if (b.heard) Lu.Headphones else Lu.BookOpen) { nav.read(b) }
+    @Composable fun Button() { val dark = pal.dark; PrimaryBtn(readLabel(b), Modifier.fillMaxWidth(), if (b.heard) Lu.Headphones else Lu.BookOpen, fill = colour().onSky(dark), on = if (dark) Color.White else Color(0xFF14110D)) { nav.read(b) } }
     @Composable fun Words() = Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(b.title, style = T.rowBold.copy(fontSize = 17.sp), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.padding(top = 4.dp)) { Text(b.author, Modifier.weight(1f, false), color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(" · ${percent(b.progress ?: 0.0)} complete", color = pal.text2, maxLines = 1) }
     }
     @Composable fun Dots() = if (books.size < 2) Gap(14.dp) else Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { contentDescription = "Book ${pager.currentPage + 1} of ${books.size}" }, Arrangement.Center) { repeat(books.size) { i -> Box(Modifier.padding(horizontal = 3.dp).size(6.dp).background(if (i == pager.currentPage) pal.text else pal.text2.copy(alpha = .4f), Pill)) } }
     /** A cover that opens the book's page, and its menu when it is held. */
-    @Composable fun Held(x: Book, modifier: Modifier, corner: androidx.compose.ui.unit.Dp = 10.dp) = Box(modifier.semantics { contentDescription = x.title }.press(x.title, { menu = x.id }) { nav.open(bookScreen(x.id, x)) }) { Cover(x, Modifier.fillMaxWidth(), badges = false, style = "natural", corner = corner); if (menu == x.id) Menu(true, bookMenu(nav, x)) { menu = null } }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    @Composable fun Held(x: Book, tall: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, corner: androidx.compose.ui.unit.Dp = 10.dp) = Box(modifier.semantics { contentDescription = x.title }.press(x.title, { menu = x.id }) { nav.open(bookScreen(x.id, x)) }) { Cover(x, badges = false, style = "natural", corner = corner, tall = tall); if (menu == x.id) Menu(true, bookMenu(nav, x)) { menu = null } }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp)) {
         when (style) {
             "glass" -> {
                 HorizontalPager(pager, pageSpacing = 12.dp) { i ->
                     val x = books[i]
                     Row(Modifier.fillMaxWidth().height(200.dp).press(x.title, { menu = x.id }) { nav.open(bookScreen(x.id, x)) }, verticalAlignment = Alignment.CenterVertically) {
-                        Held(x, Modifier.width(118.dp))
+                        Held(x, 170.dp)
                         Column(Modifier.weight(1f).padding(start = 18.dp)) {
                             Text(x.title, style = T.rowBold.copy(fontSize = 19.sp, lineHeight = 25.sp), maxLines = 4, overflow = TextOverflow.Ellipsis); Text(x.author, Modifier.padding(top = 5.dp), color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Bar(((x.progress ?: 0.0) / 100).toFloat(), Modifier.padding(top = 14.dp)); Text("${percent(x.progress ?: 0.0)} complete", Modifier.padding(top = 6.dp), style = T.small, color = pal.text2)
@@ -205,23 +250,23 @@ private fun UpNext(books: List<Book>, pager: PagerState, style: String) {
                 Dots(); Button()
             }
             "bookshelf" -> {
-                Row(Modifier.fillMaxWidth().height(236.dp), verticalAlignment = Alignment.Bottom) {
-                    Held(b, Modifier.width(150.dp))
+                Row(Modifier.fillMaxWidth().height(208.dp), verticalAlignment = Alignment.Bottom) {
+                    Held(b, 204.dp)
                     Spacer(Modifier.width(12.dp))
-                    LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) { items(books.filter { it.id != b.id }, { it.id }) { x -> Held(x, Modifier.width(76.dp), 6.dp) } }
+                    LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) { items(books.filter { it.id != b.id }, { it.id }) { x -> Held(x, 104.dp, corner = 6.dp) } }
                 }
                 Gap(14.dp); Words(); Gap(14.dp); Button()
             }
             else -> {
                 val fan = style == "fan"
-                Box(Modifier.bleed().fillMaxWidth().height(250.dp)) {
-                    HorizontalPager(pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 106.dp), beyondViewportPageCount = 2) { i ->
+                Box(Modifier.bleed().fillMaxWidth().height(230.dp)) {
+                    HorizontalPager(pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 100.dp), beyondViewportPageCount = 2) { i ->
                         val x = books[i]
                         val o = (i - pager.currentPage) - pager.currentPageOffsetFraction
                         Box(Modifier.fillMaxSize().zIndex(-abs(o)), Alignment.Center) {
                             Held(
-                                x,
-                                Modifier.width(158.dp).graphicsLayer {
+                                x, 212.dp,
+                                Modifier.wrapContentSize(unbounded = true).graphicsLayer {
                                     if (fan) { rotationZ = o * 13f; translationX = -o * size.width * .72f; translationY = abs(o) * 26f; val k = 1f - abs(o).coerceAtMost(3f) * .07f; scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1.2f) }
                                     else { val k = 1f - abs(o).coerceAtMost(2f) * .24f; scaleX = k; scaleY = k; translationX = -o * size.width * .1f; alpha = 1f - abs(o).coerceAtMost(1.5f) * .4f }
                                 },
@@ -240,9 +285,9 @@ private fun UpNext(books: List<Book>, pager: PagerState, style: String) {
 fun CoverRow(title: String, books: List<Book>, link: String? = null, progress: Boolean = false, trailing: @Composable (() -> Unit)? = null, onLink: () -> Unit = {}) {
     val under = Prefs.underCovers.now()
     Column {
-        SectionTitle(title, Modifier.padding(horizontal = 16.dp)) { if (trailing != null) trailing() else if (link != null) CountLink(link, onLink) }
+        SectionTitle(title, Modifier.padding(horizontal = 16.dp), line = trailing != null || link != null) { if (trailing != null) trailing() else if (link != null) CountLink(link, onLink) }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-            items(books, { it.id }) { b -> ShelfBook(b, Modifier.width(124.dp), under != "none", under == "author", extra = if (progress && under == "none") "${percent(b.progress ?: 0.0)} complete" else null) }
+            items(books, { it.id }) { b -> ShelfBook(b, titles = under != "none", authors = under == "author", extra = if (progress && under == "none") "${percent(b.progress ?: 0.0)} complete" else null) }
         }
     }
 }
@@ -265,17 +310,14 @@ private fun HighlightCard(d: HomeData) {
 
 // Your reading
 
-/** What a page says about the year's goal: how many, and what that means. */
-fun goalWords(g: J): Pair<String, String> { val done = g.int("completedBooks"); val target = g.i("goalBooks") ?: return "$done" to if (done == 1) "book this year" else "books this year"; return "$done" to if (done >= target) (if (done == 1) "book, goal reached" else "books, goal reached") else "of $target books" }
-
 @Composable
 private fun YourReading(d: HomeData) {
-    val streak = d.widget("reading-streak"); val week = d.widget("your-week"); val goal = d.widget("reading-goal")
+    val streak = d.widget("reading-streak"); val week = d.widget("your-week"); val read = d.widget("reading-goal").int("completedBooks")
     val days = week.a("days").map { it.str("date") to it.long("seconds") }
     val total = week.long("totalSeconds"); val row = streak.int("currentStreak")
     @Composable fun Figures() = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         @Composable fun Figure(figure: String, label: String) = Column(Modifier.weight(1f)) { Text(figure, style = T.figure); Text(label, style = T.small, color = pal.text2, maxLines = 2) }
-        Figure("$row", if (row == 1) "day in a row" else "days in a row"); Figure(minutes(total), "this week"); goalWords(goal).let { (n, t) -> Figure(n, t) }
+        Figure("$row", if (row == 1) "day in a row" else "days in a row"); Figure(minutes(total), "this week"); Figure("$read", if (read == 1) "book this year" else "books this year")
     }
     when (Prefs.readingStyle.now()) {
         "week" -> { Figures(); Gap(14.dp); WeekBars(days, 84, true) }

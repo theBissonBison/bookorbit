@@ -64,7 +64,7 @@ abstract class Harm {
             chaos("pass"); eventually("The app recovering by itself", 60) {
                 // Too many steps back leave the app, as they should. That is not what this is about.
                 if (!Phone.inFront()) { Phone.open(); Thread.sleep(2500) }
-                soft("Close book", .1); if (!Phone.has("Downloads")) { Phone.back(); Thread.sleep(400) }; corner(1); Thread.sleep(700); while (Phone.has("Back")) { Phone.back(); Thread.sleep(300) }
+                soft("Close book", .1); if (!Phone.has("Downloads")) { Phone.back(); Thread.sleep(400) }; corner(1); Thread.sleep(700); while (Phone.exactly("Back")) { Phone.back(); Thread.sleep(300) }
                 val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .35).toInt(), s.x / 2, (s.y * .8).toInt(), 380); Thread.sleep(2200); Phone.nodes().count { "Road" in it.text || "Night" in it.text || "Moon" in it.text || "Atlas" in it.text || "Winter" in it.text || " and Ash" in it.text } >= 2
             }
         }

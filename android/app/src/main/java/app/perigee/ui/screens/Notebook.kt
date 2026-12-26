@@ -107,7 +107,7 @@ private fun NotebookPage(m: NotebookModel, title: String?) {
     val nav = LocalNav.current; val scope = rememberCoroutineScope(); var filters by remember { mutableStateOf(false) }; var write by remember { mutableStateOf(false) }; var pick by remember { mutableStateOf(false) }; var target by remember { mutableStateOf<Pair<Int, String>?>(m.book?.let { it to title.orEmpty() }) }; var export by remember { mutableStateOf(false) }
     val p = m.picked; val chosen = m.items.filter { p?.contains(it.key) == true }; Session.access.nowState()
     Page(if (p == null) "Notebook" else "${p.size} selected", { if (p != null) m.picked = null else nav.back() }, title.takeIf { p == null }, close = p != null, onRefresh = { m.reload() }, actions = {
-        if (p != null) SelectActions(m, chosen) else { if (m.book == null) IconBtn(Lu.BookA, "Vocabulary") { nav.open(vocabularyScreen()) }; IconBtn(Lu.SquarePen, "New journal entry") { if (target == null) pick = true else write = true }
+        if (p != null) SelectActions(m, chosen) else { if (m.book == null) IconBtn(Lu.BookA, "Word wall") { nav.open(wordWallScreen()) }; IconBtn(Lu.SquarePen, "New journal entry") { if (target == null) pick = true else write = true }
             MenuBtn(Lu.EllipsisVertical, "More", listOf(block(Item("Select entries", Lu.CircleCheck, enabled = m.items.isNotEmpty()) { m.picked = emptySet() }, Item("Export", Lu.FileDown) { export = true }, Item("Trash", Lu.Trash2) { nav.open(trashScreen()) }), if (m.book == null) block(Item("Daily review", Lu.Highlighter) { nav.open(reviewScreen("review")) }, Item("Colour names", Lu.Palette) { nav.open(colourNamesScreen()) }) else block())) }
     }) {
         item {

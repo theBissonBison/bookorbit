@@ -22,8 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,14 +93,16 @@ object Looks {
     fun load() { for ((url, v) in parseObj(Db.get("looks"))) { val (ratio, colour) = ((v as? JsonPrimitive)?.contentOrNull ?: continue).split(' ').takeIf { it.size == 2 } ?: continue; ratio.toFloatOrNull()?.takeIf { it > 0 }?.let { RATIOS.put(url, it) }; colour.toIntOrNull()?.let { COLOURS.put(url, it) } } }
     fun save() { if (!changed) return; changed = false; val c = COLOURS.snapshot(); val r = RATIOS.snapshot(); Db.put("looks", jo(*(c.keys + r.keys.toList().takeLast(400)).distinct().map { it to "${r[it] ?: 0f} ${c[it] ?: "-"}" }.toTypedArray()).toString()) }
     fun forget() { RATIOS.evictAll(); COLOURS.evictAll() }
-    internal fun ratio(url: String, x: Float) { if (RATIOS[url] != x) { RATIOS.put(url, x); changed = true } }
+    /** Goes up when a picture turned out to be of another kind than its book said, so that shelves are filled anew. */
+    var surprises by mutableIntStateOf(0); private set
+    internal fun ratio(url: String, x: Float, thought: Float) { if (RATIOS[url] != x) { RATIOS.put(url, x); changed = true; if ((x > SQUARE) != (thought > SQUARE)) surprises++ } }
     internal fun colour(url: String, c: Int) { COLOURS.put(url, c); changed = true }
 }
 
-/** The main colour of a cover, found from a tiny copy of it. */
+/** The main colour of a cover, found from a tiny copy of it. A pure palette takes it only where it is asked to, for the sky on Home. */
 @Composable
-fun coverColour(book: Book?): Color? {
-    if (pal.pure) return null
+fun coverColour(book: Book?, always: Boolean = false): Color? {
+    if (pal.pure && !always) return null
     val context = LocalContext.current
     val url = book?.takeIf { it.hasCover }?.let { coverUrl(Covers.thumb(it)) }
     var color by remember(url) { mutableStateOf(url?.let { COLOURS[it] }?.let { Color(it) }) }
@@ -145,19 +149,65 @@ fun CoverArt(book: Book, modifier: Modifier = Modifier, large: Boolean = false, 
     )
 }
 
+/** From here on a picture counts as square, as those of audiobooks are. */
+private const val SQUARE = .84f
+/** Halfway between a book, half as tall again as it is wide, and an audiobook, which is square. */
+private const val HALFWAY = 1.25f
+/** How tall covers stand in a row that scrolls sideways. */
+val TALL = 155.dp
+
+/** What is known of a cover's shape: at first what the book says, then what the picture shows. */
+@Stable
+class CoverShape(private val key: String, square: Boolean) {
+    var ratio by mutableFloatStateOf(RATIOS[key] ?: if (square) 1f else 2f / 3f); private set
+    fun learn(x: Float) { if (x != ratio) { val before = ratio; ratio = x; Looks.ratio(key, x, before) } }
+}
+@Composable
+fun coverShape(book: Book): CoverShape { val key = "${book.id}:${book.coverVersion}"; return remember(key) { CoverShape(key, book.square) } }
+/** The width of a cover on a shelf for every unit of its height. */
+fun CoverShape.onShelf(style: String): Float = if (style == "natural") ratio.coerceIn(.58f, 1f) else 1 / HALFWAY
+
+/** Covers of one height, side by side in as many rows as it takes. */
+class ShelfRows(books: List<Book>, val width: Dp, columns: Int, style: String, private val least: Dp = 14.dp) {
+    val tall: Dp = ((width - least * (columns - 1)) / columns * HALFWAY).let { t -> if (columns == 2 && style == "natural") minOf(t, (width - 10.dp) / 1.75f) else t }
+    /** Room kept for a book. Rows are filled by kind, not by the exact picture, so that they stay as they are while pictures arrive. */
+    private val room = if (style == "natural") .7f else 1 / HALFWAY
+    private val plain = if (style == "natural") 2f / 3f else 1 / HALFWAY
+    /** The gap in a row of nothing but books. No row opens wider than that. */
+    private val widest: Dp = run { val n = ((width + least) / (tall * room + least)).toInt().coerceAtLeast(1); if (n < 2) least else ((width - tall * plain * n) / (n - 1)).coerceAtLeast(least) }
+    val rows: List<List<Book>> = buildList {
+        var row = ArrayList<Book>(); var used = 0.dp
+        for (b in books) {
+            val w = tall * if (style == "natural" && (RATIOS["${b.id}:${b.coverVersion}"] ?: if (b.square) 1f else 0f) > SQUARE) 1f else room
+            if (row.isNotEmpty() && used + least + w > width + 1.dp) { add(row); row = ArrayList(); used = 0.dp }
+            used += w + if (row.isEmpty()) 0.dp else least; row += b
+        }
+        if (row.isNotEmpty()) add(row)
+    }
+
+    @Composable
+    fun Row(row: List<Book>, modifier: Modifier = Modifier, cell: @Composable (Book, Dp) -> Unit) = androidx.compose.ui.layout.Layout({ row.forEach { b -> androidx.compose.runtime.key(b.id) { cell(b, tall) } } }, modifier.fillMaxWidth()) { m, c ->
+        val all = m.map { it.measure(androidx.compose.ui.unit.Constraints()) }; val left = c.maxWidth - all.sumOf { it.width }
+        val full = row !== rows.last() || all.size > 1 && left < widest.roundToPx() * (all.size - 1)
+        val gap = if (all.size < 2) 0 else minOf(widest.roundToPx(), if (full) left / (all.size - 1) else widest.roundToPx()).coerceAtLeast(0)
+        layout(c.maxWidth, all.maxOfOrNull { it.height } ?: 0) { var x = 0; all.forEach { it.placeRelative(x, 0); x += it.width + gap } }
+    }
+}
+@Composable
+fun shelfRows(books: List<Book>, width: Dp, columns: Int): ShelfRows { val style = Prefs.coverStyle.now(); val surprises = Looks.surprises; val list = books.toList(); return remember(list, width, columns, style, surprises) { ShelfRows(list, width, columns, style) } }
+
 /**
- * A cover on a shelf. Slots are 2:3; the user's cover style decides whether the picture keeps its shape, fills the slot
- * or stands on a blurred copy of itself. Badges show only when the book has the information.
+ * A cover. With [tall] it stands on a shelf, where all covers have one height and each is as wide as its picture asks. Without, it
+ * fills a slot of 2:3. The user's cover style decides whether the picture keeps its shape, is cropped, or stands on a blurred copy of
+ * itself. Badges show only when the book has the information.
  */
 @Composable
-fun Cover(book: Book, modifier: Modifier = Modifier, badges: Boolean = true, picked: Boolean? = null, corner: Dp = 10.dp, style: String = Prefs.coverStyle.now(), overlay: @Composable BoxScope.() -> Unit = {}) {
-    val key = "${book.id}:${book.coverVersion}"
-    var ratio by remember(key) { mutableFloatStateOf(RATIOS[key] ?: if (book.square) 1f else 2f / 3f) }
-    val learn: (Float) -> Unit = { if (it != ratio) ratio = it; Looks.ratio(key, it) }
+fun Cover(book: Book, modifier: Modifier = Modifier, badges: Boolean = true, picked: Boolean? = null, corner: Dp = 10.dp, style: String = Prefs.coverStyle.now(), tall: Dp? = null, look: CoverShape = coverShape(book), overlay: @Composable BoxScope.() -> Unit = {}) {
+    val learn: (Float) -> Unit = look::learn
     val shape = RoundedCornerShape(corner)
-    Box(modifier.aspectRatio(2f / 3f), Alignment.BottomCenter) {
+    Box(if (tall != null) modifier.size(tall * look.onShelf(style), tall) else modifier.aspectRatio(2f / 3f), Alignment.BottomCenter) {
         val natural = style == "natural"
-        val body = if (natural) Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(2f / 3f, 1.9f)) else Modifier.fillMaxSize()
+        val body = if (natural && tall == null) Modifier.fillMaxWidth().aspectRatio(look.ratio.coerceIn(2f / 3f, 1.9f)) else Modifier.fillMaxSize()
         if (book.stack > 1) {
             Box(body.offset(x = 5.dp, y = (-5).dp).clip(shape).background(lerpColor(pal.card, pal.text, .16f)).border(1.dp, pal.line, shape))
             Box(body.offset(x = 2.5.dp, y = (-2.5).dp).clip(shape).background(lerpColor(pal.card, pal.text, .1f)).border(1.dp, pal.line, shape))
@@ -199,9 +249,8 @@ private fun BoxScope.Badges(book: Book, picking: Boolean) {
 /** Small cover for a row. It keeps the picture's shape inside a fixed width. */
 @Composable
 fun Thumb(book: Book, width: Dp = 46.dp, modifier: Modifier = Modifier) {
-    val key = "${book.id}:${book.coverVersion}"
-    var ratio by remember(key) { mutableFloatStateOf(RATIOS[key] ?: if (book.square) 1f else 2f / 3f) }
-    Box(modifier.width(width).aspectRatio(ratio.coerceIn(.6f, 1.5f)).clip(RoundedCornerShape(6.dp)).background(pal.card)) { CoverArt(book, Modifier.fillMaxSize(), onRatio = { ratio = it; Looks.ratio(key, it) }) }
+    val look = coverShape(book)
+    Box(modifier.width(width).aspectRatio(look.ratio.coerceIn(.6f, 1.5f)).clip(RoundedCornerShape(6.dp)).background(pal.card)) { CoverArt(book, Modifier.fillMaxSize(), onRatio = look::learn) }
 }
 
 /** A picture from a book site, fetched through the server. */
@@ -214,16 +263,18 @@ fun RemoteCover(url: String?, title: String, author: String?, modifier: Modifier
     }
 }
 
-/** A cover with what the user wants under it. */
+/** A cover with what the user wants under it, no wider than the cover. */
 @Composable
-fun GridCell(book: Book, titles: Boolean, authors: Boolean, picked: Boolean? = null, modifier: Modifier = Modifier, extra: String? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) =
-    Column(modifier.press(book.title, onLong, onClick)) {
+fun GridCell(book: Book, tall: Dp, titles: Boolean, authors: Boolean, picked: Boolean? = null, modifier: Modifier = Modifier, extra: String? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    val look = coverShape(book); val style = Prefs.coverStyle.now()
+    Column(modifier.width(tall * look.onShelf(style)).press(book.title, onLong, onClick)) {
         // Without a title under it, the cover says which book it is to somebody who can't see it.
-        Cover(book, Modifier.fillMaxWidth().then(if (titles) Modifier else Modifier.semantics { contentDescription = book.title }), picked = picked)
+        Cover(book, if (titles) Modifier else Modifier.semantics { contentDescription = book.title }, picked = picked, style = style, tall = tall, look = look)
         if (titles) Text(if (book.stack > 1) book.series ?: book.title else book.title, Modifier.padding(top = 7.dp), style = T.small.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (authors) Text(book.author, Modifier.padding(top = 1.dp), style = T.small, color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (extra != null) Text(extra, Modifier.padding(top = 5.dp), style = T.tiny.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = pal.text2, maxLines = 1)
     }
+}
 
 /** One line about a book: "EPUB · 1% read". */
 fun bookLine(b: Book): String = listOfNotNull(b.format?.uppercase(), b.progress?.takeIf { it > 0 }?.let { "${percent(it)} read" }).joinToString(" · ")

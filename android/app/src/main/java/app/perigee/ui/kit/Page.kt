@@ -47,6 +47,11 @@ import app.perigee.ui.theme.pal
 
 /** Room the bottom bar and the mini player take, so the last row can scroll clear of them. */
 val LocalBottomRoom = compositionLocalOf { 0.dp }
+/** How wide a page is. Beside the side bar that is less than the screen. */
+val LocalPageWidth = compositionLocalOf { 400.dp }
+/** Held sideways, or on a tablet: the tabs stand at the side then. */
+@Composable
+fun sideways(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp || minOf(it.screenWidthDp, it.screenHeightDp) >= 600 }
 /** Pages stay readable on a tablet: content is centred and no wider than this. */
 val WIDE = 720.dp
 
@@ -79,11 +84,11 @@ fun TopBar(title: String?, onBack: (() -> Unit)? = null, sub: String? = null, cl
 fun Page(
     title: String?, onBack: (() -> Unit)? = null, sub: String? = null, state: LazyListState = rememberLazyListState(), close: Boolean = false, tint: Color? = null, pad: Dp = 16.dp, gap: Dp = 0.dp, solidWhenScrolled: Boolean = true,
     onRefresh: (() -> Unit)? = null, refreshing: Boolean = false, titleContent: (@Composable RowScope.() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, header: (@Composable () -> Unit)? = null,
-    overlay: @Composable BoxScope.() -> Unit = {}, footer: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit,
+    ground: (@Composable () -> Unit)? = null, overlay: @Composable BoxScope.() -> Unit = {}, footer: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit,
 ) {
     val scrolled by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 12 } }
     Box(Modifier.fillMaxSize()) {
-        Backdrop(tint)
+        if (ground != null) ground() else Backdrop(tint)
         Column(Modifier.fillMaxSize().imePadding()) {
             TopBar(title, onBack, sub, close, scrolled && solidWhenScrolled, titleContent, actions)
             OfflineNote()

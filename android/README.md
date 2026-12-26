@@ -69,7 +69,7 @@ From January 2027 Google gradually asks, country by country, that the maker of a
 2. Paste the key, or tap **Scan a code**. Tap **Sign in**.
 3. Allow notifications when asked. They are used for downloads, uploads, playback and books you requested.
 
-If the server has two addresses, one at home and one for outside, add both under More > your name > Connection addresses.
+If the server has two addresses, one at home and one for outside, add both under You > your name > Connection addresses.
 
 If a login page such as Authelia stands in front of the server, it must let `/api` through, because the app cannot fill in that page. For a
 service that accepts a fixed header instead, use **There is a login wall in front of my server** and enter the header.
@@ -107,7 +107,7 @@ The previous and next buttons on a steering wheel skip by those same times. To c
 | "Can't reach the server" | Open the address in the phone's browser. If that fails too, the phone is on another network, or the address is wrong |
 | "This address is not a BookOrbit server" | Something else answered, often a login page in front of the server |
 | "This key is not valid" | The key was revoked or has expired. Make a new one |
-| "Can't do everything" under More > your name | The key is read-only or limited. Make one with full access and tap **Replace** |
+| "Can't do everything" under You > your name | The key is read-only or limited. Make one with full access and tap **Replace** |
 | "App not installed" during an update | The two files were signed with different keys. Remove the old app first. Downloads on the phone are lost, everything on the server stays |
 | "Ebooks need a newer version of Android System WebView" | Update it in the Play Store |
 
@@ -134,7 +134,7 @@ release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary ta
 | Book page | Status, rating, private note, chapters, community ratings, files, editions, similar books, timeline, sharing, email |
 | Editing | Every field with locks, covers, auto-fill and a search on the book sites with a side by side comparison |
 | Ebooks | epub, kepub, mobi, azw, azw3, fb2. 13 themes with a night theme, fonts, spacing, page curl, columns, print page numbers |
-| In the book | Highlights in ten colours, notes, bookmarks, search, look-up, vocabulary, finding the page from a photo, automatic page turning |
+| In the book | Highlights in ten colours, notes, bookmarks, search, look-up, the word wall, finding the page from a photo, automatic page turning |
 | Reading aloud | Voices of the server or the phone, a book's own narration, words marked as they are spoken, sleep timer |
 | Reading help | Characters and places with a map, questions about the book, Explain and Story recap. Nothing beyond the page you have reached |
 | PDFs and DjVu | Page, vertical and horizontal, spreads, zoom, margins cropped, search, outline, thumbnails |
@@ -235,7 +235,8 @@ address with `-e server`, test the release build with `-e app app.perigee.reader
 | `SendingTest` | A file shared from another app reaches the library, and a request runs from search to delivery |
 | `ScannerTest` | A shelf, a cover and a printed page are recognised from photos, and the camera takes one |
 | `ReadyTest` | Home shows its books although the server is silent, a book and an audiobook in progress open without a connection and without a download, a place from another device is found late, nothing large over mobile data, Wiktionary and Wikipedia |
-| `MoreTest` | The menu on covers, several books at once, sorting, Up Next, the sleep timer, notes, vocabulary, automatic downloads, widget |
+| `WishesTest` | What the owner asked for in 1.4.0: the sky in the cover's colour, covers of one height, tabs that stay, the word wall, options for all books or one, the small player, the side bar, no goals, matte icons |
+| `MoreTest` | The menu on covers, several books at once, sorting, Up Next, the sleep timer, notes, the word wall, automatic downloads, widget |
 | `PagesTest` | Every other page opens with content and without an error, and Nord shows only its own colours |
 | `TrafficTest` | The phone's firewall counts what the app sends: everything to the server, nothing to anywhere else |
 | Unit tests | Dates and sizes, address and key rules, the key never reaching another server, names in a story, page order, Nord's colours |

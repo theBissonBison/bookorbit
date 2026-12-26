@@ -17,7 +17,7 @@ class FoundByUseTest : Base() {
     @Test fun a_aBookThatIsHeardGoesOnByListening() {
         Server.reset(both); ReadyTest.heard(both); again(); Phone.need(both, 20.0)
         val b = button(); check(b.text == "Continue listening") { "The button says ${b.text}" }
-        Phone.tapAt(b.box.centerX(), b.box.centerY()); Phone.need("player-time", 20.0); Phone.find("Pause", 8.0)?.let { Phone.tap("Pause") }; Phone.tap("Shrink player"); Phone.tap("Close player")
+        Phone.tapAt(b.box.centerX(), b.box.centerY()); Phone.need("player-time", 20.0); Phone.find("Pause", 8.0)?.let { Phone.tap("Pause") }; Phone.tap("Shrink player"); Thread.sleep(600); closePlayer()
     }
 
     /** And once it is read, it goes on by reading. */

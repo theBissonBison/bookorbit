@@ -20,13 +20,18 @@ class MoreTest : Base() {
         for (t in two) { repeat(5) { Phone.up() }; Phone.reach(t); Phone.tap(t) }; Phone.need("2 selected"); Phone.tap("Status"); Thread.sleep(400); Phone.tap("Want to read"); eventually("Both on the server") { two.all { Server.status(it) == "want_to_read" } }; unread(*two.toTypedArray())
     }
     @Test fun c_sortAndList() {
-        allBooks(); Phone.tap("More"); Thread.sleep(300); Phone.tap("List"); Thread.sleep(500); Phone.find("Grid", .3)?.let { Phone.back() }; Thread.sleep(700); noTrouble(); Phone.tap("More"); Thread.sleep(300); Phone.tap("Sort:"); Phone.tap("Title"); Phone.tap("Ascending"); Phone.back(); Thread.sleep(1200)
-        val first = Server.send("POST", "/books/query", """{"sort":[{"field":"title","dir":"asc"}],"pagination":{"page":0,"size":1}}""").let { JSONObject(it).getJSONArray("items").getJSONObject(0).getString("title") }; Phone.need(first, 8.0)
-        Phone.tap("More"); Thread.sleep(300); Phone.tap("Grid"); Thread.sleep(500); Phone.find("List", .3)?.let { Phone.back() }; Thread.sleep(500); Phone.tap("More"); Thread.sleep(300); Phone.tap("Sort:"); Phone.tap("Date added"); Phone.tap("Descending"); Phone.back()
+        allBooks(); Phone.tap("library-view"); Thread.sleep(600); Phone.tap("List"); Thread.sleep(400); Phone.tap("Ascending"); Phone.tap("Title"); Phone.tap("Done"); Thread.sleep(1200); noTrouble()
+        fun first(dir: String) = Server.send("POST", "/books/query", """{"sort":[{"field":"title","dir":"$dir"}],"pagination":{"page":0,"size":1}}""").let { JSONObject(it).getJSONArray("items").getJSONObject(0).getString("title") }
+        Phone.need(first("asc"), 8.0)
+        // Another order starts at the top, from wherever the list stands.
+        repeat(3) { Phone.down() }; Phone.tap("library-view"); Thread.sleep(600); Phone.tap("Descending"); Phone.tap("Done"); Phone.need(first("desc"), 8.0); noTrouble()
+        // A book opened from the middle of the list leaves the list where it was.
+        repeat(2) { Phone.down() }; Thread.sleep(1200); val was = Phone.names(); val s = Phone.size(); Phone.tapAt(s.x / 2, s.y / 2); Phone.need("Book menu"); Thread.sleep(1500); Phone.back(); eventually("The same place in the list", 8) { Phone.names() == was }
+        Phone.tap("library-view"); Thread.sleep(600); Phone.tap("Covers"); Thread.sleep(500); Phone.tap("Descending"); Phone.reach("Date added"); Phone.tap("Date added"); Phone.tap("Done"); Thread.sleep(900); noTrouble()
     }
     @Test fun d_upNextPlaysAfterwards() {
         openPage("Night Trains"); Base.sound(); Phone.need("player-time", 20.0); Phone.tap("Shrink player"); openPage("The Lighthouse Atlas"); Phone.tap("Book menu"); Thread.sleep(300); Phone.tap("Add to Up Next"); Thread.sleep(700)
-        val mini = Phone.need("Close player").box; Phone.tapAt(Phone.size().x / 3, mini.centerY()); Phone.need("player-time"); Phone.tap("Player menu"); Thread.sleep(300); Phone.tap("Up Next"); Phone.need("The Lighthouse Atlas"); Phone.tap("Done"); Thread.sleep(500)
+        val mini = Phone.all("mini-player").first().box; Phone.tapAt(Phone.size().x / 3, mini.centerY()); Phone.need("player-time"); Phone.tap("Player menu"); Thread.sleep(300); Phone.tap("Up Next"); Phone.need("The Lighthouse Atlas"); Phone.tap("Done"); Thread.sleep(500)
         Phone.tap("Chapters"); Phone.tap("Chapter 4"); Phone.gone("Search chapters"); val s = Phone.need("Place in the chapter").box; Phone.tapAt(s.right - 6, s.centerY()); eventually("The next book from the queue", 40) { Phone.has("The Lighthouse Atlas") && playing() }; Phone.tap("Pause")
     }
     @Test fun e_theSleepTimerStopsAtTheEndOfTheChapter() {
@@ -34,24 +39,24 @@ class MoreTest : Base() {
         eventually("Silence at the end of the chapter", 60) { !playing() }; check(Phone.need("player-chapter").text in listOf("Chapter 6", "Chapter 7")) { "Stopped at ${Phone.need("player-chapter").text}" }
     }
     @Test fun f_privateReview() {
-        val text = "Read by the fire ${System.currentTimeMillis() % 1000}"; openPage("Pine Road"); Phone.reach("Add a private note"); Phone.tap("Add a private note"); Phone.tap("What did you think?"); Phone.type(text); Phone.tap("Save")
+        val text = "Read by the fire ${System.currentTimeMillis() % 1000}"; openPage("Pine Road"); Phone.tap("Book menu"); Thread.sleep(300); Phone.tap("My review"); Thread.sleep(500); Phone.tap("What did you think?"); Phone.type(text); Phone.tap("Save")
         eventually("The note on the server") { Server.book("Pine Road").optString("personalNote") == text }; Server.call("PATCH", "/books/${Server.id("Pine Road")}/personal-note", JSONObject().put("note", JSONObject.NULL))
     }
     @Test fun g_aSessionAddedByHand() {
         Server.reset("Quartz Road"); openPage("Quartz Road"); if (Phone.find("Timeline", 1.0) == null) { Phone.tap("Read"); Phone.need("Close book", 30.0); Thread.sleep(1500); menu("Timeline") } else Phone.tap("Timeline"); noTrouble()
     }
     @Test fun h_wordsLookedUpAreKept() {
-        Server.reset("The Drowned Bell"); read("The Drowned Bell"); hide(); val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .5).toInt(), s.x / 2, (s.y * .5).toInt(), 850); Phone.tap("Look up"); Phone.need("Dictionary", 10.0); Phone.need("Mine"); Phone.need("Wikipedia"); Phone.need("Wiktionary"); Phone.need("Added to your vocabulary", 20.0); noTrouble()
-        Phone.stop(); Phone.open(); home(); tab("More"); Phone.reach("Notebook"); Phone.tap("Notebook"); Phone.tap("Vocabulary"); Thread.sleep(1200); noTrouble(); check(!Phone.has("No words yet")) { "The word was not kept" }
+        Server.reset("The Drowned Bell"); read("The Drowned Bell"); hide(); val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .5).toInt(), s.x / 2, (s.y * .5).toInt(), 850); Phone.tap("Look up"); Phone.need("Dictionary", 10.0); Phone.need("Mine"); Phone.need("Wikipedia"); Phone.need("Wiktionary"); Phone.tap("Word wall"); Phone.need("On your word wall", 20.0); noTrouble()
+        Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Word wall"); Phone.tap("Word wall"); Thread.sleep(1200); noTrouble(); check(!Phone.has("No words yet")) { "The word was not kept" }
     }
     @Test fun i_booksOpenedAreSavedWhenWanted() {
-        tab("More"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.reach("Download over mobile data"); Phone.tap("Download over mobile data"); Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up(.2)
+        tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.reach("Download over mobile data"); Phone.tap("Download over mobile data"); Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up(.2)
         read("River Road"); show(); Phone.tap("Close book"); Phone.stop(); Phone.open(); home(); openPage("River Road"); Phone.need("Downloaded", 30.0)
-        tab("More"); Phone.find("Settings", 2.0); if (!Phone.has("Personalisation")) { Phone.reach("Settings"); Phone.tap("Settings") }; Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up(); Phone.reach("Download over mobile data"); Phone.tap("Download over mobile data")
+        tab("You"); Phone.find("Settings", 2.0); if (!Phone.has("Personalisation")) { Phone.reach("Settings"); Phone.tap("Settings") }; Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up(); Phone.reach("Download over mobile data"); Phone.tap("Download over mobile data")
     }
     @Test fun j_theHomeScreenIcons() { val s = Phone.shell("dumpsys shortcut").substringAfter("Package: ${Phone.app} ", "").substringBefore("Package: "); check(s.contains("ShortcutInfo")) { "No launcher shortcuts were made" } }
     @Test fun k_theWidgetIsOffered() = check(Phone.shell("dumpsys appwidget").contains(Phone.app)) { "The widget is not known to the phone" }
-    @Test fun l_shakingAndSideways() { for (t in listOf("Library", "Search", "Downloads", "More", "Home")) { Phone.turn(true); tab(t); Thread.sleep(700); noTrouble() }; Phone.turn(false) }
+    @Test fun l_shakingAndSideways() { for (t in listOf("Library", "Search", "Downloads", "You", "Home")) { Phone.turn(true); tab(t); Thread.sleep(700); noTrouble() }; Phone.turn(false) }
     @Test fun m_aDictionaryOfOnesOwn() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
         Server.reset("The Drowned Bell"); read("The Drowned Bell"); hide(); val s = Phone.size(); var spot = .5

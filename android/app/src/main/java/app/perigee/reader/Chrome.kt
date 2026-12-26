@@ -72,6 +72,7 @@ import app.perigee.core.toggle
 import app.perigee.keyListener
 import app.perigee.speech.Speech
 import app.perigee.ui.Lu
+import app.perigee.ui.screens.swipeAway
 import app.perigee.ui.kit.*
 import app.perigee.ui.theme.Palette
 import app.perigee.ui.theme.T
@@ -90,7 +91,7 @@ fun Palette.onPage(bg: Color, fg: Color, dark: Boolean): Palette {
 
 /** Full screen, screen kept on, orientation and page-turn keys. The same for every kind of book. */
 @Composable
-fun ReaderFrame(controls: Boolean, darkPage: Boolean, touched: Int, onTurn: (Boolean) -> Unit, onLeave: () -> Unit, onReturn: () -> Unit) {
+fun ReaderFrame(controls: Boolean, darkPage: Boolean, touched: Int, onTurn: (Boolean) -> Unit, onLeave: () -> Unit, onReturn: () -> Unit, light: Float = -1f) {
     val activity = LocalContext.current as? Activity ?: return
     val view = LocalView.current
     val owner = LocalLifecycleOwner.current
@@ -105,6 +106,7 @@ fun ReaderFrame(controls: Boolean, darkPage: Boolean, touched: Int, onTurn: (Boo
             if (controls) show(WindowInsetsCompat.Type.navigationBars()) else hide(WindowInsetsCompat.Type.navigationBars())
         }
     }
+    LaunchedEffect(light) { activity.window.attributes = activity.window.attributes.apply { screenBrightness = if (light < 0) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else (light * light).coerceIn(.004f, 1f) } }
     LaunchedEffect(touched, awake) {
         if (!awake) return@LaunchedEffect activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -136,6 +138,7 @@ fun ReaderFrame(controls: Boolean, darkPage: Boolean, touched: Int, onTurn: (Boo
             if (keyListener === keys) keyListener = null
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity.window.attributes = activity.window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
             WindowCompat.getInsetsController(activity.window, view).show(WindowInsetsCompat.Type.systemBars())
         }
     }
@@ -178,7 +181,6 @@ fun SettingsPanel(tabs: List<PanelTab>, tab: String, onTab: (String) -> Unit, sc
     Column(Modifier.fillMaxWidth().height(panelRoom()).verticalScroll(rememberScrollState()).padding(top = 10.dp), Arrangement.spacedBy(10.dp), content = content)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { scope() }
-        OrientationBtn()
         RoundBtn(Lu.Check, "Close options", 46.dp, pal.accent, pal.onAccent, 22.dp, onClick = onClose)
     }
 }
@@ -195,19 +197,19 @@ fun TabRow(tabs: List<PanelTab>, tab: String, onTab: (String) -> Unit) = Row(Mod
 
 /** Which books a change is for, and what this one does differently. */
 @Composable
-fun ScopeButton(p: ReaderPrefs, name: (String) -> Pair<String, (kotlinx.serialization.json.JsonElement?) -> String>?, one: String = "This book", many: String = "All books", icon: ImageVector = Lu.Book) {
+fun ScopeButton(p: ReaderPrefs, name: (String) -> Pair<String, (kotlinx.serialization.json.JsonElement?) -> String>?, one: String = "This book", many: String = "All books", icon: ImageVector = Lu.Book, choose: Boolean = true) {
     var open by remember { mutableStateOf(false) }
     val changes = p.changes.mapNotNull { k -> name(k)?.let { k to it } }
     Box {
         Row(Modifier.clip(Pill).background(pal.quiet).clickable(role = Role.Button) { open = true }.heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Ic(icon, null, pal.text2, 17.dp); Spacer(Modifier.width(8.dp))
             if (changes.isEmpty()) Text("Applies to ", style = T.small, color = pal.text2)
-            Text(if (p.allBooks) many else one, style = T.small.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+            Text(if (p.allBooks && choose) many else one, style = T.small.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
             if (changes.isNotEmpty()) Text(" · ${app.perigee.core.count(changes.size, "change")}", style = T.small, color = pal.accent, maxLines = 1)
             Ic(Lu.ChevronDown, null, pal.text2, 15.dp, Modifier.padding(start = 5.dp).size(15.dp))
         }
         Menu(open, listOfNotNull(
-            block(Item(one, icon, checked = !p.allBooks, stay = true) { p.allBooks = false }, Item(many, Lu.Library, checked = p.allBooks, stay = true) { p.allBooks = true }, title = "Changes apply to"),
+            if (choose) block(Item(one, icon, checked = !p.allBooks, stay = true) { p.allBooks = false }, Item(many, Lu.Library, checked = p.allBooks, stay = true) { p.allBooks = true }, title = "Changes apply to") else null,
             if (changes.isNotEmpty()) Block(changes.map { (k, n) -> Item(n.first, desc = "${n.second(p[k])}, your default is ${n.second(p.default(k))}", undo = true, stay = true) { p.reset(k) } }, "$one differs from your defaults") else Block(listOf(Item("$one uses your defaults", enabled = false))),
             if (changes.isNotEmpty()) block(Item("Make these the default", Lu.Check) { p.makeDefault() }) else null, if (changes.isNotEmpty()) block(Item("Reset ${one.lowercase()}", Lu.RotateCcw, danger = true) { p.resetBook() }) else null,
         ), 260) { open = false }
@@ -218,7 +220,7 @@ fun ScopeButton(p: ReaderPrefs, name: (String) -> Pair<String, (kotlinx.serializ
 fun PhoneScope() = Row(Modifier.clip(Pill).background(pal.quiet).heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Smartphone, null, pal.text2, 17.dp); Text("This phone", Modifier.padding(start = 8.dp), style = T.small.copy(fontWeight = FontWeight.SemiBold)) }
 
 @Composable
-fun OrientationBtn() { var open by remember { mutableStateOf(false) }; val now = Prefs.orientation.now(); Box { IconBtn(if (now == "auto") Lu.LockOpen else Lu.Lock, "Screen orientation") { open = true }; Menu(open, listOf(Block(ORIENTATIONS.map { (id, n) -> Item(n, checked = id == now) { Prefs.orientation.value = id } }, "Screen orientation"))) { open = false } } }
+private fun RotationTile(modifier: Modifier) { var open by remember { mutableStateOf(false) }; val now = Prefs.orientation.now(); Box(modifier) { TileToggle("Rotation", when (now) { "portrait" -> "Portrait"; "landscape" -> "Landscape"; else -> "Automatic" }, if (now == "auto") Lu.LockOpen else Lu.Lock, now != "auto", Modifier.fillMaxWidth()) { open = true }; Menu(open, listOf(Block(ORIENTATIONS.map { (id, n) -> Item(n, checked = id == now) { Prefs.orientation.value = id } }, "Screen orientation"))) { open = false } } }
 val ORIENTATIONS = listOf("auto" to "Automatic", "portrait" to "Lock to portrait", "landscape" to "Lock to landscape")
 val TURNS = listOf("slide" to "Slide", "curl" to "Curl", "none" to "None")
 val ZONES = listOf(Triple("sides", "Sides turn pages", "The edges turn, the middle shows the controls"), Triple("one", "One-handed", "Most of the page goes forward, the left edge goes back. Tap the top for the controls"), Triple("swipe", "Swipe only", "Taps show the controls. Swiping turns pages"))
@@ -243,6 +245,7 @@ fun ColumnScope.ControlsTab(curl: Boolean, zones: app.perigee.core.Pref<String>,
         add { m -> Prefs.keepAwake.now().let { TileToggle("Keep awake", if (it) "On" else "Off", Lu.Sun, it, m) { Prefs.keepAwake.toggle() } } }
         add { m -> Prefs.statusBar.now().let { TileToggle("Status bar", if (it) "Always" else "With controls", Lu.PanelTop, it, m) { Prefs.statusBar.toggle() } } }
         add { m -> Prefs.openHidden.now().let { TileToggle("Controls on open", if (it) "Hidden" else "Shown", if (it) Lu.EyeOff else Lu.Eye, it, m) { Prefs.openHidden.toggle() } } }
+        add { m -> RotationTile(m) }
     }
     tiles.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { it(Modifier.weight(1f)) }; if (row.size == 1) Spacer(Modifier.weight(1f)) } }
 }
@@ -259,9 +262,9 @@ fun Scrubber(value: Float, ticks: List<Float>, onMove: (Float) -> Unit, onDone: 
 @Composable
 fun PanelPlayer(onOpen: () -> Unit) {
     val b = Player.book ?: return
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(pal.quiet).clickable(onClickLabel = "Open player", onClick = onOpen).padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().swipeAway { Player.close() }.clip(RoundedCornerShape(16.dp)).background(pal.quiet).clickable(onClickLabel = "Open player", onClick = onOpen).padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
         Thumb(b, 36.dp); Column(Modifier.weight(1f).padding(horizontal = 11.dp)) { Text(b.title, style = T.small.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis); Text(Player.line, style = T.tiny, color = pal.text2, maxLines = 1) }
-        IconBtn(if (Player.playing) Lu.Pause else Lu.Play, if (Player.playing) "Pause" else "Play") { Player.toggle() }; IconBtn(Lu.X, "Close player", size = 19.dp) { Player.close() }
+        app.perigee.ui.screens.MiniBack(); IconBtn(if (Player.playing) Lu.Pause else Lu.Play, if (Player.playing) "Pause" else "Play") { Player.toggle() }
     }
     Gap(6.dp)
 }

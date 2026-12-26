@@ -70,14 +70,6 @@ import kotlinx.serialization.json.JsonPrimitive
 
 data class Hit(val book: Book, val field: String, val match: String?)
 private data class Found(val books: List<Hit>, val bookTotal: Int, val authors: List<J>, val authorTotal: Int, val series: List<J>, val seriesTotal: Int)
-private data class Browse(val counts: Map<String, Int>, val genres: List<J>)
-
-/** A list of books made of rules, such as "Reading" or one genre. */
-data class BrowseList(val id: String, val name: String, val icon: ImageVector, val rules: List<J>)
-val BROWSE = listOf(
-    BrowseList("reading", "Reading", Lu.BookOpen, listOf(rule("readStatus", "includesAny", listOf("reading", "rereading")))), BrowseList("finished", "Finished", Lu.CircleCheck, listOf(rule("readStatus", "includesAny", listOf("read")))),
-    BrowseList("audio", "Audiobooks", Lu.Headphones, listOf(rule("format", "includesAny", AUDIO.toList()))), BrowseList("comics", "Comics", Lu.MessageCircle, listOf(rule("format", "includesAny", COMICS.toList()))),
-)
 
 private class SearchModel(val e: Entry) {
     var q by mutableStateOf(""); var tab by mutableStateOf("all"); var focused by mutableStateOf(false)
@@ -86,12 +78,6 @@ private class SearchModel(val e: Entry) {
     var sources by mutableStateOf<List<J>?>(null); var asking by mutableStateOf(false)
     private var job: Job? = null
     val books = Shelf(e.scope, { "/books/query" }, { Sort("relevance", "desc").takeIf { q.isNotBlank() } })
-    val browse = Loader(e.scope, { it is Event.Books || it is Event.Progress || it == Event.Resume }) { coroutineScope {
-        val n = BROWSE.map { b -> b.id to async { Books.total(b.rules) } }
-        val g = async { Api.obj("/genres", "size" to 14, "page" to 0, "sort" to "bookCount", "order" to "desc").a("items") }
-        Browse(n.associate { (id, t) -> id to t.await() }, g.await())
-    } }
-
     fun search(text: String) {
         q = text; job?.cancel()
         val t = text.trim()
@@ -121,9 +107,9 @@ fun searchScreen(): Screen = Screen("search") { e -> SearchPage(e.hold { SearchM
 
 @Composable
 private fun SearchPage(m: SearchModel) {
-    val nav = LocalNav.current; val list = rememberLazyListState()
+    val nav = LocalNav.current; val list = rememberLazyListState(); val recent = Prefs.recentSearches.now().mapNotNull { (it as? JsonPrimitive)?.content }
     LaunchedEffect(nav.again[Tab.Search]) { if ((nav.again[Tab.Search] ?: 0) > 0) list.animateScrollToItem(0) }
-    Page("Search", state = list, onRefresh = if (m.q.isBlank()) ({ m.browse.refresh(pull = true) }) else null, refreshing = m.browse.pulled, actions = { IconBtn(Lu.ScanBarcode, "Scan a book") { nav.open(scannerScreen()) } }, header = {
+    Page("Search", state = list, actions = { IconBtn(Lu.ScanBarcode, "Scan a book") { nav.open(scannerScreen()) } }, header = {
         Column(Modifier.padding(horizontal = 16.dp)) {
             SearchBox(m.q, { m.search(it) }, "Books, authors and series", onSearch = { m.remember() }, onFocus = { m.focused = it })
             m.found?.takeIf { m.q.isNotBlank() }?.let { f -> Gap(10.dp); Segmented(listOf(Seg("all", "All", count = f.bookTotal + f.authorTotal + f.seriesTotal), Seg("books", "Books", count = f.bookTotal), Seg("authors", "Authors", count = f.authorTotal), Seg("series", "Series", count = f.seriesTotal)), m.tab) { m.tab = it } }
@@ -131,8 +117,8 @@ private fun SearchPage(m: SearchModel) {
     }) {
         val f = m.found
         when {
-            m.q.isBlank() && m.focused && recent().isNotEmpty() -> { item { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { SectionTitle("Recent"); TextBtn("Clear") { Prefs.recentSearches.reset(); m.focused = false } } }; items(recent()) { r -> Rows { CardRow(r, icon = Lu.History, onClick = { m.search(r); m.remember() }) } }; browse(m, nav) }
-            m.q.isBlank() -> browse(m, nav)
+            m.q.isBlank() && recent.isNotEmpty() -> { item { SectionTitle("Recent") { TextBtn("Clear") { Prefs.recentSearches.reset() } } }; items(recent) { r -> Rows { CardRow(r, icon = Lu.History, onClick = { m.search(r); m.remember() }); Line() } } }
+            m.q.isBlank() -> item { Empty(Lu.Search, "Search your library", "Titles, authors and series. The button at the top scans the barcode or cover of a book.") }
             m.error != null && f == null -> item { Failed(m.error!!) { m.search(m.q) } }
             f == null -> item { Loading() }
             m.tab == "books" -> bookResults(m.books, nav, m.q)
@@ -140,16 +126,6 @@ private fun SearchPage(m: SearchModel) {
             f.bookTotal + f.authorTotal + f.seriesTotal == 0 -> item { Empty(Lu.Search, "Nothing matches “${m.q.trim()}”"); if (canRequest()) RequestIt(m, nav) }
             else -> all(m, f, nav)
         }
-    }
-}
-
-private fun LazyListScope.browse(m: SearchModel, nav: Nav) {
-    item {
-        SectionTitle("Browse")
-        BROWSE.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) { row.forEach { b -> Card(Modifier.weight(1f).clickable(onClickLabel = b.name) { nav.open(resultScreen(b.name, b.rules)) }, PaddingValues(16.dp)) { Ic(b.icon, null, pal.accent, 24.dp); Text(b.name, Modifier.padding(top = 14.dp), style = T.rowBold); Text(m.browse.data?.counts?.get(b.id)?.let { count(it, "result") } ?: " ", style = T.small, color = pal.text2) } } } }
-        SectionTitle("Genres")
-        if (m.browse.error != null && m.browse.data == null) Failed(m.browse.error!!.say()) { m.browse.refresh() }
-        Chips(Modifier.fillMaxWidth()) { m.browse.data?.genres?.forEach { g -> Chip("${g.str("name")} · ${g.int("bookCount")}", round = true) { nav.open(resultScreen(g.str("name"), listOf(rule("genre", "includesAny", listOf(g.str("name")))))) } }; Chip("All genres and tags", trailing = Lu.ChevronRight, round = true) { nav.open(genresScreen()) } }
     }
 }
 

@@ -11,7 +11,7 @@ class BreakReadyTest : Harm() {
     private fun app(command: String) = Phone.shell("run-as ${Phone.app} $command")
     private fun begun() { ReadyTest.started(comic, 20.0); ReadyTest.started(book, 30.0); ReadyTest.heard(sound) }
     private fun reads(title: String) { ReadyTest.open(title); eventually("$title opening", 45) { soft("Try again", .2); ReadyTest.number() != null || Phone.nodes().any { Regex("\\d+ / \\d+|\\d+ of \\d+").containsMatchIn(it.text) } }; Phone.back(); Thread.sleep(500); Phone.back(); Thread.sleep(400) }
-    private fun plays() { Base.openPage(sound); Base.sound(); eventually("Sound", 30) { ReadyTest.playing() }; Thread.sleep(1500); check(ReadyTest.playing()) { "The sound stopped: ${Phone.names()}" }; Phone.tap("Pause"); Phone.tap("Shrink player"); Phone.find("Close player", 3.0)?.let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; Thread.sleep(400); Phone.back(); Thread.sleep(400) }
+    private fun plays() { Base.openPage(sound); Base.sound(); eventually("Sound", 30) { ReadyTest.playing() }; Thread.sleep(1500); check(ReadyTest.playing()) { "The sound stopped: ${Phone.names()}" }; Phone.tap("Pause"); Phone.tap("Shrink player"); Thread.sleep(600); Base.closePlayer(); Thread.sleep(400); Phone.back(); Thread.sleep(400) }
     private fun all() { reads(book); reads(comic); plays() }
 
     @Test fun a_killedWhileGettingReady() {

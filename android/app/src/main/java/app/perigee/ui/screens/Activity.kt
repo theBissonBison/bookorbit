@@ -1,5 +1,11 @@
 package app.perigee.ui.screens
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.drawText
+import kotlin.math.PI
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,6 +81,8 @@ class ActivityModel(val e: Entry, first: String) {
     val open = Loader(e.scope, { it is Event.Progress }) { Books.page("/books/query", Books.body(0, Sort("lastReadAt", "desc"), listOf(rule("readStatus", "includesAny", listOf("reading", "rereading"))), size = 12)).items }
     val libs = Loader(e.scope) { Books.libraries() }
     val awards = Loader(e.scope, { it is Event.Progress || it == Event.Resume }) { coroutineScope { val a = async { Api.obj("/achievements") }; val h = async { runCatching { Api.obj("/achievements/hints") }.getOrDefault(EMPTY) }; a.await().with("hints" to h.await().a("hints")) } }
+    /** The seconds read on each day of the year that is shown. */
+    fun days(d: J): Map<String, Long> = (calendar.data?.takeIf { it.int("year") == year }?.a("days") ?: if (year == LocalDate.now().year) d.obj("calendar").a("days") else emptyList()).associate { it.str("day") to it.long("totalSeconds") }.filterKeys { it.startsWith("$year") }
     fun reload() { data.refresh(); calendar.refresh(); finished.refresh() }
 }
 
@@ -82,35 +90,41 @@ fun activityScreen(part: String = "insights"): Screen = Screen("activity") { e -
 
 @Composable
 private fun ActivityPage(m: ActivityModel) {
-    val nav = LocalNav.current; var libs by remember { mutableStateOf(false) }; var goal by remember { mutableStateOf(false) }; var day by remember { mutableStateOf<String?>(null) }; var award by remember { mutableStateOf<J?>(null) }; Session.access.nowState()
+    val nav = LocalNav.current; var libs by remember { mutableStateOf(false) }; var day by remember { mutableStateOf<String?>(null) }; var award by remember { mutableStateOf<J?>(null) }; Session.access.nowState()
     Page("Activity", { nav.back() }, onRefresh = { m.data.refresh(pull = true); m.calendar.refresh(); m.finished.refresh(); m.awards.refresh() }, refreshing = m.data.pulled, actions = { if (m.part == "insights") Box { IconBtn(Lu.ListFilter, "Libraries", tint = if (m.libraries.isNotEmpty()) pal.accent else pal.text) { libs = true }; if (m.libraries.isNotEmpty()) Badge(m.libraries.size) } else IconBtn(Lu.LayoutGrid, "All achievements") { nav.open(allAchievementsScreen()) } }) {
         item { Segmented(listOf(Seg("insights", "Reading"), Seg("achievements", "Achievements")), m.part) { m.part = it } }
         if (m.part == "achievements") achievements(m) { award = it }
-        else if (m.data.data == null) item { val x = m.data.error; if (x == null) Loading() else if (Session.access.value != Access.Full) Empty(Lu.KeyRound, "Activity needs a full access key", "See Account under More.") else Failed(x.say()) { m.data.refresh() } }
-        else item { Insights(m, { goal = true }) { day = it } }
+        else if (m.data.data == null) item { val x = m.data.error; if (x == null) Loading() else if (Session.access.value != Access.Full) Empty(Lu.KeyRound, "Activity needs a full access key", "See Account under You.") else Failed(x.say()) { m.data.refresh() } }
+        else item { Insights(m) { day = it } }
     }
     if (libs) Sheet({ libs = false }, "Libraries") { Rows { CheckRow("All libraries", m.libraries.isEmpty()) { m.libraries = emptySet(); m.reload() }; m.libs.data.orEmpty().forEach { l -> Line(); val id = l.int("id"); CheckRow(l.str("name"), id in m.libraries) { m.libraries = m.libraries.let { if (id in it) it - id else it + id }; m.reload() } } } }
-    if (goal) GoalSheet(m) { goal = false }
     day?.let { DaySheet(it, m) { day = null } }
     award?.let { AwardSheet(m, it) { award = null } }
 }
 
 @Composable
-private fun Insights(m: ActivityModel, onGoal: () -> Unit, onDay: (String) -> Unit) {
-    val nav = LocalNav.current; val d = m.data.data!!; val s = d.obj("snapshot"); val now = LocalDate.now()
+private fun Insights(m: ActivityModel, onDay: (String) -> Unit) {
+    val nav = LocalNav.current; val d = m.data.data!!; val s = d.obj("snapshot"); val now = LocalDate.now(); val year = m.year
+    val read = m.days(d); val words = wallCount(year); val finished = m.finished.data.orEmpty()
     Column(Modifier.fillMaxWidth()) {
         if (now.monthValue == 12 || now.monthValue == 1) { val y = if (now.monthValue == 1) now.year - 1 else now.year; Gap(14.dp); Card(Modifier.clickable { nav.open(yearReviewScreen(y)) }, PaddingValues(16.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("$y in review", style = T.rowBold); Text("Your year as a set of pictures to share", style = T.small, color = pal.text2) }; Ic(Lu.Play, "Play", pal.accent) } } }
-        val today = s.obj("today").long("totalSeconds"); val week = s.obj("lastSevenDays").long("totalSeconds"); val before = s.obj("previousSevenDays").long("totalSeconds"); val streak = s.int("currentStreak")
-        val usual = d.obj("rhythm").a("weekdays").firstOrNull { it.int("dayOfWeek") == now.dayOfWeek.value % 7 }?.long("averageSeconds") ?: 0
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Figure("Today", minutes(today), if (usual >= 60) "Usually ${minutes(usual)} on ${now.weekday()}s" else "") { nav.open(patternsScreen(m.libraries)) }
-            Figure("This week", minutes(week), if (before < 60) "" else "Last week ${minutes(before)}") { nav.open(genreTimeScreen(m.libraries)) }
-            Figure("In a row", count(streak, "day"), "Longest ${s.int("longestStreak")}") { nav.open(paceScreen(m.libraries)) }
+        Wheel(m, d, read, onDay)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(12.dp)) {
+            Figure("Time read", minutes(read.values.sum())) { nav.open(monthsScreen(m)) }
+            Figure("Days read", "${read.values.count { it >= 60 }}") { nav.open(monthsScreen(m)) }
+            Figure("Pages", finished.sumOf { it.int("pageCount") }.let { if (it == 0) "–" else grouped(it.toLong()) }) { nav.open(historyScreen()) }
         }
-        ThisWeek(d, onDay); ThisYear(m, d, onGoal, onDay); FinishedBooks(m)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
+            Figure("Words added", "$words") { nav.open(wordWallScreen()) }
+            Figure("In a row", count(s.int("currentStreak"), "day")) { nav.open(monthsScreen(m)) }
+            Figure("Longest row", count(s.int("longestStreak"), "day")) { nav.open(monthsScreen(m)) }
+        }
+        ThisWeek(d, onDay); FinishedBooks(m)
         m.open.data?.takeIf { it.isNotEmpty() }?.let { l -> SectionTitle("In progress") { CountText("${l.size}") }; Rows { l.take(6).forEachIndexed { i, b -> if (i > 0) Line(); Row(Modifier.fillMaxWidth().clickable { nav.open(bookScreen(b.id, b)) }.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) { Thumb(b, 40.dp); Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Text(b.title, style = T.rowBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Bar(((b.progress ?: 0.0) / 100).toFloat(), Modifier.padding(vertical = 7.dp)); Text(pace(b), style = T.small, color = pal.text2) }; Text(percent(b.progress ?: 0.0), style = T.button) } } } }
-        Hours(d); Devices(d)
-        SectionTitle("More details"); Rows { LinkRow("Session length", icon = Lu.Timer) { nav.open(patternsScreen(m.libraries)) }; Line(); LinkRow("Days per book", icon = Lu.Gauge) { nav.open(speedScreen(m.libraries)) }; Line(); LinkRow("Time by genre", icon = Lu.Theater) { nav.open(genreTimeScreen(m.libraries)) }; Line(); LinkRow("Progress per session", icon = Lu.Footprints) { nav.open(paceScreen(m.libraries)) } }
+        SectionTitle("More details"); Rows {
+            LinkRow("Month by month", icon = Lu.CalendarDays) { nav.open(monthsScreen(m)) }; Line(); LinkRow("Time of day and devices", icon = Lu.Clock) { nav.open(whenScreen(d)) }; Line(); LinkRow("Session length", icon = Lu.Timer) { nav.open(patternsScreen(m.libraries)) }; Line()
+            LinkRow("Days per book", icon = Lu.Gauge) { nav.open(speedScreen(m.libraries)) }; Line(); LinkRow("Time by genre", icon = Lu.Theater) { nav.open(genreTimeScreen(m.libraries)) }; Line(); LinkRow("Progress per session", icon = Lu.Footprints) { nav.open(paceScreen(m.libraries)) }
+        }
     }
 }
 
@@ -118,21 +132,55 @@ private fun Insights(m: ActivityModel, onGoal: () -> Unit, onDay: (String) -> Un
 private fun pace(b: Book): String { val p = b.progress ?: 0.0; val from = localDay(b.raw.o("readStatus")?.s("startedAt")) ?: return "In progress"; val days = ChronoUnit.DAYS.between(from, LocalDate.now()).coerceAtLeast(0) + 1; if (p < 1) return "Started ${from.relative().lowercase()}"; val left = ((100 - p) / (p / days)).roundToInt().coerceAtLeast(1); return if (left > 400) "Started ${from.monthDay()}" else "Started ${from.monthDay()} · about ${count(left, "day")} left at this pace" }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Figure(title: String, value: String, sub: String, onClick: () -> Unit) = Column(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 6.dp)) { Text(title, style = T.label, color = pal.text2, maxLines = 1); Text(value, Modifier.padding(top = 2.dp), style = T.figure.copy(fontSize = 21.sp), maxLines = 1); if (sub.isNotEmpty()) Text(sub, style = T.small, color = pal.text2) }
+private fun androidx.compose.foundation.layout.RowScope.Figure(title: String, value: String, onClick: () -> Unit) = Column(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 6.dp)) { Text(title, style = T.label, color = pal.text2, maxLines = 1); Text(value, Modifier.padding(top = 2.dp), style = T.figure.copy(fontSize = 21.sp), maxLines = 1) }
 
-/** How the year is going: the books against the goal, the hours month by month, and the days of the month that is picked. */
+/** Goes from year to year, for everything on the page. */
 @Composable
-private fun ThisYear(m: ActivityModel, d: J, onGoal: () -> Unit, onDay: (String) -> Unit) {
-    val now = LocalDate.now(); val year = m.year; val calendar = m.calendar.data?.takeIf { it.int("year") == year }; val days = calendar?.a("days") ?: if (year == now.year) d.obj("calendar").a("days") else emptyList(); val years = (m.calendar.data ?: d.obj("calendar")).il("availableYears")
-    val read = days.associate { it.str("day") to it.long("totalSeconds") }; val goal = d.obj("goal"); val target = goal.i("goalBooks")?.takeIf { year == now.year }
-    val done = if (year == now.year) goal.int("completedBooks") else m.finished.data.orEmpty().size
+private fun YearSteps(m: ActivityModel, d: J) {
+    val years = (m.calendar.data ?: d.obj("calendar")).il("availableYears"); if (years.size < 2) return
+    fun go(by: Int) { m.year += by; m.calendar.refresh(); m.finished.refresh() }
+    IconBtn(Lu.ChevronLeft, "Year before", m.year > years.min()) { go(-1) }; Text("${m.year}", style = T.rowBold); IconBtn(Lu.ChevronRight, "Year after", m.year < years.max()) { go(1) }
+}
+
+/** The year as a wheel: a line for every day, longer the more was read, and a dot for every finished book. */
+@Composable
+private fun Wheel(m: ActivityModel, d: J, read: Map<String, Long>, onDay: (String) -> Unit) {
+    val now = LocalDate.now(); val year = m.year; val books = m.finished.data.orEmpty().mapNotNull { localDay(it.s("endedOn")) }.filter { it.year == year }
+    val done = if (year == now.year) maxOf(d.obj("goal").int("completedBooks"), books.size) else books.size; val length = LocalDate.of(year, 12, 31).dayOfYear
+    val got = remember(read) { read.mapNotNull { (k, s) -> localDay(k)?.let { it.dayOfYear to s } }.toMap() }; val max = (got.values.maxOrNull() ?: 0L).coerceAtLeast(1800)
+    val ink = pal.accent; val quiet = pal.quietOn; val dot = pal.star; val top = pal.text; val measure = androidx.compose.ui.text.rememberTextMeasurer(); val letters = T.tiny.copy(color = pal.text2, fontWeight = FontWeight.Medium)
+    Row(Modifier.fillMaxWidth().heightIn(min = 14.dp), Arrangement.Center, Alignment.CenterVertically) { YearSteps(m, d) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.size(minOf(maxWidth, 420.dp)), Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Reading in $year, day by day. ${count(done, "book")} finished" }.pointerInput(year) { detectTapGestures { p ->
+            val x = p.x - size.width / 2f; val y = p.y - size.height / 2f
+            if (kotlin.math.hypot(x, y) > size.width * .29f) { val a = (kotlin.math.atan2(x, -y) + 2 * PI) % (2 * PI); val on = LocalDate.of(year, 1, 1).plusDays((a / (2 * PI) * length).toLong().coerceAtMost(length - 1L)); if (!on.isAfter(now)) onDay("$on") }
+        } }) {
+            val c = center; val inner = size.width * .335f; val room = size.width * .105f
+            fun at(day: Int, r: Float): Offset { val a = 2 * PI * (day - .5) / length; return Offset(c.x + (kotlin.math.sin(a) * r).toFloat(), c.y - (kotlin.math.cos(a) * r).toFloat()) }
+            for (i in 1..length) { val s = got[i] ?: 0; val share = s.toFloat() / max; drawLine(if (s > 0) lerpColor(quiet, ink, .35f + .65f * share) else quiet, at(i, inner), at(i, inner + if (s > 0) (.12f + .88f * share) * room else 2.5f), 2.1.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
+            for (i in 1..12) { val t = measure.measure(monthName(i, java.time.format.TextStyle.NARROW_STANDALONE), letters); val p = at(LocalDate.of(year, i, 15).dayOfYear, size.width * .475f); drawText(t, topLeft = Offset(p.x - t.size.width / 2, p.y - t.size.height / 2)) }
+            books.forEach { drawCircle(dot, 3.6.dp.toPx(), at(it.dayOfYear, inner - 9.dp.toPx())) }
+            if (year == now.year) { val p = at(now.dayOfYear, inner - 9.dp.toPx()); drawCircle(ink.copy(alpha = .25f), 9.dp.toPx(), p); drawCircle(top, 4.dp.toPx(), p) }
+        }
+        Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) { Text("$year", style = T.small, color = pal.text2); Text("$done", style = T.figure.copy(fontSize = 56.sp, lineHeight = 62.sp)); Text(if (done == 1) "book finished" else "books finished", style = T.button) }
+    } }
+}
+
+/** The year month by month, and the days of the month that is picked. */
+private fun monthsScreen(m: ActivityModel): Screen = Screen("months") { _ ->
+    val nav = LocalNav.current; val d = m.data.data; var day by remember { mutableStateOf<String?>(null) }
+    Page("Month by month", { nav.back() }) { item { if (d == null) Loading() else Months(m, d) { day = it } } }
+    day?.let { DaySheet(it, m) { day = null } }
+}
+
+/** When and on what one reads. */
+private fun whenScreen(d: J): Screen = Screen("when") { _ -> val nav = LocalNav.current; Page("Time of day and devices", { nav.back() }) { item { Column { if (d.obj("rhythm").a("hours").none { it.long("totalSeconds") > 0 }) Empty(Lu.Clock, "No reading time yet"); Hours(d); Devices(d) } } } }
+
+@Composable
+private fun Months(m: ActivityModel, d: J, onDay: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
+    val now = LocalDate.now(); val year = m.year; val read = m.days(d)
     var month by remember(year) { mutableIntStateOf(if (year == now.year) now.monthValue else 12) }
-    SectionTitle("$year") { if (years.size > 1) { IconBtn(Lu.ChevronLeft, "Year before", year > years.min()) { m.year--; m.calendar.refresh(); m.finished.refresh() }; IconBtn(Lu.ChevronRight, "Year after", year < years.max()) { m.year++; m.calendar.refresh(); m.finished.refresh() } } }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(if (target == null) "${count(done, "book")} finished" else if (done >= target) "${count(done, "book")} finished, goal of $target reached" else "$done of $target books finished", Modifier.weight(1f))
-        if (year == now.year) TextBtn(if (target == null) "Set a goal" else "Change goal", onClick = onGoal)
-    }
-    if (target != null && target > 0) Bar(done.toFloat() / target, Modifier.padding(bottom = 6.dp), height = 6.dp)
+    Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) { YearSteps(m, d) }
     val by = LongArray(12).also { l -> read.forEach { (day, s) -> localDay(day)?.takeIf { it.year == year }?.let { l[it.monthValue - 1] += s } } }; val max = by.max().coerceAtLeast(3600)
     Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(124.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
         by.forEachIndexed { i, s ->
@@ -173,16 +221,16 @@ private fun Month(year: Int, month: Int, read: Map<String, Long>, onDay: (String
 @Composable
 private fun FinishedBooks(m: ActivityModel) {
     val nav = LocalNav.current; val l = m.finished.data.orEmpty().asReversed(); if (l.isEmpty()) return
-    SectionTitle("Finished in ${m.year}") { CountLink("History") { nav.open(historyScreen()) } }
+    SectionTitle("Finished in ${m.year}", line = true) { CountLink("History") { nav.open(historyScreen()) } }
     androidx.compose.foundation.lazy.LazyRow(Modifier.bleed(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(l.size) { i -> val b = l[i]; Column(Modifier.width(92.dp).clickable(onClickLabel = b.str("title")) { b.i("bookId")?.let { nav.open(bookScreen(it, null)) } }) { Cover(Book.light(b.int("bookId"), b.s("title"), b.sl("authors"), b.s("coverVersion"), b.s("coverVersion") != null, b.s("format")), Modifier.fillMaxWidth(), badges = false); Text(localDay(b.s("endedOn"))?.monthDay().orEmpty(), Modifier.padding(top = 5.dp), style = T.tiny, color = pal.text2) } }
+        items(l.size) { i -> val b = l[i]; Column(Modifier.clickable(onClickLabel = b.str("title")) { b.i("bookId")?.let { nav.open(bookScreen(it, null)) } }) { Cover(Book.light(b.int("bookId"), b.s("title"), b.sl("authors"), b.s("coverVersion"), b.s("coverVersion") != null, b.s("format")), badges = false, tall = 128.dp); Text(localDay(b.s("endedOn"))?.monthDay().orEmpty(), Modifier.padding(top = 5.dp), style = T.tiny, color = pal.text2) } }
     }
 }
 
 @Composable
 private fun ThisWeek(d: J, onDay: (String) -> Unit) {
     val all = d.obj("dailyActivity").a("days"); val days = all.takeLast(7); if (days.isEmpty()) return; val s = d.obj("snapshot"); val week = days.sumOf { it.long("totalSeconds") }; val before = s.obj("previousSevenDays").long("totalSeconds"); val max = days.maxOf { it.long("totalSeconds") }.coerceAtLeast(600)
-    SectionTitle("This week")
+    SectionTitle("This week") { CountText("${minutes(week)} in all") }
     Body {
         Row(Modifier.fillMaxWidth().height(150.dp), Arrangement.spacedBy(9.dp), Alignment.Bottom) { days.forEach { x -> val n = x.long("totalSeconds"); val on = x == days.last(); Column(Modifier.weight(1f).clickable(onClickLabel = "Sessions of this day") { onDay(x.str("day")) }, horizontalAlignment = Alignment.CenterHorizontally) { Text(if (n < 60) "" else "${n / 60}", style = T.tiny, color = pal.text2); Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height((104f * n / max).coerceAtLeast(3f).dp).background(if (n == 0L) pal.quietOn else if (on) pal.accent else pal.accent.copy(alpha = .55f), RoundedCornerShape(6.dp))); Text(localDay(x.str("day"))?.weekday(java.time.format.TextStyle.SHORT).orEmpty(), style = T.tiny, color = if (on) pal.text else pal.text2, maxLines = 1, softWrap = false) } } }
     }
@@ -200,13 +248,6 @@ private fun hour(h: Int) = LocalTime.of(h.coerceIn(0, 23), 0).atDate(LocalDate.n
 private fun Devices(d: J) {
     val list = d.obj("sources").a("slices").filter { it.long("totalSeconds") > 0 }.sortedByDescending { it.long("totalSeconds") }; if (list.isEmpty()) return; val sum = list.sumOf { it.long("totalSeconds") }
     SectionTitle("Devices"); Body { Row(Modifier.fillMaxWidth().height(12.dp).clip(Pill)) { list.forEachIndexed { i, x -> Box(Modifier.weight(x.long("totalSeconds").toFloat() / sum).fillMaxHeight().background(lerpColor(pal.accent, pal.quietOn, (i * .3f).coerceAtMost(.8f)))) } }; list.forEachIndexed { i, x -> Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) { Dot(lerpColor(pal.accent, pal.quietOn, (i * .3f).coerceAtMost(.8f)), 10.dp); Text(deviceName(x.str("bucket")), Modifier.weight(1f).padding(start = 10.dp)); Text("${minutes(x.long("totalSeconds"))} · ${x.long("totalSeconds") * 100 / sum}%", style = T.small, color = pal.text2) } } }
-}
-
-@Composable
-private fun GoalSheet(m: ActivityModel, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope(); val config = Session.settings.obj("dashboardConfig"); var n by remember { mutableIntStateOf(m.data.data?.obj("goal")?.i("goalBooks") ?: 12) }; var busy by remember { mutableStateOf(false) }
-    fun save(v: Int?, c: () -> Unit) { busy = true; scope.launch { try { Account.save(jo("dashboardConfig" to config.with("readingGoal" to v))); m.data.refresh(); Bus.send(Event.Progress(null)); c() } catch (e: Exception) { Toasts.show(e.say()) } finally { busy = false } } }
-    Sheet(onClose, "Yearly goal", left = { c -> TextBtn("Cancel", onClick = c) }, right = { c -> SheetAction("Save", true, busy) { save(n, c) } }) { c -> Stepper("$n", if (n == 1) "book a year" else "books a year", big = true, canDown = n > 1, canUp = n < 999, onDown = { n-- }, onUp = { n++ }); Gap(); Presets(listOf(6, 12, 24, 36, 52, 100).map { it to "$it" }, n, 6) { n = it }; if (m.data.data?.obj("goal")?.i("goalBooks") != null) TextBtn("Remove the goal", color = pal.danger) { save(null, c) } }
 }
 
 @Composable

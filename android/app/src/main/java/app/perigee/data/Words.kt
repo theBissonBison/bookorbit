@@ -30,20 +30,27 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.Inflater
 import java.util.zip.ZipInputStream
 
-data class Word(val word: String, val meaning: String?, val sentence: String?, val book: Int?, val bookTitle: String?, val known: Boolean, val at: Long)
+/** @param cfi where in the book it was found */
+data class Word(val word: String, val meaning: String?, val passage: String?, val book: Int?, val bookTitle: String?, val known: Boolean = false, val at: Long = System.currentTimeMillis(), val cfi: String? = null)
 data class Meaning(val text: String, val example: String?)
 data class Part(val name: String, val language: String?, val meanings: List<Meaning>)
 /** What a dictionary said about a word. */
 data class Looked(val word: String, val sound: String?, val parts: List<Part>, val summary: String?, val link: String?, val from: String)
 data class Dict(val id: Int, val name: String, val folder: String, val words: Int, val on: Boolean)
 
-/** Words that were looked up. They stay on this phone: the server has no place for them. */
-object Vocabulary {
+/** The words a reader picked, each with the passage it stood in and what it means. They stay on this phone: the server has no place for them. */
+object WordWall {
     val changed = MutableStateFlow(0)
-    suspend fun all(): List<Word> = Db.io { rows("SELECT * FROM words ORDER BY at DESC") { Word(str("word")!!, str("meaning"), str("sentence"), if (isNull(getColumnIndexOrThrow("book"))) null else num("book"), str("bookTitle"), num("known") == 1, lng("at")) } }
-    suspend fun add(word: String, sentence: String?, book: Book?) { Db.io { insertWithOnConflict("words", null, values("word" to word, "sentence" to sentence?.ifBlank { null }?.take(600), "book" to book?.id, "bookTitle" to book?.title, "at" to System.currentTimeMillis()), android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE); update("words", values("at" to System.currentTimeMillis()), "word = ?", arrayOf(word)) }; changed.value++ }
-    suspend fun meaning(word: String, text: String) { Db.io { update("words", values("meaning" to text.take(600)), "word = ?", arrayOf(word)) }; changed.value++ }
-    suspend fun remove(word: String) { Db.io { delete("words", "word = ?", arrayOf(word)) }; changed.value++ }
+    suspend fun all(): List<Word> = Db.io { rows("SELECT * FROM words ORDER BY at DESC") { Word(str("word")!!, str("meaning"), str("sentence"), if (isNull(getColumnIndexOrThrow("book"))) null else num("book"), str("bookTitle"), num("known") == 1, lng("at"), str("cfi")) } }
+    suspend fun has(word: String): Boolean = Db.io { rows("SELECT 1 AS n FROM words WHERE word = ? COLLATE NOCASE", word) { 1 }.isNotEmpty() }
+    suspend fun count(since: Long = 0): Int = Db.io { rows("SELECT COUNT(*) AS n FROM words WHERE at >= $since") { num("n") }.firstOrNull() ?: 0 }
+    suspend fun add(w: Word) {
+        Db.io { insertWithOnConflict("words", null, values("word" to w.word, "meaning" to w.meaning?.take(900), "sentence" to w.passage?.ifBlank { null }?.take(900), "book" to w.book, "bookTitle" to w.bookTitle, "known" to w.known, "at" to w.at, "cfi" to w.cfi), android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE) }
+        changed.value++
+    }
+    /** Fills in the meaning of a word that was added before the dictionary had answered. */
+    suspend fun explain(word: String, meaning: String) { if (Db.io { update("words", values("meaning" to meaning.take(900)), "word = ? COLLATE NOCASE AND meaning IS NULL", arrayOf(word)) } > 0) changed.value++ }
+    suspend fun remove(word: String) { Db.io { delete("words", "word = ? COLLATE NOCASE", arrayOf(word)) }; changed.value++ }
     suspend fun known(word: String, on: Boolean) { Db.io { update("words", values("known" to on), "word = ?", arrayOf(word)) }; changed.value++ }
 }
 

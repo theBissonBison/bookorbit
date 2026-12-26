@@ -93,7 +93,7 @@ data class Book(
             val collapsed = j.o("collapsedSeries")
             return Book(
                 id = j.int("id"),
-                title = j.s("title")?.ifBlank { null } ?: "Untitled",
+                title = j.s("title")?.ifBlank { null } ?: j.a("files").firstNotNullOfOrNull { it.s("filename") }?.let(::fileTitle) ?: "Untitled",
                 subtitle = j.s("subtitle"),
                 authors = j.sl("authors").ifEmpty { j.a("authors").mapNotNull { it.s("name") } },
                 narrators = j.sl("narrators").ifEmpty { j.o("audioMetadata")?.a("narrators")?.mapNotNull { it.s("name") }.orEmpty() },
@@ -122,6 +122,9 @@ data class Book(
         )
     }
 }
+
+/** What to call a book whose file names no title. Newer servers do this themselves. */
+fun fileTitle(name: String): String? = name.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ').trim().ifEmpty { null }
 
 /** Remembers whether [book] was read or heard last. Only books that can be both need it. */
 fun used(book: Book, audio: Boolean) { if (book.hasAudio && book.readable != null) remember(mapOf(book.id to audio), System.currentTimeMillis() / 1000) }

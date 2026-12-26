@@ -125,11 +125,11 @@ fun bookMenu(nav: Nav, b: Book, onSelect: (() -> Unit)? = null): List<Block> = l
 
 /** A shelf cover with its menu. */
 @Composable
-fun ShelfBook(book: Book, modifier: Modifier = Modifier, titles: Boolean, authors: Boolean, picked: Boolean? = null, extra: String? = null, onSelect: (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
+fun ShelfBook(book: Book, modifier: Modifier = Modifier, tall: androidx.compose.ui.unit.Dp = TALL, titles: Boolean, authors: Boolean, picked: Boolean? = null, extra: String? = null, onSelect: (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
     val nav = LocalNav.current
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
-        GridCell(book, titles, authors, picked, extra = extra, onLong = if (picked == null) ({ menu = true }) else null) { onClick?.invoke() ?: nav.open(if (book.stack > 1 && book.seriesId != null) seriesScreen(book.seriesId, book.series.orEmpty()) else bookScreen(book.id, book)) }
+        GridCell(book, tall, titles, authors, picked, extra = extra, onLong = if (picked == null) ({ menu = true }) else null) { onClick?.invoke() ?: nav.open(if (book.stack > 1 && book.seriesId != null) seriesScreen(book.seriesId, book.series.orEmpty()) else bookScreen(book.id, book)) }
         if (menu) Menu(true, bookMenu(nav, book, onSelect)) { menu = false }
     }
 }
@@ -313,14 +313,14 @@ fun mimeOf(format: String?): String = when (format) {
 
 /** The three dots on a book's page. */
 @Composable
-fun bookPageMenu(book: Book, onEdit: () -> Unit, onBuild: () -> Unit = {}, onRefresh: () -> Unit): List<Block> {
+fun bookPageMenu(book: Book, onEdit: () -> Unit, onBuild: () -> Unit = {}, onReview: () -> Unit, onRefresh: () -> Unit): List<Block> {
     val context = LocalContext.current
     val files = book.files.filter { it.content && it.kind != Kind.None }
     val writable = !book.raw.b("libraryReadOnly")
     val edit = Session.can("library_edit_metadata") && writable
     fun fileItem(f: BookFile) = Item("${f.format?.uppercase()} · ${bytes(f.size)}", Lu.File, f.name) { shareFile(context, book, f) }
     return listOf(
-        block(if (book.hasAudio) Item("Add to Up Next", Lu.ListPlus) { Queue.add(book) } else null),
+        block(Item("My review", Lu.PenLine, onClick = onReview), if (book.hasAudio) Item("Add to Up Next", Lu.ListPlus) { Queue.add(book) } else null),
         block(
             if (Session.can("library_download")) when { files.isEmpty() -> Item("Share file", Lu.Share2, "This book has no files", enabled = false); files.size == 1 -> Item("Share file", Lu.Share2) { shareFile(context, book, files[0]) }; else -> Item("Share file", Lu.Share2, sub = listOf(Block(files.map(::fileItem)))) } else null,
             if (Session.can("email_send")) Item("Send by email", Lu.Mail, if (files.isEmpty()) "This book has no files to send" else null, enabled = files.isNotEmpty()) { Ask.email = book } else null,

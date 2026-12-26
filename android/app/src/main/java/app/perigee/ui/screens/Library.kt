@@ -72,6 +72,9 @@ import app.perigee.core.sl
 import app.perigee.core.str
 import app.perigee.core.toggle
 import app.perigee.data.Book
+import app.perigee.data.rule
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import app.perigee.data.Books
 import app.perigee.data.Filters
 import app.perigee.data.Sort
@@ -108,7 +111,14 @@ class Shelf(private val scope: CoroutineScope, private val path: () -> String, p
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<Throwable?>(null); private set
     var filters by mutableStateOf(Filters())
+    /** One of the buttons above the library: a kind of book, or [PHONE] for what is stored here. */
+    var quick by mutableStateOf<String?>(null)
     var q by mutableStateOf("")
+    /** Counts the times another order or choice of books has arrived. The list then starts at the top again. */
+    var turned by mutableIntStateOf(0); private set
+    private var toTop = false
+    /** The words that the books on screen were searched with. */
+    var asked = ""; private set
     private var job: Job? = null
     private var page = 0
 
@@ -117,10 +127,12 @@ class Shelf(private val scope: CoroutineScope, private val path: () -> String, p
         scope.launch { Bus.events.collect { if (it is Event.Books || it is Event.Progress || it == Event.Resume) { delay(150); reload(keep = true) } } }
     }
 
-    private fun body(p: Int, size: Int = Books.PAGE) = Books.body(p, sort(), base + filters.rules(), q, size, collapse())
+    private fun body(p: Int, size: Int = Books.PAGE) = Books.body(p, sort(), base + QUICK.firstOrNull { it.id == quick }?.rules.orEmpty() + filters.rules(), q, size, collapse())
 
     fun reload(first: Boolean = false, keep: Boolean = false) {
         job?.cancel()
+        if (!first && !keep) toTop = true
+        asked = q
         job = scope.launch {
             busy = true
             try {
@@ -135,6 +147,7 @@ class Shelf(private val scope: CoroutineScope, private val path: () -> String, p
                 if (withContext(kotlinx.coroutines.Dispatchers.Default) { fresh != shown }) { books.clear(); books += fresh.distinctBy { it.id } }
                 total = t
                 error = null
+                if (toTop) { toTop = false; turned++ }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e } finally { busy = false }
         }
     }
@@ -150,6 +163,26 @@ class Shelf(private val scope: CoroutineScope, private val path: () -> String, p
     /** Select mode: null when off. */
     var picked by mutableStateOf<Set<Int>?>(null)
     fun pick(id: Int) { val p = picked ?: return; picked = if (id in p) p - id else p + id }
+}
+
+/** A list of books made of rules, such as "Reading". */
+data class QuickList(val id: String, val name: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val rules: List<J>)
+const val PHONE = "phone"
+val QUICK = listOf(
+    QuickList(PHONE, "On this phone", Lu.Smartphone, emptyList()), QuickList("reading", "Reading", Lu.BookOpen, listOf(rule("readStatus", "includesAny", listOf("reading", "rereading")))), QuickList("finished", "Finished", Lu.CircleCheck, listOf(rule("readStatus", "includesAny", listOf("read")))),
+    QuickList("audio", "Audiobooks", Lu.Headphones, listOf(rule("format", "includesAny", app.perigee.data.AUDIO.toList()))), QuickList("comics", "Comics", Lu.MessageCircle, listOf(rule("format", "includesAny", app.perigee.data.COMICS.toList()))),
+)
+
+/** What is stored on this phone, sorted and searched as the library is. It needs no server. */
+@Composable
+private fun stored(shelf: Shelf, field: String?, dir: String?): List<Book> {
+    val all = Downloads.all.nowState().values.filter { it.stored }; val q = shelf.q.trim()
+    val found = all.filter { d -> q.isEmpty() || d.book.title.contains(q, true) || d.book.author.contains(q, true) || d.book.series?.contains(q, true) == true }
+    val sorted = when (field) {
+        "author" -> found.sortedBy { it.book.author.lowercase() }; "series" -> found.sortedBy { (it.book.series ?: "\uffff").lowercase() }; "rating" -> found.sortedBy { it.book.rating ?: 0.0 }; "readProgress" -> found.sortedBy { it.book.progress ?: 0.0 }
+        "lastReadAt" -> found.sortedBy { it.opened ?: 0 }; "addedAt" -> found.sortedBy { it.book.raw.s("addedAt").orEmpty() }; "publishedYear" -> found.sortedBy { it.book.raw.i("publishedYear") ?: 0 }; else -> found.sortedBy { it.book.title.lowercase() }
+    }
+    return (if (dir == "desc") sorted.asReversed() else sorted).map { it.book }
 }
 
 /** A page of what the Library shows when it opens. */
@@ -171,7 +204,7 @@ private fun LibraryTab(m: LibraryModel) {
     val view = Prefs.libraryView.now()
     val shelf = m.shelf
     val libs = m.libraries.data.orEmpty()
-    if (shelf.picked != null && view == "books") return SelectPage(shelf)
+    if (shelf.picked != null && view == "books") return SelectPage(shelf, if (shelf.quick == PHONE) stored(shelf, Prefs.libSort.now(), Prefs.libDir.now()) else shelf.books)
     var menu by remember { mutableStateOf(false) }
     val name = if (m.library > 0) libs.firstOrNull { it.int("id") == m.library }?.str("name") ?: "Library" else if (libs.size == 1) libs[0].str("name") else "All books"
     val title: @Composable RowScope.() -> Unit = {
@@ -180,7 +213,7 @@ private fun LibraryTab(m: LibraryModel) {
             Row(Modifier.testTag("library-views").clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Change view") { menu = true }.padding(vertical = 8.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Ic(v.third, null, size = 21.dp); Text(if (view == "books" && libs.size > 1) name else v.second, Modifier.padding(horizontal = 9.dp).weight(1f, false), style = T.page, maxLines = 1, overflow = TextOverflow.Ellipsis); Ic(Lu.ChevronDown, null, pal.text2, 19.dp)
             }
-            val pick = { id: Int -> m.library = id; Prefs.libraryId.value = id; Prefs.libraryView.value = "books"; shelf.filters = Filters(); shelf.reload() }
+            val pick = { id: Int -> m.library = id; Prefs.libraryId.value = id; Prefs.libraryView.value = "books"; shelf.filters = Filters(); shelf.quick = null; shelf.reload() }
             Menu(menu, listOfNotNull(
                 if (libs.size > 1) Block(listOf(Item("All books", Lu.Library, count(libs.sumOf { it.int("bookCount") }, "book"), checked = view == "books" && m.library == 0) { pick(0) }) + libs.map { l -> Item(l.str("name"), Lu.BookCopy, count(l.int("bookCount"), "book"), checked = view == "books" && m.library == l.int("id")) { pick(l.int("id")) } }) else null,
                 Block(VIEWS.filter { it.first != "books" || libs.size <= 1 }.map { (id, n, icon) -> Item(n, icon, checked = id == view) { Prefs.libraryView.value = id } }),
@@ -205,61 +238,90 @@ fun BooksPage(
 ) {
     val nav = LocalNav.current
     val grid = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
     if (tab != null) LaunchedEffect(nav.again[tab]) { if ((nav.again[tab] ?: 0) > 0) grid.animateScrollToItem(0) }
     var filter by remember { mutableStateOf(false) }
-    var sorting by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf(false) }
     val asList = Prefs.libLayout.now() == "list"
     val columns = Prefs.libColumns.now()
     val scrolled by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 8 } }
-    val field = sortPref?.first?.now(); sortPref?.second?.now()
-    LaunchedEffect(grid) { snapshotFlow { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) to shelf.books.size }.collect { (last, have) -> if (last >= have - 18) shelf.more() } }
+    val field = sortPref?.first?.now(); val dir = sortPref?.second?.now()
+    val here = shelf.quick == PHONE
+    val books = if (here) stored(shelf, field, dir) else shelf.books
+    val total = if (here) books.size else shelf.total
+    // The grid follows the book it showed first, so it may only go to the top once the new order is there. Coming back from a book leaves it where it was.
+    val order = listOf(field, dir, shelf.quick, shelf.turned)
+    val seen = remember { arrayOf(order) }
+    LaunchedEffect(order) { if (seen[0] != order) { seen[0] = order; grid.scrollToItem(0) } }
+    // Only the last rows ask for more, however many covers stand in one.
+    LaunchedEffect(grid) { snapshotFlow { grid.layoutInfo.let { i -> (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 7 } to shelf.books.size }.collect { (near, _) -> if (near && shelf.quick != PHONE) shelf.more() } }
     Box(Modifier.fillMaxSize()) {
         Backdrop()
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.background(if (scrolled) pal.card else androidx.compose.ui.graphics.Color.Transparent)) {
                 TopBar(title, onBack, titleContent = titleContent) {
                     IconBtn(Lu.Search, "Search here") { onSearching(!searching) }
-                    Box { IconBtn(Lu.ListFilter, "Filter", tint = if (shelf.filters.count > 0) pal.accent else pal.text) { filter = true }; if (shelf.filters.count > 0) Badge(shelf.filters.count) }
+                    Box { IconBtn(Lu.ListFilter, "Filter", !here, tint = if (shelf.filters.count > 0) pal.accent else pal.text) { filter = true }; if (shelf.filters.count > 0) Badge(shelf.filters.count) }
                     MenuBtn(Lu.EllipsisVertical, "More", extraMenu + listOf(
-                        block(Item("Select books", Lu.CircleCheck, enabled = shelf.books.isNotEmpty()) { shelf.picked = emptySet() }, if (library && Session.can("library_upload")) Item("Upload books", Lu.FileUp) { nav.open(uploadsScreen(emptyList())) } else null),
-                        block(Item("Grid", Lu.LayoutGrid, checked = !asList, stay = true) { Prefs.libLayout.value = "grid" }, Item("List", Lu.List, checked = asList, stay = true) { Prefs.libLayout.value = "list" }),
-                    ) + (if (asList) emptyList() else listOf(
-                        block(Item("2 columns", Lu.Columns2, checked = columns == 2, stay = true) { Prefs.libColumns.value = 2 }, Item("3 columns", Lu.Columns3, checked = columns == 3, stay = true) { Prefs.libColumns.value = 3 }),
-                    )) + listOf(
-                        block(Item("Show titles", Lu.Type, toggle = Prefs.libTitles.now()) { Prefs.libTitles.toggle() }, Item("Show authors", Lu.UserRound, toggle = Prefs.libAuthors.now()) { Prefs.libAuthors.toggle() }, if (library) Item("Group series", Lu.Layers, toggle = Prefs.libGroup.now()) { Prefs.libGroup.toggle(); shelf.reload() } else null),
-                    ) + (if (sortPref != null) listOf(block(Item("Sort: ${sortName(field.orEmpty())}", Lu.ArrowUpDown) { sorting = true })) else emptyList()))
+                        block(Item("Select books", Lu.CircleCheck, enabled = books.isNotEmpty()) { shelf.picked = emptySet() }, if (library && Session.can("library_upload")) Item("Upload books", Lu.FileUp) { nav.open(uploadsScreen(emptyList())) } else null),
+                    ))
                 }
                 if (searching) {
-                    LaunchedEffect(shelf.q) { delay(280); shelf.reload() }
+                    LaunchedEffect(shelf.q) { if (shelf.q != shelf.asked) { delay(280); shelf.reload() } }
                     SearchBox(shelf.q, { shelf.q = it }, "Search in $name", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), autoFocus = true)
                     Back { onSearching(false) }
                 }
+                if (library) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
+                    QUICK.forEach { k -> Chip(k.name, shelf.quick == k.id, if (k.id == PHONE) k.icon else null, round = true) { shelf.quick = if (shelf.quick == k.id) null else k.id; if (shelf.quick == PHONE) shelf.filters = Filters() else shelf.reload() } }
+                }
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, Modifier.weight(1f, false), style = T.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis); Spacer(Modifier.width(9.dp)); Text(if (shelf.total >= 0) count(shelf.total, "book") else "", style = T.small, color = pal.text2, maxLines = 1)
-                    Spacer(Modifier.weight(1f)); if (sortPref != null) TextBtn(sortName(field.orEmpty()), icon = Lu.ArrowUpDown) { sorting = true }
+                    if (!library) Text(name, Modifier.weight(1f, false), style = T.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis); if (!library) Spacer(Modifier.width(9.dp)); Text(if (total >= 0) count(total, "book") else "", style = T.small, color = pal.text2, maxLines = 1)
+                    Spacer(Modifier.weight(1f)); TextBtn(if (sortPref != null) sortName(field.orEmpty()) else "View", Modifier.testTag("library-view"), icon = Lu.SlidersHorizontal) { viewing = true }
                 }
             }
             OfflineNote()
-            PullToRefreshBox(false, { shelf.reload() }, Modifier.weight(1f)) {
-                LazyVerticalGrid(GridCells.Fixed(if (asList) 1 else columns.let { c -> val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp; if (wide > 600) (wide / if (c == 2) 210 else 150).coerceAtLeast(c) else c }), Modifier.fillMaxSize(), grid, PaddingValues(16.dp, 6.dp, 16.dp, LocalBottomRoom.current + 28.dp), verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) { val rows = shelfRows(books, maxWidth - 32.dp, across(maxWidth, columns)); PullToRefreshBox(false, { shelf.reload() }) {
+                LazyVerticalGrid(GridCells.Fixed(1), Modifier.fillMaxSize(), grid, PaddingValues(16.dp, 6.dp, 16.dp, LocalBottomRoom.current + 28.dp), verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (head != null) item(span = { GridItemSpan(maxLineSpan) }) { head() }
-                    if (shelf.books.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (books.isEmpty()) item {
                         when {
+                            here -> Empty(Lu.Smartphone, if (shelf.q.isBlank()) "No books on this phone" else "No books match", if (shelf.q.isBlank()) "Download a book from its page to have it without a connection." else null)
                             shelf.error != null -> Failed(shelf.error!!.say()) { shelf.reload() }
                             shelf.total < 0 -> Loading()
                             shelf.filters.count > 0 || shelf.q.isNotBlank() -> Empty(Lu.Search, "No books match", "Try fewer filters or other words.", action = if (shelf.filters.count > 0) "Clear filters" else null) { shelf.filters = Filters(); shelf.reload() }
                             else -> Empty(Lu.BookOpen, "No books", emptyText)
                         }
                     }
-                    items(shelf.books, { it.id }) { b -> if (asList) ListBook(b, null) { shelf.picked = setOf(b.id) } else ShelfBook(b, Modifier.animateItem(), Prefs.libTitles.now(), Prefs.libAuthors.now(), onSelect = { shelf.picked = setOf(b.id) }) }
-                    if (shelf.busy && shelf.books.isNotEmpty() && shelf.books.size < shelf.total) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { Busy(28.dp) } }
+                    if (asList) items(books, { it.id }) { b -> ListBook(b, null) { shelf.picked = setOf(b.id) } }
+                    else items(rows.rows, { it[0].id }) { r -> rows.Row(r) { b, tall -> ShelfBook(b, tall = tall, titles = Prefs.libTitles.now(), authors = Prefs.libAuthors.now(), onSelect = { shelf.picked = setOf(b.id) }) } }
+                    if (!here && shelf.busy && shelf.books.isNotEmpty() && shelf.books.size < shelf.total) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { Busy(28.dp) } }
                 }
-            }
+            } }
         }
     }
-    if (filter) FilterSheet(shelf.filters, { filter = false }) { shelf.filters = it; shelf.reload(); scope.launch { grid.scrollToItem(0) } }
-    if (sorting && sortPref != null) SortSheet(sortOptions, sortPref.first.now(), sortPref.second.now(), { sorting = false }) { f, d -> sortPref.first.value = f; sortPref.second.value = d; shelf.reload(); scope.launch { grid.scrollToItem(0) } }
+    if (filter) FilterSheet(shelf.filters, { filter = false }) { shelf.filters = it; shelf.reload() }
+    if (viewing) ViewSheet(if (sortPref != null) sortOptions else emptyList(), field.orEmpty(), dir.orEmpty(), if (library) ({ Prefs.libGroup.toggle(); shelf.reload() }) else null, { viewing = false }) { f, d -> sortPref?.first?.value = f; sortPref?.second?.value = d; shelf.reload() }
+}
+
+/** How many covers a row is made for. The choice is meant for a phone held upright, wider screens take more of the same size. */
+fun across(width: androidx.compose.ui.unit.Dp, columns: Int): Int = if (width > 560.dp) (width / when (columns) { 2 -> 200.dp; 4 -> 112.dp; else -> 146.dp }).toInt().coerceAtLeast(columns) else columns
+
+/** Everything about how the books stand, in one place: covers or a list, how many in a row, what is under them, and the order. */
+@Composable
+private fun ViewSheet(options: List<Pair<String, String>>, field: String, dir: String, onGroup: (() -> Unit)?, onClose: () -> Unit, onSort: (String, String) -> Unit) = Sheet(onClose, "View") {
+    val grid = Prefs.libLayout.now() != "list"
+    Segmented(listOf(Seg(true, "Covers", Lu.LayoutGrid), Seg(false, "List", Lu.List)), grid) { Prefs.libLayout.value = if (it) "grid" else "list" }
+    if (grid) {
+        SectionTitle("Covers in a row"); Segmented(listOf(2, 3, 4).map { Seg(it, "$it") }, Prefs.libColumns.now(), quiet = true) { Prefs.libColumns.value = it }
+        Gap(8.dp)
+    }
+    Rows {
+        if (grid) { ToggleRow("Titles", Prefs.libTitles.now()) { Prefs.libTitles.value = it }; Line(); ToggleRow("Authors", Prefs.libAuthors.now()) { Prefs.libAuthors.value = it } }
+        if (onGroup != null) { if (grid) Line(); ToggleRow("Group series", Prefs.libGroup.now()) { onGroup() } }
+    }
+    if (options.isNotEmpty()) {
+        SectionTitle("Sort by"); Segmented(listOf(Seg("asc", "Ascending"), Seg("desc", "Descending")), dir, quiet = true) { onSort(field, it) }
+        Gap(4.dp); Rows { options.forEachIndexed { i, (id, n) -> if (i > 0) Line(); CheckRow(n, id == field) { onSort(id, dir) } } }
+    }
 }
 
 @Composable
@@ -283,18 +345,18 @@ fun SortSheet(options: List<Pair<String, String>>, field: String, dir: String, o
 
 /** Choosing several books at once. */
 @Composable
-fun SelectFor(shelf: Shelf) = SelectPage(shelf)
+fun SelectFor(shelf: Shelf) = SelectPage(shelf, shelf.books)
 
 @Composable
-private fun SelectPage(shelf: Shelf) {
+private fun SelectPage(shelf: Shelf, books: List<Book>) {
     val picked = shelf.picked.orEmpty()
     val asList = Prefs.libLayout.now() == "list"
     val scope = rememberCoroutineScope()
     val grid = rememberLazyGridState()
     var more by remember { mutableStateOf<String?>(null) }
     Back { shelf.picked = null }
-    LaunchedEffect(grid) { snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { if (it >= shelf.books.size - 12) shelf.more() } }
-    val chosen = shelf.books.filter { it.id in picked }
+    LaunchedEffect(grid) { snapshotFlow { grid.layoutInfo.let { i -> (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 5 } to shelf.books.size }.collect { (near, _) -> if (near && shelf.quick != PHONE) shelf.more() } }
+    val chosen = books.filter { it.id in picked }
     fun bulk(done: String, work: suspend () -> Unit) = scope.launch { try { work(); Toasts.show(done); Bus.send(Event.Books(picked)); shelf.picked = null } catch (e: Exception) { Toasts.show(e.say()) } }
     Box(Modifier.fillMaxSize()) {
         Backdrop()
@@ -302,15 +364,16 @@ private fun SelectPage(shelf: Shelf) {
             TopBar("${picked.size} selected", { shelf.picked = null }, close = true) {
                 val edit = Session.can("library_edit_metadata")
                 MenuBtn(Lu.EllipsisVertical, "More", listOf(
-                    block(Item("Select loaded", Lu.ListTree) { shelf.picked = shelf.books.map { it.id }.toSet() }),
+                    block(Item("Select loaded", Lu.ListTree) { shelf.picked = books.map { it.id }.toSet() }),
                     block(Item("Set rating", Lu.Star, enabled = picked.isNotEmpty()) { more = "rate" }, if (edit) Item("Add tags", Lu.Tag, enabled = picked.isNotEmpty()) { more = "tags" } else null, if (edit) Item("Refresh from providers", Lu.RefreshCw, enabled = picked.isNotEmpty()) { bulk("Refreshing ${count(picked.size, "book")}") { Api.post("/books/bulk-refresh-metadata", app.perigee.core.jo("bookIds" to picked.toList())) } } else null,
                         if (edit) Item("Group as editions", Lu.Layers2, enabled = picked.size in 2..10) { bulk("Grouped") { Api.post("/books/links", app.perigee.core.jo("bookIds" to picked.toList())) } } else null),
                     block(if (Session.can("library_delete_books")) Item("Delete", Lu.Trash2, danger = true, enabled = picked.isNotEmpty()) { more = "delete" } else null),
                 ).filter { it.items.isNotEmpty() })
             }
-            LazyVerticalGrid(GridCells.Fixed(if (asList) 1 else Prefs.libColumns.now()), Modifier.fillMaxSize(), grid, PaddingValues(16.dp, 6.dp, 16.dp, LocalBottomRoom.current + 90.dp), verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(shelf.books, { it.id }) { b -> if (asList) ListBook(b, b.id in picked) { shelf.pick(b.id) } else ShelfBook(b, titles = Prefs.libTitles.now(), authors = Prefs.libAuthors.now(), picked = b.id in picked) { shelf.pick(b.id) } }
-            }
+            androidx.compose.foundation.layout.BoxWithConstraints { val rows = shelfRows(books, maxWidth - 32.dp, across(maxWidth, Prefs.libColumns.now())); LazyVerticalGrid(GridCells.Fixed(1), Modifier.fillMaxSize(), grid, PaddingValues(16.dp, 6.dp, 16.dp, LocalBottomRoom.current + 90.dp), verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (asList) items(books, { it.id }) { b -> ListBook(b, b.id in picked) { shelf.pick(b.id) } }
+                else items(rows.rows, { it[0].id }) { r -> rows.Row(r) { b, tall -> ShelfBook(b, tall = tall, titles = Prefs.libTitles.now(), authors = Prefs.libAuthors.now(), picked = b.id in picked) { shelf.pick(b.id) } } }
+            } }
         }
         var status by remember { mutableStateOf(false) }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomRoom.current + 12.dp, start = 16.dp, end = 16.dp).clip(Pill).background(pal.quiet).border(1.dp, pal.line, Pill).padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -440,6 +503,7 @@ class Paged(private val scope: CoroutineScope, private val load: suspend (page: 
 @Composable
 private fun PagedGrid(m: Paged, title: @Composable RowScope.() -> Unit, one: String, many: String, columns: Int, sorts: List<Pair<String, String>>, pref: app.perigee.core.Pref<String>, cell: @Composable (J) -> Unit) {
     val grid = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
     var sorting by remember { mutableStateOf(false) }
     LaunchedEffect(grid) { snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { if (it >= m.items.size - 12) m.more() } }
     val scrolled by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 8 } }
@@ -458,7 +522,7 @@ private fun PagedGrid(m: Paged, title: @Composable RowScope.() -> Unit, one: Str
             }
         }
     }
-    if (sorting) { val (f, d) = parts(pref.now()); SortSheet(sorts, f, d, { sorting = false }) { a, b -> pref.value = "$a:$b"; m.reload() } }
+    if (sorting) { val (f, d) = parts(pref.now()); SortSheet(sorts, f, d, { sorting = false }) { a, b -> pref.value = "$a:$b"; m.reload(); scope.launch { grid.scrollToItem(0) } } }
 }
 
 @Composable
@@ -544,7 +608,7 @@ fun GenresPage(e: Entry, title: (@Composable RowScope.() -> Unit)?, onBack: (() 
         }
         if (byName && m.items.size > 12) LetterIndex(sections.mapNotNull { it.first }.toSet(), Modifier.align(Alignment.CenterEnd)) { l -> var at = 0; for ((k, rows) in sections) { if (k == l) break; at += rows.size + 1 }; scope.launch { list.scrollToItem(at) } }
     }
-    if (sorting) { val (f, d) = parts(Prefs.genreSort.value); SortSheet(listOf("name" to "Name", "bookCount" to "Number of books", "lastAddedAt" to "Date added"), f, d, { sorting = false }) { a, b -> Prefs.genreSort.value = "$a:$b"; m.reload() } }
+    if (sorting) { val (f, d) = parts(Prefs.genreSort.value); SortSheet(listOf("name" to "Name", "bookCount" to "Number of books", "lastAddedAt" to "Date added"), f, d, { sorting = false }) { a, b -> Prefs.genreSort.value = "$a:$b"; m.reload(); scope.launch { list.scrollToItem(0) } } }
 }
 
 /** # and A to Z down the right edge. Tap or drag to jump. */

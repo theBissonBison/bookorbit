@@ -1,5 +1,7 @@
 package app.perigee.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -159,7 +161,7 @@ private fun EbookPage(m: EbookModel) {
     var panel by remember { mutableStateOf<String?>(null) }
     var sheet by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<Pair<Selected?, Highlight?>?>(null) }
-    var lookUp by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var lookUp by remember { mutableStateOf<Selected?>(null) }
     var help by remember { mutableStateOf<Pair<String, Selected?>?>(null) }
     var stars by remember { mutableStateOf(false) }
     var find by remember { mutableStateOf(false) }
@@ -183,7 +185,7 @@ private fun EbookPage(m: EbookModel) {
             else -> when (if (m.prefs.s("flow") == "scrolled") Zone.Middle else zoneOf(x, y, Prefs.tapZones.value, m.prefs.s("dir") == "rtl")) { Zone.Back -> turn(false); Zone.Forward -> turn(true); Zone.Middle -> m.controls = !m.controls }
         }
     }
-    ReaderFrame(m.controls, dark, touches, { turn(it) }, { m.saveNow(); m.sitting.pause() }, { m.sitting.resume() })
+    ReaderFrame(m.controls, dark, touches, { turn(it) }, { m.saveNow(); m.sitting.pause() }, { m.sitting.resume() }, Prefs.pageLight.now())
     LaunchedEffect(Speech.playing) { if (m.ready) m.js("R.moving(${Speech.playing})") }
     LaunchedEffect(auto, m.here.cfi, m.controls, panel, sheet, m.selection) { val s = auto; if (s != null && !m.controls && panel == null && sheet == null && m.selection == null) { delay(s * 1000L); if (m.here.end) { auto = null; Toasts.show("Auto page turn stopped at the end") } else { m.sitting.touch(); turn(true) } } }
 
@@ -200,9 +202,9 @@ private fun EbookPage(m: EbookModel) {
                 AnimatedVisibility(m.controls || m.error != null, enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 }) {
                     ReaderTop(m.book.title, m.here.chapter, ::close, { sheet = "contents" }, m.ready) {
                         val marked = m.bookmarkHere != null
+                        IconBtn(if (marked) app.perigee.ui.BookmarkFilled else Lu.Bookmark, if (marked) "Remove bookmark" else "Add bookmark", m.ready, tint = if (marked) pal.accent else pal.text) { m.toggleBookmark() }
                         val stored = Downloads.all.nowState()[m.book.id]
                         MenuBtn(Lu.EllipsisVertical, "Reader menu", listOf(
-                            block(Item(if (marked) "Remove bookmark" else "Add bookmark", if (marked) Lu.BookmarkMinus else Lu.BookmarkPlus, enabled = m.ready) { m.toggleBookmark() }),
                             block(Item("Search in book", Lu.Search) { sheet = "search" }, Item("Find page by photo", Lu.ScanText) { find = true }, Item("Characters and places", Lu.Users) { stars = true }, Item("Notes and highlights", Lu.Highlighter) { sheet = "notebook" }, Item("Bookmarks", Lu.Bookmark) { sheet = "bookmarks" }, Item("Timeline", Lu.Route) { sheet = "timeline" }, if (helpOn()) Item("Story recap", Lu.ScrollText) { help = "recap" to null } else null),
                             block(Item("Auto page turn", Lu.Timer, if (auto != null) "Every $auto seconds" else null) { autoSheet = true }),
                             block(if (stored != null) Item(if (stored.stored) "Remove download" else "Cancel download", Lu.Trash2) { Downloads.remove(listOf(m.book.id)) } else Item("Download", Lu.Download) { Downloads.add(listOf(m.book), setOf(m.source.id)) }),
@@ -225,7 +227,7 @@ private fun EbookPage(m: EbookModel) {
             }
             if (auto != null && !m.controls) Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(12.dp).clip(Pill).background(inner.card).clickable { auto = null }.padding(horizontal = 13.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Timer, null, inner.accent, 15.dp); Text("  ${auto}s  ", style = T.small); Ic(Lu.X, "Stop auto page turn", inner.text2, 14.dp) }
 
-            m.selection?.let { s -> Popup(s.top, s.bottom) { SelectionBar(m, s, { note = s to null }, { lookUp = s.text to s.context; m.deselect() }, { m.endSearch(); sheet = "search"; m.search(s.text); m.deselect() }, { help = it to s }) } }
+            m.selection?.let { s -> Popup(s.top, s.bottom) { SelectionBar(m, s, { note = s to null }, { lookUp = s; m.deselect() }, { m.endSearch(); sheet = "search"; m.search(s.text); m.deselect() }, { help = it to s }) } }
             m.tapped?.let { t -> Popup(t.top, t.bottom) { MarkBar(m, t.mark) { note = null to t.mark } } }
         }
         if (m.finished) EndPage(m, { m.finished = false }) { close() }
@@ -233,7 +235,7 @@ private fun EbookPage(m: EbookModel) {
     // Sheets keep the colours of the app
     sheet?.let { BookSheet(m, it, { t -> sheet = t }) { sheet = null } }
     note?.let { (s, h) -> NoteSheet(m, s, h) { note = null } }
-    lookUp?.let { (w, c) -> LookUpSheet(w, m.language, c, m.book) { lookUp = null } }
+    lookUp?.let { s -> LookUpSheet(s.text, m.language, s.context, m.book, s.cfi) { lookUp = null } }
     help?.let { (kind, s) -> ReadingHelpSheet(m, kind, s) { help = null } }
     if (stars) ConstellationsSheet(m, { stars = false }) { q -> stars = false; help = "question:$q" to null }
     if (find) FindYourPage(m) { find = false }
@@ -359,17 +361,53 @@ private fun SearchPill(m: EbookModel, onList: () -> Unit, modifier: Modifier) = 
     Box(Modifier.width(1.dp).height(24.dp).background(pal.line)); IconBtn(Lu.X, "End search") { m.endSearch() }
 }
 
-// The six tabs behind "Aa"
+// The options behind "Aa": what people change at night first, everything else behind "More"
+
+/** Whether what was changed is for all books. That is asked once, after a change; a book that differs says so. */
+@Composable
+private fun EbookScope(m: EbookModel) {
+    val p = m.prefs
+    if (p.fresh.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("For all books", style = T.small, color = pal.text2); TextBtn("Only this book") { p.onlyHere() } }
+    else if (p.changes.isNotEmpty()) ScopeButton(p, epubName(m), choose = false)
+}
+
+@Composable
+private fun LightRow() {
+    val context = LocalContext.current; val v = Prefs.pageLight.now()
+    val phone = remember { runCatching { android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(.5f).coerceIn(0f, 1f).let { kotlin.math.sqrt(it) } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Ic(Lu.Sun, null, pal.text2, 20.dp); Spacer(Modifier.width(12.dp))
+        app.perigee.ui.kit.Track(if (v < 0) phone else v, { Prefs.pageLight.value = it }, Modifier.weight(1f), label = "Brightness"); Spacer(Modifier.width(8.dp))
+        Chip("As phone", v < 0, round = true) { Prefs.pageLight.value = if (v < 0) phone else -1f }
+    }
+}
 
 @Composable
 private fun ReadingPanel(m: EbookModel, onClose: () -> Unit) {
+    var more by remember { mutableStateOf(false) }
+    val p = m.prefs
+    androidx.compose.runtime.DisposableEffect(p) { p.settle(); onDispose { p.settle() } }
+    if (more) { AllOptions(m, onClose); return }
+    app.perigee.reader.FloatingPanel {
+        val size = p.n("fontSize")?.toInt() ?: 16
+        Stepper("$size", "Text size", canDown = size > 6, canUp = size < 32, less = "Smaller text", more = "Larger text", onDown = { p.set("fontSize", size - 1) }, onUp = { p.set("fontSize", size + 1) })
+        Gap(12.dp)
+        val dark = m.dark; val key = if (p.b("night") && dark) "nightTheme" else "themeName"
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { READER_THEMES.forEach { t -> val c = if (dark) t.dark else t.light; ThemeDot(t.name, Color(0xFF000000 or c.first), Color(0xFF000000 or c.second), p.s(key) == t.id, false, Modifier) { p.set(key, t.id) } } }
+        Gap(4.dp); LightRow(); Gap(4.dp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { EbookScope(m) }; TextBtn("More", trailing = Lu.ChevronRight) { more = true }; Spacer(Modifier.width(6.dp)); RoundBtn(Lu.Check, "Close options", 46.dp, pal.accent, pal.onAccent, 22.dp, onClick = onClose) }
+    }
+}
+
+@Composable
+private fun AllOptions(m: EbookModel, onClose: () -> Unit) {
     var tab by remember { mutableStateOf(lastTab) }
     val p = m.prefs
     val changes = p.changes
     fun dot(t: String) = changes.any { it in TAB_KEYS[t].orEmpty() }
     SettingsPanel(
         listOf(PanelTab("text", "Text", Lu.ALargeSmall, dot("text")), PanelTab("theme", "Theme", Lu.Contrast, dot("theme")), PanelTab("spacing", "Spacing", Lu.SeparatorHorizontal, dot("spacing")), PanelTab("layout", "Layout", Lu.FileText, dot("layout")), PanelTab("page", "Page", Lu.PanelBottom, dot("page")), PanelTab("controls", "Controls", Lu.Hand)),
-        tab, { tab = it; lastTab = it }, { if (tab == "controls") PhoneScope() else ScopeButton(p, epubName(m)) }, onClose,
+        tab, { tab = it; lastTab = it }, { if (tab == "controls") PhoneScope() else EbookScope(m) }, onClose,
     ) { EpubOptions(m, p, tab) }
 }
 private var lastTab = "text"
@@ -383,7 +421,7 @@ private fun ColumnScope.EpubOptions(m: EbookModel, p: ReaderPrefs, tab: String) 
             var fonts by remember { mutableStateOf(false) }
             val size = p.n("fontSize")?.toInt() ?: 16
             // The arrow sits next to the number. Beside the buttons it would push "+" away from the finger.
-            Box(Modifier.fillMaxWidth()) { Stepper("$size", "Text size", canDown = size > 6, canUp = size < 32, onDown = { p.set("fontSize", size - 1) }, onUp = { p.set("fontSize", size + 1) }); Box(Modifier.align(Alignment.Center).offset(x = 62.dp)) { Undo("fontSize") } }
+            Box(Modifier.fillMaxWidth()) { Stepper("$size", "Text size", canDown = size > 6, canUp = size < 32, less = "Smaller text", more = "Larger text", onDown = { p.set("fontSize", size - 1) }, onUp = { p.set("fontSize", size + 1) }); Box(Modifier.align(Alignment.Center).offset(x = 62.dp)) { Undo("fontSize") } }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("Font", style = T.label, color = pal.text2); Undo("fontFamily"); TextBtn("All fonts", trailing = Lu.ChevronRight) { fonts = true } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("" to FontFamily.Serif, "serif" to FontFamily.Serif, "sans-serif" to FontFamily.SansSerif, "monospace" to FontFamily.Monospace).forEach { (id, f) -> val on = p.s("fontFamily") == id; Column(Modifier.weight(1f).outlined(on).background(pal.quiet.copy(alpha = .5f), RoundedCornerShape(14.dp)).pick(on, fontName(m, id)) { p.set("fontFamily", id.ifEmpty { null }) }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text("Aa", style = TextStyle(fontSize = 22.sp, fontFamily = f, color = pal.text)); Text(fontName(m, id), style = T.tiny, maxLines = 1, softWrap = false) } } }
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Styling", Modifier.weight(.7f)); Undo("overrideBookFormatting"); Segmented(listOf(Seg(true, "My settings"), Seg(false, "Publisher's")), p.b("overrideBookFormatting"), Modifier.weight(2f), quiet = true) { p.set("overrideBookFormatting", it) } }

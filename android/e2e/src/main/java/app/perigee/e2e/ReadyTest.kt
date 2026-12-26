@@ -45,7 +45,7 @@ class ReadyTest : Harm() {
         corner(4); if (!Phone.has("Prepare books")) { soft("Settings"); Phone.reach("Prepare books") }; Phone.tap("Prepare books"); Phone.back()
     }
     @Test fun g_wiktionaryAndWikipedia() {
-        Server.reset("The Drowned Bell"); Base.read("The Drowned Bell"); Base.hide(); val s = Phone.size(); Phone.swipe(s.x / 2, s.y / 2, s.x / 2, s.y / 2, 850); Phone.tap("Look up"); Phone.need("Added to your vocabulary", 20.0)
+        Server.reset("The Drowned Bell"); Base.read("The Drowned Bell"); Base.hide(); val s = Phone.size(); Phone.swipe(s.x / 2, s.y / 2, s.x / 2, s.y / 2, 850); Phone.tap("Look up"); Phone.need("Word wall", 20.0)
         Phone.tap("Wiktionary"); eventually("An answer from Wiktionary", 25) { Phone.has("From Wiktionary") || Phone.has("Nothing found") || run { Phone.down(); false } }; Base.noTrouble()
         Phone.tap("Wikipedia"); eventually("An answer from Wikipedia", 25) { Phone.has("Read on Wikipedia") || Phone.has("Nothing found") || run { Phone.down(); false } }; Base.noTrouble(); Phone.save("lookup-wikipedia")
     }

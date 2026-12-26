@@ -1,5 +1,10 @@
 package app.perigee.ui.screens
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.composed
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -108,7 +113,7 @@ fun PlayerScreen(close: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Box(Modifier.width(98.dp)) { RoundBtn(Lu.ChevronDown, "Shrink player", 46.dp, iconSize = 25.dp, onClick = close) }
                 Text(if (Player.total > 0) "${span(((Player.total - Player.position) / Player.speed).toLong())} left" else "", style = T.button, color = pal.text2)
-                Row(Modifier.width(98.dp).height(46.dp).clip(Pill).background(pal.round)) { DownloadHalf(b, Modifier.weight(1f)); Box(Modifier.width(1.dp).height(46.dp).background(pal.line)); Box(Modifier.weight(1f), Alignment.Center) { MenuBtn(Lu.Ellipsis, "Player menu", listOf(block(Item("Add bookmark", Lu.BookmarkPlus) { Player.bookmark() }), block(Item("Up Next", Lu.ListMusic) { sheet = "queue" }, Item("Listening history", Lu.History) { sheet = "history" }, Item("Book page", Lu.Info) { close(); nav.open(bookScreen(b.id, b)) }), block(Item("Player settings", Lu.SlidersHorizontal) { sheet = "settings" }))) } }
+                Row(Modifier.width(98.dp).height(46.dp).clip(Pill).background(pal.round)) { DownloadHalf(b, Modifier.weight(1f)); Box(Modifier.width(1.dp).height(46.dp).background(pal.line)); Box(Modifier.weight(1f), Alignment.Center) { MenuBtn(Lu.Ellipsis, "Player menu", listOf(block(Item("Add bookmark", Lu.BookmarkPlus) { Player.bookmark() }, Item("Close player", Lu.X) { Player.close() }), block(Item("Up Next", Lu.ListMusic) { sheet = "queue" }, Item("Listening history", Lu.History) { sheet = "history" }, Item("Book page", Lu.Info) { close(); nav.open(bookScreen(b.id, b)) }), block(Item("Player settings", Lu.SlidersHorizontal) { sheet = "settings" }))) } }
             }
             if (wide) Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(.8f).fillMaxHeight().padding(12.dp), Alignment.Center) { Art(b) }; Column(Modifier.weight(1.2f), horizontalAlignment = Alignment.CenterHorizontally) { Titles(b); Progress(); Controls(); Bottom { sheet = it } } }
             else { Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) { Art(b) }; Titles(b); Progress(); Controls(); Bottom { sheet = it }; Spacer(Modifier.height(8.dp)) }
@@ -204,14 +209,36 @@ private fun Messages() {
 @Composable
 fun UpcomingCard(modifier: Modifier = Modifier) { val b = Player.upcoming ?: return; Row(modifier.fillMaxWidth().shadow(10.dp, CardShape).clip(CardShape).background(pal.card).border(1.dp, pal.line, CardShape).padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Thumb(b, 42.dp); Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Text("Next in ${Player.upcomingIn} seconds", style = T.small, color = pal.accent); Text(b.title, style = T.rowBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }; TextBtn("Cancel") { Player.cancelUpcoming() } } }
 
+/** A small step back, where a slip does no harm. */
+@Composable
+fun MiniBack() { val n = Prefs.skipBack.now(); Box(Modifier.size(48.dp).clip(Pill).clickable(onClickLabel = "Back $n seconds") { Player.back() }.semantics(true) { contentDescription = "Back $n seconds" }, Alignment.Center) { Ic(Lu.RotateCcw, null, pal.text, 26.dp); Text("$n", style = T.tiny.copy(fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold), color = pal.text) } }
+
 @Composable
 fun MiniPlayer(modifier: Modifier = Modifier, open: () -> Unit) {
     if (Player.upcoming != null) { UpcomingCard(modifier); return }
     val b = Player.book ?: return; val c = coverColour(b); val fill = if (c == null) lerpColor(pal.card, pal.accent, .12f) else if (pal.dark) lerpColor(c.deep(true), Color.Black, .15f) else c.deep(false)
-    Row(modifier.fillMaxWidth().shadow(6.dp, CardShape).clip(CardShape).background(fill).testTag("mini-player").clickable(onClickLabel = "Open player", onClick = open).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().swipeAway { Player.close() }.shadow(6.dp, CardShape).clip(CardShape).background(fill).testTag("mini-player").clickable(onClickLabel = "Open player", onClick = open).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Thumb(b, 42.dp); Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Text(b.title, style = T.rowBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(Player.line, style = T.small, color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        if (Player.loading) Box(Modifier.size(48.dp), Alignment.Center) { Busy(24.dp) } else IconBtn(if (Player.playing) Lu.Pause else Lu.Play, if (Player.playing) "Pause" else "Play") { Player.toggle() }; IconBtn(Lu.X, "Close player", size = 20.dp) { Player.close() }
+        MiniBack(); if (Player.loading) Box(Modifier.size(48.dp), Alignment.Center) { Busy(24.dp) } else IconBtn(if (Player.playing) Lu.Pause else Lu.Play, if (Player.playing) "Pause" else "Play") { Player.toggle() }
     }
+}
+
+/** The small player as it stands in the side bar. */
+@Composable
+fun SidePlayer(open: () -> Unit) {
+    val b = Player.book ?: return
+    Row(Modifier.swipeAway { Player.close() }.testTag("mini-player").height(50.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(36.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Open player", onClick = open).semantics { contentDescription = b.title }, Alignment.Center) { Thumb(b, 34.dp) }
+        Box(Modifier.width(40.dp).fillMaxHeight().clip(Pill).clickable(onClickLabel = if (Player.playing) "Pause" else "Play") { Player.toggle() }, Alignment.Center) { if (Player.loading) Busy(20.dp) else Ic(if (Player.playing) Lu.Pause else Lu.Play, if (Player.playing) "Pause" else "Play", size = 23.dp) }
+    }
+}
+
+/** Pushed down far enough, a thing goes away. */
+fun Modifier.swipeAway(away: () -> Unit): Modifier = composed {
+    var by by remember { mutableFloatStateOf(0f) }; val gone by rememberUpdatedState(away); val scope = rememberCoroutineScope()
+    offset { androidx.compose.ui.unit.IntOffset(0, by.toInt()) }.alpha((1f - by / 420f).coerceIn(.2f, 1f))
+        .semantics { customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Close player") { gone(); true }) }
+        .pointerInput(Unit) { fun end() { if (by > 44.dp.toPx()) { by = 0f; gone() } else scope.launch { androidx.compose.animation.core.animate(by, 0f) { v, _ -> by = v } } }; detectVerticalDragGestures(onDragEnd = ::end, onDragCancel = ::end) { c, d -> c.consume(); by = (by + d).coerceAtLeast(0f) } }
 }
 
 // Sheets

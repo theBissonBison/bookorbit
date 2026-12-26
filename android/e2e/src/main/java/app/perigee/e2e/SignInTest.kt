@@ -33,7 +33,7 @@ class SignInTest {
         Phone.stop(); Phone.open(); Phone.need("Downloads", 20.0); check(!Phone.has("Server address")) { "The app forgot the key" }
     }
     @Test fun e_signingOutAsksFirst() {
-        Phone.stop(); Phone.open(); Base.home(); Base.tab("More"); Phone.tap("@"); Phone.reach("Sign out"); Phone.tap("Sign out"); Phone.need("Sign out?")
+        Phone.stop(); Phone.open(); Base.home(); Base.tab("You"); Phone.tap("@"); Phone.reach("Sign out"); Phone.tap("Sign out"); Phone.need("Sign out?")
         Phone.tap("Cancel"); Phone.need("Account"); Phone.tap("Sign out"); Phone.need("Sign out?"); Phone.tap("Sign out"); Phone.need("Server address", 20.0)
         Base.signIn()
     }

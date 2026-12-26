@@ -73,6 +73,33 @@
         <activity-alias android:name=".IconBlue" android:enabled="true" android:exported="true" android:icon="@mipmap/ic_launcher_blue" android:roundIcon="@mipmap/ic_launcher_blue" android:targetActivity=".MainActivity">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>
+        <activity-alias android:name=".IconMatteNord" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_matte_nord" android:roundIcon="@mipmap/ic_launcher_matte_nord" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMatteSnow" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_matte_snow" android:roundIcon="@mipmap/ic_launcher_matte_snow" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMatteAurora" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_matte_aurora" android:roundIcon="@mipmap/ic_launcher_matte_aurora" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMatteGraphite" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_matte_graphite" android:roundIcon="@mipmap/ic_launcher_matte_graphite" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMatteSand" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_matte_sand" android:roundIcon="@mipmap/ic_launcher_matte_sand" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMatteForest" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_matte_forest" android:roundIcon="@mipmap/ic_launcher_matte_forest" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMatteWine" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_matte_wine" android:roundIcon="@mipmap/ic_launcher_matte_wine" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMatteOcean" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_matte_ocean" android:roundIcon="@mipmap/ic_launcher_matte_ocean" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconMatteInk" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_matte_ink" android:roundIcon="@mipmap/ic_launcher_matte_ink" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
         <activity-alias android:name=".IconGilded" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_gilded" android:roundIcon="@mipmap/ic_launcher_gilded" android:targetActivity=".MainActivity">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>

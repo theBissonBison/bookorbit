@@ -32,8 +32,8 @@ import kotlinx.coroutines.launch
 fun NotebookLink(b: Book) {
     val nav = LocalNav.current; var n by remember(b.id) { mutableStateOf<J?>(null) }
     LaunchedEffect(b.id) { if (Session.full) n = runCatching { Api.obj("/notebook/overview", "bookId" to b.id) }.getOrNull(); Bus.events.collect { if (it is Event.Marks) n = runCatching { Api.obj("/notebook/overview", "bookId" to b.id) }.getOrNull() ?: n } }
-    val o = n ?: return; val total = o.int("total"); if (total == 0 && !b.started && b.status?.finished != true) return
-    SectionTitle("Notebook"); Rows { LinkRow(if (total == 0) "Highlights and notes" else count(total, "entry", "entries"), if (total == 0) null else listOf(o.int("highlights") to "highlight", o.int("journal") to "journal entry", o.int("bookmarks") to "bookmark").filter { it.first > 0 }.joinToString(" · ") { (c, w) -> count(c, w, if (w == "journal entry") "journal entries" else "${w}s") }, Lu.NotebookPen) { nav.open(notebookScreen(b.id, b.title)) } }
+    val o = n ?: return; val total = o.int("total"); if (total == 0) return
+    SectionTitle("Notebook"); Rows { LinkRow(count(total, "entry", "entries"), listOf(o.int("highlights") to "highlight", o.int("journal") to "journal entry", o.int("bookmarks") to "bookmark").filter { it.first > 0 }.joinToString(" · ") { (c, w) -> count(c, w, if (w == "journal entry") "journal entries" else "${w}s") }, Lu.NotebookPen) { nav.open(notebookScreen(b.id, b.title)) } }
 }
 
 val mayBuild: Boolean get() = Session.can("library_generate_story_guide") || Session.can("library_generate_read_aloud")

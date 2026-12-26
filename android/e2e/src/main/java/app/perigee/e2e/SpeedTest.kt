@@ -34,7 +34,7 @@ class SpeedTest {
         Regex("TotalTime: (\\d+)").find(said)?.let { note(line, "$what, first picture", it.groupValues[1].toLong()) }
         try { until("Home with books", if (line == "dead") 20 else 60) { Phone.nodes().let { l -> l.any { "% complete" in it.text } && l.any { it.text == "Downloads" } } }; note(line, "$what, books on Home", SystemClock.uptimeMillis() - from) } catch (e: IllegalStateException) { if (line != "dead") throw e; note(line, "$what, books on Home (99999: not at all)", 99999) }
     }
-    private fun leave() { repeat(4) { if (Phone.has("Close book") || Phone.has("Shrink player") || Phone.has("Back")) { Phone.back(); Thread.sleep(500) } } }
+    private fun leave() { repeat(4) { if (Phone.has("Close book") || Phone.has("Shrink player") || Phone.exactly("Back")) { Phone.back(); Thread.sleep(500) } } }
     private fun heard(title: String, share: Double) {
         val id = Server.id(title); val m = Server.get("/audiobooks/$id/manifest"); val a = m.getJSONArray("assets").getJSONObject(0); val was = runCatching { Server.get("/audiobooks/$id/playback-state").optInt("revision") }.getOrDefault(0)
         Server.send("PUT", "/audiobooks/$id/playback-state", JSONObject().put("assetId", a.getString("assetId")).put("positionMs", (a.getLong("durationMs") * share).toLong()).put("capturedAt", java.time.Instant.ofEpochSecond(Server.now()).toString()).put("operationId", java.util.UUID.randomUUID().toString()).put("manifestRevision", m.getString("revision")).put("baseRevision", was))
@@ -72,7 +72,7 @@ class SpeedTest {
             Thread.sleep(2500); Phone.find("Pause", 5.0)?.let(::touch); Thread.sleep(600); leave()
         }
     }
-    @Test fun g_pagesOfBooks() { Assume.assumeTrue(given.getString("speed") == "yes"); line("away"); cold("away", "x"); Thread.sleep(2500); Phone.find("Close player", 2.0)?.let { touch(it); Thread.sleep(700) }; for (b in FRESH) { val n = Phone.reach(b); val from = SystemClock.uptimeMillis(); touch(n); until("The page of $b") { Phone.nodes().let { l -> l.any { it.id == "book-title" } && l.any { it.text == "PUBLISHED" } } }; note("away", "page of a book, first time here", SystemClock.uptimeMillis() - from); Thread.sleep(600); Phone.back(); Thread.sleep(700) } }
+    @Test fun g_pagesOfBooks() { Assume.assumeTrue(given.getString("speed") == "yes"); line("away"); cold("away", "x"); Thread.sleep(2500); if (Phone.all("mini-player").isNotEmpty()) Base.closePlayer(); for (b in FRESH) { val n = Phone.reach(b); val from = SystemClock.uptimeMillis(); touch(n); until("The page of $b") { Phone.nodes().let { l -> l.any { it.id == "book-title" } && l.any { it.text == "Published" } } }; note("away", "page of a book, first time here", SystemClock.uptimeMillis() - from); Thread.sleep(600); Phone.back(); Thread.sleep(700) } }
 
     private companion object {
         val EBOOKS = listOf("The Long Voyage", "Salt and Timber", "Harbour Lights")

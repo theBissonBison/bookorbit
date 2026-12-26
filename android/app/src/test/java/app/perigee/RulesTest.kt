@@ -27,6 +27,20 @@ class RulesTest {
     }
     @Test fun formats() { assertEquals(Kind.Ebook, kindOf("EPUB")); assertEquals(Kind.Audio, kindOf("m4b")); assertEquals(Kind.Comic, kindOf("cb7")); assertEquals(Kind.Pdf, kindOf("djvu")); assertEquals(Kind.None, kindOf(null)) }
     @Test fun statuses() { for (s in Status.entries) assertEquals(s, Status.of(s.key)); assertNull(Status.of("gone")) }
+    @Test fun aBookWithoutATitleIsCalledLikeItsFile() {
+        assertEquals("The Lost Harbour", Book.of(parseObj("""{"id":1,"title":null,"files":[{"id":2,"format":"epub","role":"content","filename":"The_Lost_Harbour.epub"}]}""")).title)
+        assertEquals("Vol. 2", fileTitle("a/b/Vol. 2.cbz")); assertEquals("Untitled", Book.of(parseObj("""{"id":1,"title":" ","files":[]}""")).title); assertEquals("Emma", Book.of(parseObj("""{"id":1,"title":"Emma","files":[{"id":2,"filename":"x.epub"}]}""")).title)
+    }
+    @Test fun coversFillRowsWithoutRunningOver() {
+        fun book(id: Int, square: Boolean) = Book.of(parseObj("""{"id":$id,"title":"B$id","coverAspectRatio":"${if (square) "1/1" else "2/3"}"}"""))
+        for (columns in 2..5) for (seed in 0..40) {
+            val r = java.util.Random(seed.toLong()); val books = List(37) { book(it + 1, r.nextInt(4) == 0) }; val s = app.perigee.ui.kit.ShelfRows(books, androidx.compose.ui.unit.Dp(379f), columns, "natural")
+            assertEquals(books.map { it.id }, s.rows.flatten().map { it.id }); assertTrue(s.rows.none { it.isEmpty() })
+            for (row in s.rows) if (row.size > 1) assertTrue("$columns columns: $row", row.sumOf { (s.tall.value * if (it.square) 1f else 2f / 3f).toDouble() } + 6 * (row.size - 1) <= 380)
+            // Halfway between a book, half as tall again as a column is wide, and an audiobook.
+            val column = (379f - 14 * (columns - 1)) / columns; assertTrue(s.tall.value in column * 1.1f..column * 1.26f)
+        }
+    }
     @Test fun aBookFromTheServer() {
         val b = Book.of(parseObj("""{"id":7,"title":" ","authors":[{"name":"Mara Ellison"}],"readingProgress":42.5,"readStatus":{"status":"reading"},"files":[{"id":1,"format":"M4B","role":"content","sizeBytes":5},{"id":2,"format":"epub","role":"primary","sizeBytes":9}]}"""))
         assertEquals("Untitled", b.title); assertEquals("Mara Ellison", b.author); assertTrue(b.started); assertEquals("epub", b.primary?.format); assertTrue(b.hasAudio)

@@ -149,18 +149,20 @@ fun TextBtn(text: String, modifier: Modifier = Modifier, icon: ImageVector? = nu
         if (trailing != null) { Spacer(Modifier.width(3.dp)); Ic(trailing, null, c, 16.dp) }
     }
 
-/** The one kind of heading. [trailing] stands at the right edge. */
+/** The one kind of heading. [trailing] stands at the right edge, with [line] a thin line leads to it. */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (RowScope.() -> Unit)? = null) =
+fun SectionTitle(text: String, modifier: Modifier = Modifier, line: Boolean = false, trailing: @Composable (RowScope.() -> Unit)? = null) =
     androidx.compose.ui.layout.Layout({
         Text(text, Modifier.semantics { heading() }, style = T.section, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically) { trailing?.invoke(this) }
+        if (line) Box(Modifier.height(1.dp).background(lerpColor(pal.line, pal.text2, .3f)))
     }, modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp).heightIn(min = 32.dp)) { m, c ->
         val gap = 12.dp.roundToPx(); val loose = c.copy(minWidth = 0, minHeight = 0)
         val end = m[1].measure(loose.copy(maxWidth = c.maxWidth * 3 / 5))
         val title = m[0].measure(loose.copy(maxWidth = (c.maxWidth - end.width - if (end.width > 0) gap else 0).coerceAtLeast(0)))
         val h = maxOf(title.height, end.height, c.minHeight)
-        layout(c.maxWidth, h) { title.placeRelative(0, (h - title.height) / 2); end.placeRelative(c.maxWidth - end.width, (h - end.height) / 2) }
+        val rule = m.getOrNull(2)?.let { r -> (c.maxWidth - title.width - end.width - gap * 2).takeIf { it > gap }?.let { w -> r.measure(androidx.compose.ui.unit.Constraints.fixedWidth(w)) } }
+        layout(c.maxWidth, h) { title.placeRelative(0, (h - title.height) / 2); end.placeRelative(c.maxWidth - end.width, (h - end.height) / 2); rule?.placeRelative(title.width + gap, (h - rule.height) / 2) }
     }
 
 /** "18 this month ›" */
@@ -344,14 +346,14 @@ fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float
     }
 
 @Composable
-fun Stepper(value: String, label: String? = null, modifier: Modifier = Modifier, minus: ImageVector = Lu.Minus, plus: ImageVector = Lu.Plus, canDown: Boolean = true, canUp: Boolean = true, big: Boolean = false, onDown: () -> Unit, onUp: () -> Unit) =
+fun Stepper(value: String, label: String? = null, modifier: Modifier = Modifier, minus: ImageVector = Lu.Minus, plus: ImageVector = Lu.Plus, canDown: Boolean = true, canUp: Boolean = true, big: Boolean = false, less: String = "Less", more: String = "More", onDown: () -> Unit, onUp: () -> Unit) =
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.quiet).defaultMinSize(minHeight = 54.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        IconBtn(minus, "Less", canDown, size = 20.dp, modifier = Modifier.padding(start = 8.dp), onClick = onDown)
+        IconBtn(minus, less, canDown, size = 20.dp, modifier = Modifier.padding(start = 8.dp), onClick = onDown)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, style = if (big) T.figure else T.row.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp))
             if (label != null) Text(label, style = T.small, color = pal.text2)
         }
-        IconBtn(plus, "More", canUp, size = 20.dp, modifier = Modifier.padding(end = 8.dp), onClick = onUp)
+        IconBtn(plus, more, canUp, size = 20.dp, modifier = Modifier.padding(end = 8.dp), onClick = onUp)
     }
 
 /** Jump straight to a value. */
@@ -490,7 +492,7 @@ private fun Star(fill: Float, size: Dp, color: Color) = Canvas(Modifier.size(siz
     drawContext.canvas.restore()
 }
 
-/** A ring that fills, for a score or a goal. */
+/** A ring that fills, for a score or a download. */
 @Composable
 fun Ring(value: Float, size: Dp, color: Color = pal.accent, back: Color = pal.quietOn, width: Dp = 3.dp, content: @Composable BoxScope.() -> Unit = {}) = Box(Modifier.size(size), Alignment.Center) {
     Canvas(Modifier.size(size)) {

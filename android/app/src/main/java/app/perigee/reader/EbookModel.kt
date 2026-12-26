@@ -82,7 +82,7 @@ private const val WEBVIEW = 99
 
 class EbookModel(override val book: Book, val source: BookFile, private val at: String?, val scope: CoroutineScope, private var heardUpTo: Double? = null) : Script, Print {
     override val file: Int get() = source.id
-    val prefs = ReaderPrefs("epub", source.id, EPUB_SERVER, EPUB_PHONE, Prefs.epubExtraDefaults)
+    val prefs = ReaderPrefs("epub", source.id, EPUB_SERVER, EPUB_PHONE, Prefs.epubExtraDefaults, everywhere = true)
     private val places = Places(book.id, source.id)
     val sitting = Sitting(book.id, source.id)
 

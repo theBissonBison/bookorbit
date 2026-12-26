@@ -1,5 +1,6 @@
 package app.perigee.ui.screens
 
+import app.perigee.system.IconChoice
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -94,19 +95,17 @@ private fun SettingsPage(e: Entry) {
     val epub = e.hold("epub") { ReaderPrefs("epub", 0, EPUB_SERVER, EPUB_PHONE, Prefs.epubExtraDefaults) }; val cbx = e.hold("cbx") { ReaderPrefs("cbx", 0, CBX_SERVER, EMPTY, Pref0) }
     LaunchedEffect(Unit) { epub.load(); cbx.load() }
     val user = Session.user.nowState(); val info = Session.info.nowState()
-    var requests by remember(user) { mutableStateOf(showRequests()) }
+    var requests by remember(user) { mutableStateOf(showRequests()) }; var storage by remember { mutableStateOf(false) }
     val voice = VoiceInfo.of(Prefs.voice.now())
-    val badges = listOf(Prefs.badgeProgress, Prefs.badgeFormat, Prefs.badgeRating, Prefs.badgeStatus, Prefs.badgeSeries, Prefs.badgeAudio).count { it.now() }
     val pdf = Prefs.pdfDefaults.now()
     Page("Settings", { nav.back() }) { item {
-        val off = Prefs.homeOff.now().size
         SectionTitle("Personalisation"); Rows {
-            LinkRow("Home screen", if (off == 0) "All sections" else "${homeOrder().size - off} of ${homeOrder().size} sections", Lu.House) { nav.open(homeSettingsScreen()) }; Line()
+            LinkRow("Home screen", icon = Lu.House) { nav.open(homeSettingsScreen()) }; Line()
             LinkRow("Appearance", "${when (Prefs.theme.now()) { "light" -> "Light"; "dark" -> "Dark"; else -> "System" }} · ${if (Prefs.wallpaper.now()) "Wallpaper" else finish(Prefs.finish.now()).name}", Lu.Palette) { nav.open(appearanceScreen()) }; Line()
-            LinkRow("Book covers", when (badges) { 6 -> "All badges"; 0 -> "No badges"; else -> count(badges, "badge") }, Lu.BookImage) { nav.open(coversScreen()) }
+            LinkRow("Book covers", icon = Lu.BookImage) { nav.open(coversScreen()) }
         }
         SectionTitle("Library"); Rows {
-            ToggleRow("Community ratings", Prefs.communityRatings.now(), "Ratings from other sites on book pages") { Prefs.communityRatings.value = it }; Line()
+            ToggleRow("Community ratings", Prefs.communityRatings.now()) { Prefs.communityRatings.value = it }; Line()
             ToggleRow("Show book requests", requests) { v -> requests = v; scope.launch { try { Account.save(jo("showBookRequests" to v)) } catch (x: Exception) { requests = !v; Toasts.show(x.say()) } } }
         }
         SectionTitle("Reading and audio"); Rows {
@@ -118,10 +117,11 @@ private fun SettingsPage(e: Entry) {
         SectionTitle("Every reader"); Rows {
             val turn = Prefs.pageTurn.now()
             DropdownRow("Page turns", TURNS, turn) { Prefs.pageTurn.value = it }; Line()
-            ToggleRow("Keep screen on", Prefs.keepAwake.now(), "Until ten minutes pass without a touch") { Prefs.keepAwake.value = it }; Line()
+            ToggleRow("Keep screen on", Prefs.keepAwake.now()) { Prefs.keepAwake.value = it }; Line()
             DropdownRow("Screen orientation", ORIENTATIONS, Prefs.orientation.now()) { Prefs.orientation.value = it }
         }
         SectionTitle("Downloads"); Rows {
+            val stored = Downloads.all.nowState().values.filter { it.stored }; LinkRow("Storage", icon = null, value = bytes(stored.sumOf { it.size })) { storage = true }; Line()
             ToggleRow("Download over mobile data", Prefs.downloadMobile.now()) { Prefs.downloadMobile.value = it; Downloads.schedule(true) }; Line()
             var kept by remember { mutableStateOf<Long?>(null) }; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { kept = withContext(Dispatchers.IO) { Ahead.size() } }
             ToggleRow("Prepare books", Prefs.getReady.now(), "Loads what you're reading ahead of time, on Wi-Fi") { Prefs.getReady.value = it; if (!it) Ahead.stop() }; Line()
@@ -130,13 +130,14 @@ private fun SettingsPage(e: Entry) {
             ToggleRow("Download books when opened", auto) { Prefs.autoDownload.value = it }; Line(); ToggleRow("Include audiobooks", Prefs.autoAudio.now(), enabled = auto) { Prefs.autoAudio.value = it }; Line(); ToggleRow("Remove when finished", Prefs.autoRemove.now(), "Only those downloaded by opening them", enabled = auto) { Prefs.autoRemove.value = it }
         }
         SectionTitle("Uploads"); Rows { ToggleRow("Upload over mobile data", Prefs.uploadMobile.now()) { Prefs.uploadMobile.value = it; Uploads.schedule(true) } }
-        SectionTitle("AI"); Rows { LinkRow("Photo scans", SCANS.first { it.first == Prefs.photoScans.now() }.second, Lu.Camera) { nav.open(photoScansScreen()) }; Line(); LinkRow("Reading help", if (Help.on && Prefs.readingHelp.now()) "Your server's AI" else "Off", Lu.MessageCircle) { nav.open(readingHelpScreen()) } }
-        SectionTitle("Support"); Rows { ExternalRow("Feedback and support", "Opens a public GitHub issue. Leave out passwords and keys.", Lu.MessageCircle) { browse(context, ISSUES) } }
+        SectionTitle("AI"); Rows { LinkRow("Photo scans", icon = Lu.Camera) { nav.open(photoScansScreen()) }; Line(); LinkRow("Reading help", icon = Lu.MessageCircle) { nav.open(readingHelpScreen()) } }
+        SectionTitle("Support"); Rows { ExternalRow("Feedback and support", icon = Lu.MessageCircle) { browse(context, ISSUES) } }
         SectionTitle("About"); Rows {
             LinkRow("Perigee", "Build ${BuildConfig.VERSION_CODE}", Lu.Orbit, BuildConfig.VERSION_NAME) { nav.open(aboutScreen()) }; Line()
             CardRow("BookOrbit server", Server.current.nowState()?.label, Lu.Server, "v${info.str("version").removePrefix("v")}"); if (info.b("updateAvailable")) { Line(); LinkRow("BookOrbit ${info.str("latestVersion").removePrefix("v")} is out", "What's new", Lu.Rocket) { nav.open(releaseNotesScreen()) } }
         }
     } }
+    if (storage) StorageSheet(Downloads.all.nowState().values.filter { it.stored }) { storage = false }
 }
 /** Comics keep nothing on the phone that the server does not know. */
 internal val Pref0 by lazy { Prefs.none }
@@ -144,18 +145,20 @@ internal val Pref0 by lazy { Prefs.none }
 // Appearance
 
 fun appearanceScreen(): Screen = Screen("appearance") { e ->
-    val nav = LocalNav.current; val context = LocalContext.current; var part by e.hold("part") { mutableStateOf("theme") }
+    val nav = LocalNav.current; val context = LocalContext.current; var all by e.hold("all") { mutableStateOf(false) }
     Page("Appearance", { nav.back() }) { item {
-        Segmented(listOf(Seg("theme", "Theme"), Seg("icon", "App icon"), Seg("finish", "Colours")), part) { part = it }; Gap(18.dp)
-        when (part) {
-            "theme" -> { Segmented(listOf(Seg("system", "System", Lu.SunMoon), Seg("light", "Light", Lu.Sun), Seg("dark", "Dark", Lu.Moon)), Prefs.theme.now()) { Prefs.theme.value = it } }
-            "icon" -> { val now = Prefs.appIcon.now(); Grid3(ICONS) { i -> PickCard(i.id == now, i.name, onPick = { Prefs.appIcon.value = i.id; useIcon(context, i.id); Toasts.show("The icon changes in a moment") }) { AppIconArt(i.id, 66.dp) } } }
-            else -> {
-                val now = finish(Prefs.finish.now()); val wall = Prefs.wallpaper.now()
-                Grid3(FINISHES) { f -> PickCard(!wall && f.id == now.id, f.name, onPick = { Prefs.wallpaper.value = false; Prefs.finish.value = f.id }) { FinishArt(f.metalColour, f.groundColour) } }
-                if (wallpaperColours) { Gap(8.dp); Rows { ToggleRow("Use wallpaper colours", wall) { Prefs.wallpaper.value = it } } }
-            }
-        }
+        Segmented(listOf(Seg("system", "System", Lu.SunMoon), Seg("light", "Light", Lu.Sun), Seg("dark", "Dark", Lu.Moon)), Prefs.theme.now()) { Prefs.theme.value = it }
+        val now = finish(Prefs.finish.now()); val wall = Prefs.wallpaper.now()
+        SectionTitle("Colours")
+        // The first two rows are enough for most. The one in use is always among them.
+        val few = remember { FINISHES.take(6).let { f -> if (now in f) f else f.take(5) + now } }
+        Grid3(if (all) FINISHES else few) { f -> PickCard(!wall && f.id == now.id, f.name, onPick = { Prefs.wallpaper.value = false; Prefs.finish.value = f.id }) { FinishArt(f.metalColour, f.groundColour) } }
+        TextBtn(if (all) "Show fewer" else "All ${FINISHES.size} colours", Modifier.fillMaxWidth()) { all = !all }
+        if (wallpaperColours) Rows { ToggleRow("Use wallpaper colours", wall) { Prefs.wallpaper.value = it } }
+        val icon = Prefs.appIcon.now()
+        @Composable fun Icons(l: List<IconChoice>) = Grid3(l) { i -> PickCard(i.id == icon, i.name, onPick = { Prefs.appIcon.value = i.id; useIcon(context, i.id); Toasts.show("The icon changes in a moment") }) { AppIconArt(i.id, 66.dp) } }
+        SectionTitle("App icon, matte"); Icons(ICONS.filter { it.matte })
+        SectionTitle("App icon, glossy"); Icons(ICONS.filter { !it.matte })
     } }
 }
 
@@ -179,7 +182,7 @@ fun coversScreen(): Screen = Screen("covers") { e ->
     val toggles = listOf(Triple(Prefs.badgeProgress, "Progress bar", null), Triple(Prefs.badgeFormat, "File format", "Not shown for EPUB"), Triple(Prefs.badgeRating, "Rating", null), Triple(Prefs.badgeStatus, "Read status", null), Triple(Prefs.badgeSeries, "Series number", null), Triple(Prefs.badgeAudio, "Audiobook", null))
     toggles.forEach { it.first.now() }
     Page("Book covers", { nav.back() }) { item {
-        SectionTitle("Preview"); Body { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { val l = books.data.orEmpty(); repeat(3) { i -> Box(Modifier.weight(1f)) { l.getOrNull(i)?.let { Cover(it, Modifier.fillMaxWidth()) } ?: Box(Modifier.fillMaxWidth().aspectRatio(.66f).background(pal.quiet, RoundedCornerShape(10.dp))) } } } }
+        SectionTitle("Preview"); Body { val l = books.data.orEmpty(); if (l.isEmpty()) Spacer(Modifier.height(146.dp)) else { val w = LocalPageWidth.current - 32.dp; val rows = shelfRows(l, w, across(w, 3)); rows.Row(rows.rows[0]) { b, tall -> Cover(b, tall = tall) } } }
         SectionTitle("Cover style"); Segmented(COVER_STYLES.map { Seg(it.first, it.second) }, style) { Prefs.coverStyle.value = it }
         SectionTitle("Books without a cover")
         Rows { ToggleRow("Same as in the web app", match, PLACEHOLDERS.nameOf(web)) { Prefs.matchWeb.value = it; if (!it) Prefs.placeholder.value = web } }; Gap()
@@ -201,7 +204,7 @@ fun ebookSettingsScreen(): Screen = Screen("ebook-settings") { e ->
     val dark = when (p.s("mode")) { "light" -> false; "dark" -> true; else -> isDark() }
     Page("Ebook reader", { nav.back() }, header = { Preview(p, dark) }) { item {
         val size = p.n("fontSize")?.toInt() ?: 16
-        Gap(); Body { Stepper("$size", "Text size", canDown = size > 6, canUp = size < 32, onDown = { p.set("fontSize", size - 1) }, onUp = { p.set("fontSize", size + 1) }) }
+        Gap(); Body { Stepper("$size", "Text size", canDown = size > 6, canUp = size < 32, less = "Smaller text", more = "Larger text", onDown = { p.set("fontSize", size - 1) }, onUp = { p.set("fontSize", size + 1) }) }
         SectionTitle("Font"); Rows { LinkRow("Family", null, value = p.s("fontFamily").let { f -> families.firstOrNull { it.first == f }?.second ?: fontName(null, f) }) { fonts = true } }
         SectionTitle("Appearance"); Body {
             Segmented(listOf(Seg("auto", "Auto", Lu.Contrast), Seg("light", "Light", Lu.Sun), Seg("dark", "Dark", Lu.Moon)), p.s("mode"), quiet = true) { p.set("mode", it); if (it != "auto") p.set("isDark", it == "dark") }

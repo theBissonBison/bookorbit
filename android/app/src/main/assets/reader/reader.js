@@ -205,7 +205,20 @@ const sendSelection = (doc) => {
   post('selection', { text: s.toString(), cfi: view.getCFI(index, range), index, left: Math.min(...rects.map((r) => r.x)), right: Math.max(...rects.map((r) => r.x + r.w)), top: Math.min(...rects.map((r) => r.y)), bottom: Math.max(...rects.map((r) => r.y + r.h)), sentence: sentenceAt(doc, range), context: contextOf(doc, range) })
 }
 const sentenceAt = (doc, range) => segmentText(doc).findIndex((s) => { try { const r = rangeOf(doc, s); return r.compareBoundaryPoints(Range.START_TO_END, range) > 0 } catch { return false } })
-const contextOf = (doc, range) => { const i = sentenceAt(doc, range); return i < 0 ? '' : segmentText(doc)[i].text }
+/** The passage around a selection: its paragraph, or in a long one the sentence with those beside it. */
+const contextOf = (doc, range) => {
+  const all = segmentText(doc), i = sentenceAt(doc, range)
+  if (i < 0) return ''
+  const at = all[i].paragraph
+  let from = i, to = i, size = all[i].text.length
+  const fits = (s) => s && s.paragraph === at && size + s.text.length < 420
+  for (let more = true; more;) {
+    more = false
+    if (fits(all[from - 1])) { size += all[--from].text.length + 1; more = true }
+    if (fits(all[to + 1])) { size += all[++to].text.length + 1; more = true }
+  }
+  return all.slice(from, to + 1).map((s) => s.text.replace(/\s+/g, ' ')).join(' ')
+}
 
 const attach = (doc) => {
   let timer, moved = false

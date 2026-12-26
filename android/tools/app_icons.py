@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the app's launcher icons: an open book with a moon at the closest point of its orbit. Seven colour sets.
+"""Draws the app's launcher icons: an open book with a moon at the closest point of its orbit. Seven glossy sets and nine matte ones.
 
 Usage: app_icons.py <res folder>
 """
@@ -29,6 +29,25 @@ for name, (a, b, pages, orbit, moon) in SETS.items():
     stars = "".join(f'<path android:pathData="M{x} {y}h0.01" android:strokeColor="#{o}FFFFFF" android:strokeWidth="{w}" android:strokeLineCap="round"/>' for x, y, w, o in [(24, 28, 1.6, "CC"), (38, 20, 1.1, "99"), (88, 48, 1.4, "AA"), (82, 84, 1.7, "BB"), (52, 92, 1.1, "88"), (18, 50, 1.0, "88"), (60, 16, 1.3, "AA"), (92, 66, 1.0, "77")])
     write(f"drawable/ic_bg_{name}.xml", vector(108, ground + "\n" + stars)); write(f"drawable/ic_fg_{name}.xml", vector(108, book(pages, orbit, moon)))
     write(f"mipmap-anydpi/ic_launcher_{name}.xml", f'<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_bg_{name}"/><foreground android:drawable="@drawable/ic_fg_{name}"/><monochrome android:drawable="@drawable/ic_mono"/></adaptive-icon>\n')
+# Matte: flat colours and thick round lines, no shading.
+MATTE = {  # ground; book and orbit; ribbon; moon
+    "matteNord": ("#2E3440", "#88C0D0", "#81A1C1", "#EBCB8B"), "matteSnow": ("#ECEFF4", "#5E81AC", "#88C0D0", "#D08770"), "matteAurora": ("#3B4252", "#A3BE8C", "#B48EAD", "#EBCB8B"),
+    "matteGraphite": ("#1E1F22", "#D5D8DD", "#7D828B", "#E0A45C"), "matteSand": ("#2B2418", "#D9BE8A", "#A9825A", "#F0E2BE"), "matteForest": ("#1E2B25", "#8DBE9B", "#5F8F74", "#E9CF87"),
+    "matteWine": ("#2E1A22", "#D88C9A", "#A2596C", "#F0C9A0"), "matteOcean": ("#13283A", "#7FB6DE", "#4C82AE", "#F2C879"), "matteInk": ("#000000", "#FFFFFF", "#6E7681", "#FFFFFF"),
+}
+def matte(lines, ribbon, moon):
+    stroke = lambda d, w: f'<path android:pathData="{d}" android:strokeColor="{lines}" android:strokeWidth="{w}" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>'
+    return f'''<group android:translateX="22" android:translateY="22.5">
+<path android:pathData="M40.5 20.5h9v16.5l-4.5-3.8l-4.5 3.8z" android:fillColor="{ribbon}"/>
+{stroke("M32 25.5c-5.5-4.2-13.5-5.6-22-4.8v26c8.500-.8 16.500.6 22 4.8c5.500-4.200 13.500-5.600 22-4.8v-26c-8.500-.8-16.500.6-22 4.8zM32 25.5v26", 5)}
+{stroke("M12.500 11.500c6.500-5.600 15.500-7 23.500-4.300", 2.75)}
+<path android:pathData="M39.300 9.700a5.700 5.700 0 1 0 11.400 0a5.700 5.700 0 1 0 -11.400 0" android:fillColor="{moon}"/>
+</group>'''
+for name, (ground, lines, ribbon, moon) in MATTE.items():
+    file = "matte_" + name[5:].lower()
+    write(f"drawable/ic_bg_{file}.xml", vector(108, f'<path android:pathData="M0 0h108v108H0z" android:fillColor="{ground}"/>')); write(f"drawable/ic_fg_{file}.xml", vector(108, matte(lines, ribbon, moon)))
+    write(f"mipmap-anydpi/ic_launcher_{file}.xml", f'<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_bg_{file}"/><foreground android:drawable="@drawable/ic_fg_{file}"/><monochrome android:drawable="@drawable/ic_mono_matte"/></adaptive-icon>\n')
+write("drawable/ic_mono_matte.xml", vector(108, matte("#FFFFFF", "#99FFFFFF", "#FFFFFF")))
 write("drawable/ic_mono.xml", vector(108, book("#FFFFFF", "#FFFFFF", "#FFFFFF")))
 n = lambda d, extra: f'<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:pathData="{d}" {extra}/></vector>\n'
 line = 'android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"'

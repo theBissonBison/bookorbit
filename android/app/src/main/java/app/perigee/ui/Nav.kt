@@ -27,7 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Tab(val label: String, val icon: ImageVector) { Home("Home", Lu.House), Library("Library", Lu.Library), Downloads("Downloads", Lu.Download), Search("Search", Lu.Search), More("More", Lu.Ellipsis) }
+enum class Tab(val label: String, val icon: ImageVector) { Home("Home", Lu.House), Library("Library", Lu.Library), Downloads("Downloads", Lu.Download), Search("Search", Lu.Search), You("You", Lu.CircleUser) }
 
 /** A screen. Its [content] is drawn while it is on top of its tab. Full-screen ones hide the bottom bar. */
 @Stable
@@ -46,6 +46,8 @@ class Entry(val screen: Screen) {
 
     private companion object { var next = 0 }
 }
+
+private const val MEMORY = 10 * 60_000L
 
 /** Five tabs, each with its own stack of pages. */
 @Stable
@@ -70,16 +72,24 @@ class Nav(private val roots: Map<Tab, Screen>) {
         stack.removeAt(stack.lastIndex).close()
         return true
     }
+    /** When a tab was last looked at. After ten minutes it starts at its first page again, and Home always does. */
+    private val left = HashMap<Tab, Long>()
+    private fun leave() { left[tab] = android.os.SystemClock.elapsedRealtime() }
+    private fun shut(t: Tab) { val s = stacks.getValue(t); while (s.size > 1) s.removeAt(s.lastIndex).close() }
     fun select(t: Tab) {
         if (t == tab) {
             direction = -1
-            while (stack.size > 1) stack.removeAt(stack.lastIndex).close()
+            shut(t)
             again[t] = (again[t] ?: 0) + 1
-        } else { direction = 0; tab = t }
+        } else {
+            direction = 0; leave()
+            if (t == Tab.Home || android.os.SystemClock.elapsedRealtime() - (left[t] ?: 0) > MEMORY) shut(t)
+            tab = t
+        }
     }
     /** Shows a page inside a tab, from a notification or a shortcut. */
     fun show(t: Tab, screen: Screen? = null) {
-        direction = 0
+        direction = 0; if (t != tab) leave()
         tab = t
         if (screen != null) stack += Entry(screen)
     }
