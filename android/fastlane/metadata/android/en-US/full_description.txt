@@ -1,0 +1,36 @@
+Perigee brings the books on your own BookOrbit server to your phone: ebooks, PDFs, comics and audiobooks, with or without a connection.
+
+You need a BookOrbit server that you or somebody you know runs. Perigee contains no books, sells no books and has no server of its own. It is an independent app. It is not made, supported or approved by the BookOrbit project.
+
+READ
+• Ebooks, PDFs and comics, with your place kept on the server
+• Fonts, colours, spacing and margins to your liking
+• Highlights, notes and bookmarks
+• Look up words in a dictionary
+• Have a book read aloud
+
+LISTEN
+• Audiobooks with chapters, speed, bookmarks and a sleep timer
+• Small steps back and forward, and by chapter
+• Android Auto: go on with your book, choose a chapter or start another one
+• Controls on the lock screen, in the notification and on your headphones
+
+WITHOUT A CONNECTION
+• Download books for the train or the plane
+• What you do offline is sent to your server later
+
+YOUR LIBRARY
+• Search and filter by author, series, genre and more
+• Collections, ratings and reading status
+• Your reading history and a yearly goal
+• Add books from your phone
+
+PRIVATE
+• No ads, no tracking, no statistics, no crash reports
+• The app talks only to your server
+• Open source under the AGPL-3.0
+
+WHAT YOUR SERVER NEEDS
+Some features need a server that gives an API key full access. On other servers the app hides what the server does not allow. The project page explains the difference.
+
+Source code and help: https://github.com/theBissonBison/bookorbit/tree/main/android

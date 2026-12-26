@@ -21,8 +21,8 @@ android {
         minSdk = 26
         // 37 brings a permission for the home network, which many servers are on. Raise this together with asking for it.
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // A build with the address filled in: ./gradlew assembleRelease -PserverUrl=https://books.example.com
         buildConfigField("String", "SERVER_URL", "\"${providers.gradleProperty("serverUrl").getOrElse("")}\"")
@@ -53,7 +53,8 @@ android {
 
     splits {
         abi {
-            isEnable = true
+            // Google Play takes one bundle and makes the parts itself.
+            isEnable = gradle.startParameter.taskNames.none { it.contains("bundle", ignoreCase = true) }
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = true

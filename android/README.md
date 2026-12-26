@@ -192,6 +192,14 @@ Without that file the build uses the debug key of the computer it runs on. Such 
 
 For an update, raise `versionCode` and `versionName` in `app/build.gradle.kts` first.
 
+## Google Play
+
+`./gradlew :app:bundleRelease` makes the bundle that Google Play takes: `app/build/outputs/bundle/release/app-release.aab`. It needs the same signing
+file as the apps. Google signs what it hands out with a key of its own, unless this key is given to it when the
+app is set up there. With a key of its own, a phone that has an app from here must uninstall it once before it can take the one from Google Play. Each upload needs a higher `versionCode`.
+
+The texts and pictures of the listing are in `fastlane/metadata/android`, the privacy policy is [PRIVACY.md](PRIVACY.md).
+
 ## Testing
 
 | Tests | What they need | Command |
