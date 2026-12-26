@@ -111,7 +111,7 @@ object Speech {
             if (state == Player.STATE_ENDED && active) { if (queued >= sentences.lastIndex && sentence >= sentences.lastIndex) nextAfterEnd() else { loading = true } }
             face.changed()
         }
-        override fun onPlayerError(e: PlaybackException) { Toasts.show("The voice stopped: this part could not be played"); loading = false }
+        override fun onPlayerError(e: PlaybackException) { Toasts.show("The voice stopped: this part could not be played"); loading = false; exo.pause(); face.changed() }
     }
 
     private fun moved(i: Int) {
@@ -225,7 +225,7 @@ object Speech {
 
     fun toggle() = if (playing) pause() else resume()
     fun pause() { if (active) exo.pause() }
-    fun resume() { if (!active) return; app.perigee.audio.Player.pause(); PlaybackService.show(face); if (exo.mediaItemCount == 0) go(chapter, sentence) else exo.play() }
+    fun resume() { if (!active) return; app.perigee.audio.Player.pause(); PlaybackService.show(face); if (exo.mediaItemCount == 0 || exo.playbackState == Player.STATE_IDLE) go(chapter, sentence) else exo.play() }
     fun jump(to: Int) { val i = to.coerceIn(0, (sentences.size - 1).coerceAtLeast(0)); val here = (0 until exo.mediaItemCount).firstOrNull { exo.getMediaItemAt(it).mediaId == "$i" }; if (here != null) { exo.seekTo(here, 0); exo.play() } else go(chapter, i) }
     fun next() { if (sentence >= sentences.lastIndex) nextChapter() else jump(sentence + 1) }
     fun previous() { if (sentence == 0 && chapter > 0) previousChapter() else jump(sentence - 1) }

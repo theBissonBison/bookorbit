@@ -2,8 +2,13 @@ package app.perigee.audio
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -28,7 +33,10 @@ import app.perigee.work.Notes
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
 
 /** Keeps playing with the screen off, shows the controls in the notification, and answers headphones and Android Auto. */
 @OptIn(UnstableApi::class)
@@ -63,6 +71,49 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onGetSession(info: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int { val result = super.onStartCommand(intent, flags, startId); newest = startId; keepPromise(intent); return result }
+
+    private var promise: Job? = null
+    private var newest = 0
+    /** True while the book to go on with is looked for. */
+    private var looking = false
+
+    /**
+     * "Play" on a headset starts the service with a promise to Android: a notification within seconds. The player shows one once it plays.
+     * With nothing to go on with, or a book that can't be opened, nobody would, and Android ends the app for it. So one is shown then
+     * as well, and the service stops.
+     */
+    private fun keepPromise(intent: Intent?) {
+        val player = app.perigee.audio.Player
+        val key = intent?.let { IntentCompat.getParcelableExtra(it, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) }?.keyCode
+        // Other buttons only start it this way when nothing is loaded.
+        if (isPlaybackOngoing || promise?.isActive == true || key !in PLAY && (player.book != null || Speech.active)) return
+        promise = AppScope.launch {
+            var shown = false; var waited = 0; var idle = 0
+            while (waited < 60_000) {
+                delay(250); waited += 250
+                if (it !== this@PlaybackService || isPlaybackOngoing) return@launch
+                if (waited < 3000) continue
+                if (!shown) { shown = true; hold() }
+                // Between a book that is there and the player's own notification lies a moment.
+                idle = if (looking || player.loading || Speech.loading || session?.player?.playWhenReady == true) 0 else idle + 1
+                if (idle > 3) break
+            }
+            val empty = player.book == null && !Speech.active
+            ServiceCompat.stopForeground(this@PlaybackService, if (empty) ServiceCompat.STOP_FOREGROUND_REMOVE else ServiceCompat.STOP_FOREGROUND_DETACH)
+            // By number: a start that is on its way right now brings a promise of its own, and must still be answered.
+            if (empty) stopSelf(newest) else triggerNotificationUpdate()
+        }
+    }
+
+    /** Stands in for the player's notification, under the same number, so that one replaces the other. */
+    private fun hold() {
+        Notes.channels(this)
+        val note = NotificationCompat.Builder(this, Notes.PLAYBACK).setSmallIcon(R.drawable.ic_note).setContentTitle(getString(R.string.app_name)).setContentText("Looking for your audiobook").setContentIntent(Notes.open(this, "home")).setSilent(true).build()
+        // It is refused when nobody asked for it, and then there was no promise either.
+        try { ServiceCompat.startForeground(this, DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) } catch (_: IllegalStateException) { } catch (_: SecurityException) { }
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) { if (session?.player?.playWhenReady != true) stopSelf() }
 
     override fun onDestroy() {
@@ -74,6 +125,7 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         private var it: PlaybackService? = null
+        private val PLAY = setOf(KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK)
         private var wanted: Player = app.perigee.audio.Player.face
         private val PREVIOUS = SessionCommand("app.perigee.PREVIOUS_CHAPTER", Bundle.EMPTY)
         private val NEXT = SessionCommand("app.perigee.NEXT_CHAPTER", Bundle.EMPTY)
@@ -157,7 +209,8 @@ class PlaybackService : MediaLibraryService() {
 
         /** "Play" from a car or a headset, however long ago the book was stopped. */
         override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = AppScope.future {
-            val id = Shelf.last() ?: throw UnsupportedOperationException("Nothing to go on with")
+            it?.looking = true
+            val id = try { Shelf.last() } finally { it?.looking = false } ?: throw UnsupportedOperationException("Nothing to go on with")
             MediaSession.MediaItemsWithStartPosition(ImmutableList.of(Shelf.row(id)), 0, 0)
         }
     }

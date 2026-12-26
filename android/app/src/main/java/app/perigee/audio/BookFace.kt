@@ -44,7 +44,8 @@ class BookFace(private val exo: ExoPlayer) : SimpleBasePlayer(Looper.getMainLoop
         val length = if (whole) p.total else chapter?.length ?: p.total
         return state.setPlaylist(items(book)).setCurrentMediaItemIndex(if (whole) 0 else p.chapter).setPlaylistMetadata(MediaMetadata.Builder().setTitle(book.title).build())
             .setPlaybackState(if (p.loading) Player.STATE_BUFFERING else when (exo.playbackState) { Player.STATE_IDLE -> Player.STATE_READY; Player.STATE_ENDED -> Player.STATE_READY; else -> exo.playbackState })
-            .setPlayWhenReady(exo.playWhenReady && exo.playbackState != Player.STATE_ENDED, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            // After an error the player is idle and still wants to play. To a car or a headset that would look like playing in silence.
+            .setPlayWhenReady(exo.playWhenReady && exo.playbackState != Player.STATE_ENDED && (exo.playbackState != Player.STATE_IDLE || p.loading), Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackSuppressionReason(exo.playbackSuppressionReason).setPlaybackParameters(PlaybackParameters(p.speed))
             .setContentPositionMs((p.position - from).coerceIn(0, maxOf(length, 0))).build()
     }
