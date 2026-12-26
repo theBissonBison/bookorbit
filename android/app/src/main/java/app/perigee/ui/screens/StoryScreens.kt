@@ -13,10 +13,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -99,7 +97,7 @@ fun Answer(key: Any, make: () -> Flow<String>) {
     LaunchedEffect(key, turn) { busy = true; problem = null; try { make().collect { text = it }; if (text.isBlank()) problem = "No answer came back." } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e.say() }; busy = false }
     Column(Modifier.fillMaxWidth()) {
         if (text.isNotBlank()) Text(text, style = T.body.copy(fontSize = 16.sp, lineHeight = 24.sp))
-        if (busy && text.isBlank()) Loading("Reading what you've read")
+        if (busy && text.isBlank()) Loading("Writing")
         problem?.let { Notice(it, Lu.CircleAlert, action = "Try again", onAction = { turn++ }) }
     }
 }
@@ -113,27 +111,27 @@ fun ReadingHelpSheet(m: EbookModel, kind: String, s: Selected?, onClose: () -> U
     if (ok == null) return
     when {
         kind == "recap" -> Sheet(onClose, "Previously in ${m.book.title}", tall = true, footer = { Box(Modifier.padding(16.dp)) { PrimaryBtn("Continue reading", Modifier.fillMaxWidth(), Lu.BookOpen, onClick = onClose) } }) {
-            SectionTitle("The story so far"); Answer("note") { Help.ask(m, "recap-note") }
+            SectionTitle("So far"); Answer("note") { Help.ask(m, "recap-note") }
             SectionTitle("Where you stopped"); Answer("stop") { Help.ask(m, "recap-stop") }
         }
-        kind.startsWith("question:") -> { val q = kind.removePrefix("question:"); var careful by remember { mutableStateOf(false) }; Sheet(onClose, "Ask the Book", m.book.title, tall = true) { Text(q, style = T.section); Gap(); Answer(careful) { Help.ask(m, "question", question = q, careful = careful) }; if (Help.careful && !careful) TextBtn("Ask more carefully", icon = Lu.Sparkles) { careful = true }; Footnote("Only the pages you've read were used.") } }
+        kind.startsWith("question:") -> { val q = kind.removePrefix("question:"); var careful by remember { mutableStateOf(false) }; Sheet(onClose, "Ask about the book", m.book.title, tall = true) { Text(q, style = T.section); Gap(); Answer(careful) { Help.ask(m, "question", question = q, careful = careful) }; if (Help.careful && !careful) TextBtn("Ask more carefully", icon = Lu.Search) { careful = true }; Footnote("Written by AI from the pages you've read") } }
         else -> {
             val term = s?.text.orEmpty()
             var scope by remember { mutableStateOf("book") }
             var careful by remember { mutableStateOf(false) }
             Sheet(onClose, if (term.length > 40) "Explain" else term, m.book.title, tall = true) {
                 Segmented(listOf(Seg("book", "Book"), Seg("chapter", "This chapter")), scope) { scope = it }; Gap(16.dp)
-                if (term.length > 40) { Card(pad = PaddingValues(14.dp)) { Text(term, style = T.body.copy(fontFamily = FontFamily.Serif), maxLines = 6) }; Gap() }
+                if (term.length > 40) { Body { Text(term, style = T.body.copy(fontFamily = FontFamily.Serif), maxLines = 6) }; Gap() }
                 val about = remember(term) { if (term.length <= 120) emptyList() else Names.find(listOf(term, term, term)).map { it.first } }
                 Answer(scope to careful) { if (term.length <= 120) Help.ask(m, "term", term = term, scope = scope, careful = careful) else Help.ask(m, "question", question = "What does this passage mean: ${term.take(230)}", scope = scope, careful = careful, about = about) }
-                Gap(); if (Help.careful && !careful) OutlineBtn("Ask more carefully", Modifier.fillMaxWidth(), Lu.Sparkles) { careful = true }
-                Footnote("Written by your server's AI from the pages you've read.")
+                Gap(); if (Help.careful && !careful) OutlineBtn("Ask more carefully", Modifier.fillMaxWidth(), Lu.Search) { careful = true }
+                Footnote("Written by AI from the pages you've read")
             }
         }
     }
 }
 
-// Constellations
+// Characters and places
 
 private val TABS = listOf("person" to "People", "place" to "Places", "term" to "Terms")
 private val SORTS_STORY = listOf("mentions" to "Most mentioned", "first" to "Order of appearance", "name" to "Name", "recent" to "Recently mentioned")
@@ -158,7 +156,7 @@ fun ConstellationsSheet(m: EbookModel, onClose: () -> Unit, onAsk: (String) -> U
     val page = st.here
     fun onPage(s: Star) = page != null && s.mentions.any { it.at >= page.first && it.at < page.second }
     fun inChapter(s: Star) = page != null && s.mentions.any { it.at.section == page.first.section }
-    Sheet(onClose, "Constellations", m.book.title, tall = true, scroll = false, left = { Row { IconBtn(Lu.Waypoints, "Star map", shown.size > 1) { map = true }; IconBtn(Lu.Info, "About these names") { info = true } } }) {
+    Sheet(onClose, "Characters and places", m.book.title, tall = true, scroll = false, left = { Row { IconBtn(Lu.Waypoints, "Map", shown.size > 1) { map = true }; IconBtn(Lu.Info, "About these names") { info = true } } }) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SearchBox(q, { q = it }, "Search names", Modifier.weight(1f), outlined = true)
             MenuBtn(Lu.Ellipsis, "More", listOf(
@@ -167,29 +165,29 @@ fun ConstellationsSheet(m: EbookModel, onClose: () -> Unit, onAsk: (String) -> U
                 block(Item("Add a missing name", Lu.Plus) { add = true }, Item("Hidden names", Lu.EyeOff, st.stars.count { it.hidden }.takeIf { it > 0 }?.toString()) { hidden = true }),
             ), width = 250)
         }
-        if (st.busy && shown.isEmpty()) { Loading("Reading the pages you've read"); Bar(st.progress); return@Sheet }
+        if (st.busy && shown.isEmpty()) { Loading("Finding names"); Bar(st.progress); return@Sheet }
         if (st.error != null && shown.isEmpty()) { Failed(st.error!!) { st.open() }; return@Sheet }
-        if (shown.isEmpty()) { Empty(Lu.Star, "No story guide for this book yet", "Names show up here as you read. Someone who may build story guides can add one from the book's page."); return@Sheet }
+        if (shown.isEmpty()) { Empty(Lu.Users, "No names yet", "Names show up here as you read."); return@Sheet }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 26.dp)) {
             item {
-                if (Help.on) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).border(1.dp, pal.line, Pill).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) { Input(ask, { ask = it }, "Ask about the story so far", Modifier.weight(1f).padding(vertical = 15.dp), onAction = { if (ask.isNotBlank()) onAsk(ask.trim()) }); IconBtn(Lu.ArrowUp, "Ask", ask.isNotBlank(), tint = pal.accent) { onAsk(ask.trim()) } }
-                shown.filter(::onPage).takeIf { it.isNotEmpty() }?.let { on -> GroupLabel("On this page"); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { on.forEach { s -> Chip(s.name, icon = kindIcon(s.kind)) { open = s.key } } } }
-                st.summary?.let { GroupLabel("The story so far"); Card(pad = PaddingValues(15.dp)) { Text(it) } }
+                if (Help.on) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).border(1.dp, pal.line, Pill).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) { Input(ask, { ask = it }, "Ask about the book", Modifier.weight(1f).padding(vertical = 15.dp), onAction = { if (ask.isNotBlank()) onAsk(ask.trim()) }); IconBtn(Lu.ArrowUp, "Ask", ask.isNotBlank(), tint = pal.accent) { onAsk(ask.trim()) } }
+                shown.filter(::onPage).takeIf { it.isNotEmpty() }?.let { on -> SectionTitle("On this page"); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { on.forEach { s -> Chip(s.name, icon = kindIcon(s.kind)) { open = s.key } } } }
+                st.summary?.let { SectionTitle("So far"); Body { Text(it) } }
                 Gap(14.dp); Segmented(TABS.map { (id, n) -> Seg(id, n, count = shown.count { it.tab == id }) }, tab) { tab = it }; Gap(8.dp)
             }
             val list = shown.filter { it.tab == tab && (q.isBlank() || it.names.any { n -> n.contains(q, true) } || it.name.contains(q, true)) && (show == "all" || show == "chapter" && inChapter(it) || show == "page" && onPage(it)) }
                 .let { l -> when (sort) { "first" -> l.sortedBy { it.first ?: Spot(Int.MAX_VALUE, 0) }; "name" -> l.sortedBy { it.name.lowercase() }; "recent" -> l.sortedByDescending { it.last ?: Spot(-1, 0) }; else -> l.sortedByDescending { it.mentions.size } } }.sortedByDescending { it.pinned }
-            if (list.isEmpty()) item { Text("Nothing here yet.", Modifier.padding(20.dp), color = pal.text2) }
-            items(list, { it.key }) { s -> CardRow(s.name, s.line, if (s.pinned) Lu.Pin else kindIcon(s.kind), if (s.mentions.isEmpty()) null else "${s.mentions.size}×", onClick = { open = s.key }) { Ic(Lu.ChevronRight, null, pal.text2, 18.dp, Modifier.padding(start = 6.dp).size(18.dp)) }; Line(50.dp) }
-            item { Footnote(if (st.whole) "Shows the whole book, also what you haven't read." else "Only what has happened up to the furthest page you've read.") }
+            if (list.isEmpty()) item { Text("None yet", Modifier.padding(vertical = 16.dp), color = pal.text2) }
+            items(list, { it.key }) { s -> Rows { CardRow(s.name, s.line, if (s.pinned) Lu.Pin else kindIcon(s.kind), if (s.mentions.isEmpty()) null else "${s.mentions.size}×", onClick = { open = s.key }) { Ic(Lu.ChevronRight, null, pal.text2, 18.dp, Modifier.padding(start = 6.dp).size(18.dp)) }; Line(50.dp) } }
+            item { Footnote(if (st.whole) "Shows the whole book, also what you haven't read" else "Nothing from pages you haven't read") }
         }
     }
     open?.let { k -> st.stars.firstOrNull { it.key == k }?.let { StarSheet(m, it, { open = null }, { open = it }, onAsk) { onClose() } } }
     if (map) StarMap(m, { map = false }) { open = it }
-    if (info) Sheet({ info = false }, "About these names") { Text(if (st.guided) "These names come from a story guide that your server's AI built for this book. Nothing is shown before the page where the book tells it." else "These names were found in the text on this phone. Nothing was sent anywhere. A story guide on the server adds descriptions and how people are tied to each other.", Modifier.padding(6.dp)); Gap(); if (Session.full) Footnote("Your own changes are kept with your account.") }
+    if (info) Sheet({ info = false }, "About these names") { Text(if (st.guided) "They come from a guide that your server's AI made for this book. Nothing is shown before the page where the book tells it." else "They were found in the text on this phone. A guide made on the server adds descriptions and relationships.") }
     if (add) AddName(st) { add = false }
-    if (hidden) Sheet({ hidden = false }, "Hidden names") { val h = st.stars.filter { it.hidden }; if (h.isEmpty()) Text("No names are hidden.", Modifier.padding(12.dp), color = pal.text2) else Card { h.forEachIndexed { i, s -> if (i > 0) Line(); CardRow(s.name, null, kindIcon(s.kind)) { TextBtn("Show") { st.edits.filter { it.kind == "hide" && it.data.str("key") == s.key }.forEach { st.undo(it) } } } } } }
-    if (spoil) Confirm("Show the whole book?", "This gives away names and events you haven't read yet.", "Show it", onClose = { spoil = false }) { st.whole = true; st.rebuild() }
+    if (hidden) Sheet({ hidden = false }, "Hidden names") { val h = st.stars.filter { it.hidden }; if (h.isEmpty()) Text("No names are hidden.", Modifier.padding(12.dp), color = pal.text2) else Rows { h.forEachIndexed { i, s -> if (i > 0) Line(); CardRow(s.name, null, kindIcon(s.kind)) { TextBtn("Show") { st.edits.filter { it.kind == "hide" && it.data.str("key") == s.key }.forEach { st.undo(it) } } } } } }
+    if (spoil) Confirm("Show the whole book?", "It shows names and events you haven't read yet.", "Show it", onClose = { spoil = false }) { st.whole = true; st.rebuild() }
 }
 
 fun kindIcon(k: String) = when (k) { "place" -> Lu.MapPin; "group" -> Lu.Users; "event" -> Lu.Calendar; "object" -> Lu.Gem; "idea" -> Lu.Lightbulb; else -> Lu.UserRound }
@@ -197,7 +195,7 @@ fun kindIcon(k: String) = when (k) { "place" -> Lu.MapPin; "group" -> Lu.Users; 
 @Composable
 private fun AddName(st: Story, onClose: () -> Unit) {
     var name by remember { mutableStateOf("") }; var kind by remember { mutableStateOf("character") }
-    Sheet(onClose, "Add a missing name", left = { c -> TextBtn("Cancel", onClick = c) }, right = { c -> SheetAction("Add", name.isNotBlank()) { st.edit("add", jo("name" to name.trim(), "kind" to kind)); c() } }) { Card { LabeledInput("Name", name, { name = it }, "As the book writes it", single = true) }; GroupLabel("Kind"); Chips { KINDS.forEach { (id, n) -> Chip(n, kind == id, kindIcon(id)) { kind = id } } } }
+    Sheet(onClose, "Add a missing name", left = { c -> TextBtn("Cancel", onClick = c) }, right = { c -> SheetAction("Add", name.isNotBlank()) { st.edit("add", jo("name" to name.trim(), "kind" to kind)); c() } }) { Card(fill = pal.field) { LabeledInput("Name", name, { name = it }, "As the book writes it", single = true) }; SectionTitle("Kind"); Chips { KINDS.forEach { (id, n) -> Chip(n, kind == id, kindIcon(id)) { kind = id } } } }
 }
 
 @Composable
@@ -213,45 +211,45 @@ private fun StarSheet(m: EbookModel, s: Star, onClose: () -> Unit, onOpen: (Stri
     Sheet(onClose, s.name, KINDS.firstOrNull { it.first == s.kind }?.second, tall = true, left = {
         MenuBtn(Lu.Ellipsis, "Actions for ${s.name}", listOfNotNull(
             block(Item(if (s.pinned) "Unpin" else "Pin to top", Lu.Pin) { if (s.pinned) st.edits.filter(mine("pin")).forEach { st.undo(it) } else st.edit("pin", jo("key" to s.key), mine("pin")) }, Item("Rename", Lu.Pencil) { dialog = "rename" }, Item("Kind", kindIcon(s.kind)) { dialog = "kind" }),
-            block(Item("Same as…", Lu.Merge) { dialog = "same" }, if (s.names.size > 1) Item("Not the same as…", Lu.Split) { dialog = "split" } else null), block(Item(if (s.line == null) "Write a description" else "Edit description", Lu.FilePen) { dialog = "line" }, if (s.line != null) Item("Hide description", Lu.EyeOff) { st.edit("line-hide", jo("key" to s.key), mine("line-hide")) } else null, Item("Add a tie", Lu.Link) { dialog = "tie" }),
+            block(Item("Same as…", Lu.Merge) { dialog = "same" }, if (s.names.size > 1) Item("Not the same as…", Lu.Split) { dialog = "split" } else null), block(Item(if (s.line == null) "Write a description" else "Edit description", Lu.FilePen) { dialog = "line" }, if (s.line != null) Item("Hide description", Lu.EyeOff) { st.edit("line-hide", jo("key" to s.key), mine("line-hide")) } else null, Item("Add a relationship", Lu.Link) { dialog = "tie" }),
             if (all) block(Item("For everyone…", Lu.Users) { dialog = "everyone" }) else null, block(Item("Hide", Lu.EyeOff, danger = true) { st.edit("hide", jo("key" to s.key), mine("hide")); onClose() }),
         ), width = 230)
     }) {
         if (s.names.size > 1) Text("Also: " + s.names.filter { it != s.name }.joinToString(", "), color = pal.text2)
         (s.profile ?: s.line)?.let { SectionTitle("So far"); Text(it, style = T.body.copy(fontSize = 16.sp, lineHeight = 24.sp)) }
-        if (Help.on) { if (describe) { SectionTitle("Described by AI"); Answer(s.key) { Help.ask(m, "description", term = s.name, about = s.names) } } else Row { TextBtn("Describe", icon = Lu.Sparkles) { scope.launch { if (withContext(Dispatchers.IO) { app.perigee.core.Db.get("helpConsent") } == null) consent = true else describe = true } }; TextBtn("Ask about this chapter") { onAsk("What does ${s.name} do in this chapter?") } } }
+        if (Help.on) { if (describe) { SectionTitle("Described by AI"); Answer(s.key) { Help.ask(m, "description", term = s.name, about = s.names) } } else Row { TextBtn("Describe") { scope.launch { if (withContext(Dispatchers.IO) { app.perigee.core.Db.get("helpConsent") } == null) consent = true else describe = true } }; TextBtn("Ask about this chapter") { onAsk("What does ${s.name} do in this chapter?") } } }
         val ties = st.ties.filter { it.a == s.key || it.b == s.key }
-        if (ties.isNotEmpty()) { SectionTitle("Ties"); Card { ties.forEachIndexed { i, t -> val other = st.stars.firstOrNull { it.key == if (t.a == s.key) t.b else t.a } ?: return@forEachIndexed; if (i > 0) Line(); CardRow(other.name, TIE_TYPES.firstOrNull { it.type == t.type }.let { if (t.a == s.key) it?.label ?: t.label else it?.back ?: t.label }.replaceFirstChar(Char::uppercase), kindIcon(other.kind), onClick = { onOpen(other.key) }) { IconBtn(Lu.X, "Remove this tie", tint = pal.text2, size = 17.dp) { if (t.mine != null) st.edits.firstOrNull { it.id == t.mine }?.let { st.undo(it) } else st.edit("tie-hide", jo("tie" to t.key)) } } } } }
+        if (ties.isNotEmpty()) { SectionTitle("Relationships"); Rows { ties.forEachIndexed { i, t -> val other = st.stars.firstOrNull { it.key == if (t.a == s.key) t.b else t.a } ?: return@forEachIndexed; if (i > 0) Line(); CardRow(other.name, TIE_TYPES.firstOrNull { it.type == t.type }.let { if (t.a == s.key) it?.label ?: t.label else it?.back ?: t.label }.replaceFirstChar(Char::uppercase), kindIcon(other.kind), onClick = { onOpen(other.key) }) { IconBtn(Lu.X, "Remove this relationship", tint = pal.text2, size = 17.dp) { if (t.mine != null) st.edits.firstOrNull { it.id == t.mine }?.let { st.undo(it) } else st.edit("tie-hide", jo("tie" to t.key)) } } } } }
         if (s.mentions.isNotEmpty()) {
-            SectionTitle("Where it comes up") { CountText(count(s.mentions.size, "mention")) }
+            SectionTitle("In the book") { CountText(count(s.mentions.size, "mention")) }
             val bars = remember(s) { IntArray(32).also { b -> s.mentions.forEach { b[(st.along(it.at) * 31.99f).toInt()]++ } } }; val c = pal.accent; val top = bars.max().coerceAtLeast(1)
             Canvas(Modifier.fillMaxWidth().height(58.dp)) { val w = size.width / 32; bars.forEachIndexed { i, n -> val h = size.height * n / top; drawRoundRect(c.copy(alpha = if (n == 0) .15f else .9f), Offset(i * w + 1, size.height - h.coerceAtLeast(2f)), Size(w - 2, h.coerceAtLeast(2f)), androidx.compose.ui.geometry.CornerRadius(4f)) } }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text("Start", style = T.tiny, color = pal.text2); Text(if (st.whole) "End" else "Where you are", style = T.tiny, color = pal.text2) }
-            Gap(); Card {
+            Gap(); Rows {
                 val busiest = s.mentions.groupBy { it.at.section }.maxBy { it.value.size }.value.first()
                 listOf("First seen" to s.mentions.first(), "Busiest" to busiest, "Latest" to s.mentions.last()).forEachIndexed { i, (n, x) -> if (i > 0) Line(); CardRow(n, st.chapter(x.at), onClick = { go(x) }) { Ic(Lu.ChevronRight, null, pal.text2, 18.dp) } }
             }
             var more by remember { mutableIntStateOf(3) }
-            GroupLabel("Passages"); s.mentions.take(more).forEach { x -> val (a, b, e) = st.around(x); Card(Modifier.padding(bottom = 8.dp).clickable { go(x) }, PaddingValues(13.dp)) { Text(buildAnnotatedString { append("…$a"); withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = pal.accent)) { append(b) }; append("$e…") }, style = T.small); Text(st.chapter(x.at), Modifier.padding(top = 5.dp), style = T.tiny, color = pal.text2) } }
+            SectionTitle("Passages"); s.mentions.take(more).forEach { x -> val (a, b, e) = st.around(x); Column(Modifier.bleed().fillMaxWidth().clickable { go(x) }.padding(16.dp, 9.dp)) { Text(buildAnnotatedString { append("…$a"); withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = pal.accent)) { append(b) }; append("$e…") }, style = T.small); Text(st.chapter(x.at), Modifier.padding(top = 5.dp), style = T.tiny, color = pal.text2) } }
             if (more < s.mentions.size) TextBtn("More passages") { more += 10 }
             val with = remember(st.stars, s.key) { st.company().filter { s.key in listOf(it.key.first, it.key.second) }.toList().sortedByDescending { it.second }.take(8).mapNotNull { (p, n) -> st.stars.firstOrNull { it.key == if (p.first == s.key) p.second else p.first }?.let { it to n } } }
-            if (with.isNotEmpty()) { GroupLabel("Often with"); Chips { with.forEach { (o, n) -> Chip("${o.name} · $n", icon = kindIcon(o.kind)) { onOpen(o.key) } } } }
+            if (with.isNotEmpty()) { SectionTitle("Often with"); Chips { with.forEach { (o, n) -> Chip("${o.name} · $n", icon = kindIcon(o.kind)) { onOpen(o.key) } } } }
         }
-        GroupLabel("Your note"); TextArea(note, { note = it }, "Only you see this", lines = 2)
+        SectionTitle("Your note"); TextArea(note, { note = it }, "Only you see this", lines = 2)
         if (note.trim() != s.note.orEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.End) { TextBtn("Save note") { if (note.isBlank()) st.edits.filter(mine("note")).forEach { st.undo(it) } else st.edit("note", jo("key" to s.key, "text" to note.trim().take(1500)), mine("note")) } }
     }
     when (dialog) {
         "rename" -> AskText("Rename", s.name, "Name", onClose = { dialog = null }) { st.edit("rename", jo("key" to s.key, "name" to it), mine("rename")) }
         "line" -> AskText("Description", s.line.orEmpty(), "Who or what is it?", onClose = { dialog = null }, long = true) { st.edits.filter(mine("line-hide")).forEach { e -> st.undo(e) }; st.edit("line", jo("key" to s.key, "text" to it.take(500)), mine("line")) }
-        "kind" -> Sheet({ dialog = null }, "Kind") { c -> Card { KINDS.forEachIndexed { i, (id, n) -> if (i > 0) Line(); CheckRow(n, s.kind == id, icon = kindIcon(id)) { st.edit("kind", jo("key" to s.key, "kind" to id), mine("kind")); c() } } } }
-        "split" -> Sheet({ dialog = null }, "Not the same as…") { c -> Text("Pick the name that belongs to somebody else.", Modifier.padding(6.dp), color = pal.text2); Card { s.names.filter { it != s.name }.forEachIndexed { i, n -> if (i > 0) Line(); CardRow(n, onClick = { st.edit("split", jo("key" to s.key, "name" to n)); c() }) } } }
+        "kind" -> Sheet({ dialog = null }, "Kind") { c -> Rows { KINDS.forEachIndexed { i, (id, n) -> if (i > 0) Line(); CheckRow(n, s.kind == id, icon = kindIcon(id)) { st.edit("kind", jo("key" to s.key, "kind" to id), mine("kind")); c() } } } }
+        "split" -> Sheet({ dialog = null }, "Not the same as…") { c -> Text("Pick the name that belongs to somebody else.", Modifier.padding(6.dp), color = pal.text2); Rows { s.names.filter { it != s.name }.forEachIndexed { i, n -> if (i > 0) Line(); CardRow(n, onClick = { st.edit("split", jo("key" to s.key, "name" to n)); c() }) } } }
         "same" -> PickStar(st, s, "Same as…", { dialog = null }) { o -> st.edit("merge", jo("key" to s.key, "into" to o.key)); dialog = null; onClose() }
-        "tie" -> { var with by remember { mutableStateOf<Star?>(null) }; val o = with; if (o == null) PickStar(st, s, "Add a tie", { dialog = null }) { with = it } else Sheet({ dialog = null }, "${s.name} is…", tall = true) { c -> TIE_GROUPS.forEach { (g, n) -> GroupLabel(n); Card { TIE_TYPES.filter { it.group == g }.forEachIndexed { i, t -> if (i > 0) Line(); CardRow("${t.label} ${o.name}", onClick = { st.edit("tie", jo("a" to s.key, "b" to o.key, "type" to t.type)); c() }) } } } } }
+        "tie" -> { var with by remember { mutableStateOf<Star?>(null) }; val o = with; if (o == null) PickStar(st, s, "Add a relationship", { dialog = null }) { with = it } else Sheet({ dialog = null }, "${s.name} is…", tall = true) { c -> TIE_GROUPS.forEach { (g, n) -> SectionTitle(n); Rows { TIE_TYPES.filter { it.group == g }.forEachIndexed { i, t -> if (i > 0) Line(); CardRow("${t.label} ${o.name}", onClick = { st.edit("tie", jo("a" to s.key, "b" to o.key, "type" to t.type)); c() }) } } } } }
         "everyone" -> Sheet({ dialog = null }, "For everyone") { c ->
             fun send(kind: String, data: app.perigee.core.J) { scope.launch { try { st.fix(kind, s, data) } catch (e: Exception) { Toasts.show(e.say()) } }; c() }
             var ask by remember { mutableStateOf<String?>(null) }
             Text("Changes the story guide for every reader on this server.", Modifier.padding(6.dp), color = pal.text2)
-            Card { CardRow("Rename", s.name, Lu.Pencil, onClick = { ask = "rename" }); Line(); CardRow("Change the description", s.line, Lu.FilePen, onClick = { ask = "line" }); Line(); KINDS.filter { it.first != s.kind }.take(3).forEach { (id, n) -> CardRow("Make it a ${n.lowercase()}", icon = kindIcon(id), onClick = { send("guide-kind", jo("kind" to id)) }); Line() }; ActionRow("Hide for everyone", Lu.EyeOff, danger = true) { send("hide", app.perigee.core.EMPTY) } }
+            Rows { CardRow("Rename", s.name, Lu.Pencil, onClick = { ask = "rename" }); Line(); CardRow("Change the description", s.line, Lu.FilePen, onClick = { ask = "line" }); Line(); KINDS.filter { it.first != s.kind }.take(3).forEach { (id, n) -> CardRow("Make it a ${n.lowercase()}", icon = kindIcon(id), onClick = { send("guide-kind", jo("kind" to id)) }); Line() }; ActionRow("Hide for everyone", Lu.EyeOff, danger = true) { send("hide", app.perigee.core.EMPTY) } }
             ask?.let { k -> AskText(if (k == "rename") "Rename for everyone" else "Description for everyone", if (k == "rename") s.name else s.line.orEmpty(), "", onClose = { ask = null }, long = k == "line") { send(k, if (k == "rename") jo("name" to it.take(200)) else jo("text" to it.take(200))) } }
         }
     }
@@ -262,12 +260,12 @@ private fun StarSheet(m: EbookModel, s: Star, onClose: () -> Unit, onOpen: (Stri
 private fun PickStar(st: Story, not: Star, title: String, onClose: () -> Unit, onPick: (Star) -> Unit) = Sheet(onClose, title, tall = true, scroll = false) {
     var q by remember { mutableStateOf("") }
     SearchBox(q, { q = it }, "Search names", outlined = true)
-    LazyColumn(Modifier.weight(1f)) { items(st.stars.filter { it.key != not.key && !it.hidden && it.name.contains(q, true) }.sortedByDescending { it.mentions.size }, { it.key }) { CardRow(it.name, it.line, kindIcon(it.kind), onClick = { onPick(it) }); Line(50.dp) } }
+    LazyColumn(Modifier.weight(1f)) { items(st.stars.filter { it.key != not.key && !it.hidden && it.name.contains(q, true) }.sortedByDescending { it.mentions.size }, { it.key }) { Rows { CardRow(it.name, it.line, kindIcon(it.kind), onClick = { onPick(it) }); Line(50.dp) } } }
 }
 
 private val GROUP_COLOURS = mapOf("family" to 0xFFE6C275, "love" to 0xFFF472B6, "bonds" to 0xFFC084FC, "friends-and-enemies" to 0xFFFB923C, "work-and-study" to 0xFF38BDF8, "belongs-to" to 0xFF4ADE80, "owns" to 0xFF9CA3AF, "lives-at" to 0xFF22D3EE)
 
-/** Names as stars. Lines join those who are seen together, or show how they are tied to each other. */
+/** Names as dots. Lines join those who are seen together, or show how they are tied to each other. */
 @Composable
 private fun StarMap(m: EbookModel, onClose: () -> Unit, onOpen: (String) -> Unit) {
     val st = m.story
@@ -284,8 +282,8 @@ private fun StarMap(m: EbookModel, onClose: () -> Unit, onOpen: (String) -> Unit
     val places = remember(stars, company, st.ties) { layout(stars.map { it.key }, company.map { (p, n) -> Triple(p.first, p.second, n.toFloat()) } + st.ties.map { Triple(it.a, it.b, 4f) }) }
     val measure = rememberTextMeasurer(); val ink = pal.text; val dim = pal.text2; val gold = pal.accent; val blue = if (pal.pure) app.perigee.ui.theme.Nord.n13 else Color(0xFF22D3EE); val line = pal.line
     val style = T.tiny.copy(color = ink)
-    Sheet(onClose, "Star map", m.book.title, tall = true, scroll = false, left = { IconBtn(Lu.Palette, "Legend") { legend = !legend } }) {
-        Segmented(listOf(Seg("together", "Seen together"), Seg("ties", "Ties")), view) { view = it }
+    Sheet(onClose, "Map", m.book.title, tall = true, scroll = false, left = { IconBtn(Lu.Palette, "Legend") { legend = !legend } }) {
+        Segmented(listOf(Seg("together", "Seen together"), Seg("ties", "Relationships")), view) { view = it }
         if (view == "ties") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 9.dp), Arrangement.spacedBy(7.dp)) { Chip("All", group == null) { group = null }; TIE_GROUPS.filter { (g, _) -> st.ties.any { it.group == g } }.forEach { (g, n) -> Chip(n, group == g) { group = if (group == g) null else g } } }
         val t = till.value
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp).clip(CardShape).background(pal.card)) {
@@ -296,18 +294,18 @@ private fun StarMap(m: EbookModel, onClose: () -> Unit, onOpen: (String) -> Unit
                 else st.ties.forEach { b -> if (b.a in out && b.b in out && (tieAt[b.key] ?: 0f) <= t && (group == null || group == b.group)) drawLine(Color(GROUP_COLOURS[b.group] ?: 0xFFFFFFFF), at(b.a), at(b.b), 1.8.dp.toPx()) }
                 stars.forEach { s -> if (s.key in out) {
                     val n = along.getValue(s.key).count { it <= t }; val r = (3 + sqrt(n.toFloat()) * 1.1f).coerceAtMost(15f).dp.toPx(); val c = when (s.tab) { "person" -> gold; "place" -> blue; else -> dim }
-                    drawCircle(c.copy(alpha = .18f), r * 2f, at(s.key)); drawCircle(c, r, at(s.key))
+                    drawCircle(c, r, at(s.key))
                     val text = measure.measure(s.name, style); val o = at(s.key) + Offset(-text.size.width / 2f, r + 3); if (o.x > -text.size.width && o.x < size.width && o.y < size.height && o.y > -40) drawText(text, topLeft = Offset(o.x.coerceIn(4f, (size.width - text.size.width - 4).coerceAtLeast(4f)), o.y))
                 } }
             }
             if (legend) Card(Modifier.align(Alignment.TopStart).padding(10.dp).width(230.dp), PaddingValues(13.dp), pal.sheet) {
                 listOf(gold to "People and groups", blue to "Places", dim to "Things and ideas").forEach { (c, n) -> Row(Modifier.padding(3.dp), verticalAlignment = Alignment.CenterVertically) { Dot(c, 11.dp); Text(n, Modifier.padding(start = 9.dp), style = T.small) } }
-                if (view == "ties") TIE_GROUPS.forEach { (g, n) -> Row(Modifier.padding(3.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(15.dp, 3.dp).background(Color(GROUP_COLOURS.getValue(g)))); Text(n, Modifier.padding(start = 9.dp), style = T.small) } } else Text("A thicker line: more often on the same page.", Modifier.padding(top = 6.dp), style = T.tiny, color = pal.text2)
+                if (view == "ties") TIE_GROUPS.forEach { (g, n) -> Row(Modifier.padding(3.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(15.dp, 3.dp).background(Color(GROUP_COLOURS.getValue(g)))); Text(n, Modifier.padding(start = 9.dp), style = T.small) } } else Text("Thicker line: more often on the same page", Modifier.padding(top = 6.dp), style = T.tiny, color = pal.text2)
             }
-            if (view == "ties" && st.ties.isEmpty()) Text(if (st.guided) "No ties are known yet." else "Ties come from a story guide on the server, or from ones you add to a name.", Modifier.align(Alignment.BottomCenter).padding(18.dp), style = T.small, color = pal.text2, textAlign = TextAlign.Center)
+            if (view == "ties" && st.ties.isEmpty()) Text(if (st.guided) "No relationships are known yet." else "Relationships come from a guide on the server, or from ones you add to a name.", Modifier.align(Alignment.BottomCenter).padding(18.dp), style = T.small, color = pal.text2, textAlign = TextAlign.Center)
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(if (till.isRunning) Lu.Pause else Lu.Play, "Replay the story", tint = pal.accent) { scope.launch { if (till.isRunning) till.stop() else { if (till.value >= .99f) till.snapTo(0f); till.animateTo(1f, tween(((1 - till.value) * 9000).toInt(), easing = LinearEasing)) } } }
+            IconBtn(if (till.isRunning) Lu.Pause else Lu.Play, "Replay", tint = pal.accent) { scope.launch { if (till.isRunning) till.stop() else { if (till.value >= .99f) till.snapTo(0f); till.animateTo(1f, tween(((1 - till.value) * 9000).toInt(), easing = LinearEasing)) } } }
             Column(Modifier.weight(1f)) { Text(if (t >= .995f) "Up to this page" else "Up to ${(t * 100).toInt()}% of what you've read", style = T.small, color = pal.text2); Track(t, { v -> scope.launch { till.snapTo(v) } }, label = "Up to this page") }
         }
     }

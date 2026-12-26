@@ -98,28 +98,27 @@ fun SignInScreen() {
         Backdrop()
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.padding(top = 26.dp).size(92.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)), Alignment.Center) { Image(painterResource(R.drawable.ic_bg_blue), null, Modifier.size(140.dp)); Image(painterResource(R.drawable.ic_fg_blue), null, Modifier.size(140.dp)) }
-                Text("Perigee", Modifier.padding(top = 16.dp), style = T.bookTitle)
-                Text("Your BookOrbit library, close by", Modifier.padding(top = 4.dp, bottom = 22.dp), color = pal.text2)
+                Box(Modifier.padding(top = 26.dp).size(80.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)), Alignment.Center) { Image(painterResource(R.drawable.ic_bg_blue), null, Modifier.size(122.dp)); Image(painterResource(R.drawable.ic_fg_blue), null, Modifier.size(122.dp)) }
+                Text("Perigee", Modifier.padding(top = 16.dp, bottom = 22.dp), style = T.page)
                 val f = found
                 if (f == null) {
-                    Card {
+                    Card(fill = pal.field) {
                         LabeledInput("Server address", typed, { typed = it; problem = null }, "books.example.com", single = true, keyboard = KeyboardType.Uri, action = ImeAction.Go, onAction = { if (typed.isNotBlank()) check() })
                         if (extra) { Line(); LabeledInput("Extra headers, one per line", headers, { headers = it }, "CF-Access-Client-Id: …") }
                     }
-                    Footnote("Https is tried first. Plain http only works for an address inside your home.")
+                    Footnote("Plain http only works for an address inside your home.")
                     if (!extra) TextBtn("There is a login wall in front of my server", Modifier.padding(top = 4.dp), style = T.small) { extra = true }
                     Gap(14.dp)
                     PrimaryBtn("Continue", Modifier.fillMaxWidth(), enabled = typed.isNotBlank(), busy = busy) { check() }
                 } else {
-                    Card { CardRow(f.address.label, if (f.address.url.startsWith("https")) "Secure connection" else "Not encrypted. Only for use at home.", Lu.Server, descColor = if (f.address.url.startsWith("https")) null else pal.warn) { TextBtn("Change") { found = null; problem = null } } }
-                    if (f.needsSetup) Empty(Lu.UserRound, "This server has no account yet", "Finish the setup in a browser first, then come back.", action = "Check again", onAction = { check() })
+                    Rows { CardRow(f.address.label, if (f.address.url.startsWith("https")) "Secure connection" else "Not encrypted. Only for use at home.", Lu.Server, descColor = if (f.address.url.startsWith("https")) null else pal.warn) { TextBtn("Change") { found = null; problem = null } } }
+                    if (f.needsSetup) Empty(Lu.UserRound, "This server has no account yet", "Finish the setup in a browser first.", action = "Check again", onAction = { check() })
                     else {
                         if (f.password) { Gap(16.dp); Segmented(listOf(Seg("key", "API key"), Seg("password", "Password")), side) { side = it; problem = null } }
                         Gap(14.dp)
                         if (side == "key" || !f.password) {
                             val ready = KeyShape.clean(key).isNotEmpty()
-                            Card {
+                            Card(fill = pal.field) {
                                 Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 6.dp)) {
                                     Text("API key", style = T.small, color = pal.text2)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -135,7 +134,7 @@ fun SignInScreen() {
                             PrimaryBtn("Sign in", Modifier.fillMaxWidth(), enabled = ready, busy = busy) { run { SignIn.withKey(f, key) } }
                         } else {
                             val ready = name.isNotBlank() && password.isNotEmpty()
-                            Card {
+                            Card(fill = pal.field) {
                                 LabeledInput("Username", name, { name = it }, "Username", single = true, action = ImeAction.Next)
                                 Line()
                                 Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 6.dp)) {
@@ -146,7 +145,7 @@ fun SignInScreen() {
                                     }
                                 }
                                 Line()
-                                ToggleRow("Stay signed in with a key", keep, "Makes an API key named after this phone. You can revoke it on the web.") { keep = it }
+                                ToggleRow("Stay signed in with a key", keep, "You can revoke it on the web") { keep = it }
                             }
                             Gap(14.dp)
                             PrimaryBtn("Sign in", Modifier.fillMaxWidth(), enabled = ready, busy = busy) { run { SignIn.withPassword(f, name, password, keep) } }
@@ -166,7 +165,7 @@ fun SignInScreen() {
         val link = android.net.Uri.parse(text)
         if (link.host == "connect" && link.getQueryParameter("key") != null) pair = link.getQueryParameter("server").orEmpty() to link.getQueryParameter("key")!! else key = KeyShape.clean(text)
     }
-    if (forgot) AskText("Reset your password", "", "Email address", "Send link", { forgot = false }) { mail -> run { SignIn.forgot(found!!, mail); problem = "If that address has an account, a link is on its way." } }
+    if (forgot) AskText("Reset your password", "", "Email address", "Send link", { forgot = false }) { mail -> run { SignIn.forgot(found!!, mail); problem = "If that address has an account, a link was sent to it." } }
     pair?.let { (server, k) ->
         Confirm("Sign in to this server?", server.ifBlank { found?.address?.label ?: "" }, "Sign in", danger = false, onClose = { pair = null }) { run { val f = if (server.isBlank()) found!! else SignIn.find(server); found = f; SignIn.withKey(f, k) } }
     }

@@ -43,7 +43,7 @@ class SendingTest : Base() {
         val name = "The Salt Road"; Server.get("/book-requests").getJSONArray("items").list().filter { it.optString("title") == name }.forEach { Server.call("POST", "/book-requests/${it.getInt("id")}/cancel", JSONObject("""{"deleteFiles":true}""")); Server.call("DELETE", "/admin/book-requests/${it.getInt("id")}?deleteFiles=true") }
         tab("More"); Phone.reach("Book requests"); Phone.tap("Book requests"); Phone.tap("Title"); Phone.type(name); Phone.tap("Author (optional)"); Phone.type("Mara Ellison"); Phone.back(); Thread.sleep(500); Phone.tap("Audiobook")
         Phone.tap("Search"); Phone.reach("Ask for"); Phone.tap("Ask for"); Phone.tap("Default"); Phone.tap("Books"); Phone.reach("Fulfil this request myself"); Phone.tap("Fulfil this request myself"); Phone.tap("Send"); 
-        Phone.need("Releases", 30.0); Phone.need("BEST MATCH", 30.0); Phone.tap("Mara Ellison - The Salt Road"); Phone.tap("Download"); Phone.need("Request", 20.0)
+        Phone.need("Releases", 30.0); Phone.need("Best match", 30.0); Phone.tap("Mara Ellison - The Salt Road"); Phone.tap("Download"); Phone.need("Request", 20.0)
         eventually("The download on the server", 60) { Server.get("/book-requests").getJSONArray("items").list().firstOrNull { it.optString("title") == name }?.optString("status")?.takeIf { it in setOf("importing", "needs_review", "available") } }
     }
 }

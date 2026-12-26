@@ -2,7 +2,6 @@ package app.perigee.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.RectF
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -11,12 +10,9 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -139,7 +134,7 @@ private fun PageImage(store: PageStore, page: Int, w: Int, h: Int, l: PageLayout
     }, Alignment.Center) {
         val p = picture
         if (p != null) Image(p.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = l.filter)
-        else if (failed) androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("This page could not be loaded.", color = pal.text2); TextBtn("Try again") { turn++ } } else Blob(38.dp)
+        else if (failed) androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("This page could not be loaded.", color = pal.text2); TextBtn("Try again") { turn++ } } else Busy(38.dp)
         part?.let { (b, r) -> Image(b.asImageBitmap(), null, Modifier.align(Alignment.TopStart).offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }.size(with(d) { r.width.toDp() }, with(d) { r.height.toDp() }), contentScale = ContentScale.FillBounds, colorFilter = l.filter) }
     }
 }

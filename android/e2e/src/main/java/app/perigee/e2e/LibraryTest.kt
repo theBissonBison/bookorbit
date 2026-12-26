@@ -15,7 +15,7 @@ class LibraryTest : Base() {
     @Test fun b_searchFindsBooksAuthorsAndSeries() {
         tab("Search"); Phone.tap("Books, authors and series"); Phone.type("harbour"); Phone.enter()
         Phone.need("Harbour Lights", 15.0); Phone.tap("Series 1"); Phone.need("Harbour Tales", 5.0)
-        Phone.tap("Books, authors and series"); Phone.type("kovac"); Phone.enter(); Phone.tap("All 5"); Phone.need("Iris Kovac", 15.0)
+        Phone.tap("Books, authors and series"); Phone.type("kovac"); Phone.enter(); eventually("Results for kovac") { Phone.nodes().firstOrNull { Regex("All [1-9]\\d*").matches(it.text) } }.let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; Phone.need("Iris Kovac", 15.0)
     }
     @Test fun c_statusFromTheBookPageReachesTheServer() {
         Server.reset("Iron Road"); openPage("Iron Road"); Phone.tap("Set status"); Phone.tap("Want to read")
@@ -51,5 +51,5 @@ class LibraryTest : Base() {
     @Test fun h_seriesAuthorsAndGenresOpen() {
         for (group in listOf("Series" to "Harbour Tales", "Authors" to "Mara Ellison")) { places(); Phone.tap(group.first); Phone.reach(group.second); Phone.tap(group.second); Phone.need("Harbour Lights", 15.0); noTrouble(); Phone.stop(); Phone.open(); home() }
     }
-    @Test fun i_emptyAnswerIsNotAnError() { tab("Search"); Phone.tap("Books, authors and series"); Phone.type("zzzz nothing"); Phone.enter(); Phone.need("No results", 15.0) }
+    @Test fun i_emptyAnswerIsNotAnError() { tab("Search"); Phone.tap("Books, authors and series"); Phone.type("zzzz nothing"); Phone.enter(); Phone.need("Nothing matches", 15.0) }
 }

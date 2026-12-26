@@ -38,6 +38,6 @@ class ScannerTest : Base() {
         read("The Drowned Bell"); show(); Phone.tap("Next chapter"); Thread.sleep(1500); Phone.tap("Next chapter"); Thread.sleep(2000); val far = Regex("\\d+").find(page())!!.value.toInt(); hide(); Thread.sleep(500)
         val seen = Phone.picture().copy(Bitmap.Config.ARGB_8888, false); show(); Phone.tap("Previous chapter"); Thread.sleep(1200); Phone.tap("Previous chapter"); Thread.sleep(1500)
         val uri = photo(seen.width, seen.height) { c, _ -> c.drawBitmap(seen, 0f, 0f, null) }
-        try { menu("Find Your Page"); allowCamera(); choose(); eventually("The page from the photo", 40) { Regex("\\d+").find(page())?.value?.toInt()?.let { kotlin.math.abs(it - far) <= 2 } == true || Phone.has("Return to p.") && Phone.has("Chapter") } } finally { context.contentResolver.delete(uri, null, null) }
+        try { menu("Find page by photo"); allowCamera(); choose(); eventually("The page from the photo", 40) { Regex("\\d+").find(page())?.value?.toInt()?.let { kotlin.math.abs(it - far) <= 2 } == true || Phone.has("Return to p.") && Phone.has("Chapter") } } finally { context.contentResolver.delete(uri, null, null) }
     }
 }

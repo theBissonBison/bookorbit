@@ -30,7 +30,7 @@ class BreakReadyTest : Harm() {
         Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); all()
     }
     @Test fun d_clearedWhileInUse() {
-        begun(); Thread.sleep(4000); survives("Clear, again and again") { corner(4); Phone.tap("Settings"); Phone.reach("kept for quick opening"); repeat(6) { Phone.tap("Clear"); Thread.sleep(250) } }; Phone.back(); all()
+        begun(); Thread.sleep(4000); survives("Clear, again and again") { corner(4); Phone.tap("Settings"); Phone.reach("Clear prepared books"); repeat(6) { Phone.tap("Clear prepared books"); Thread.sleep(250) } }; Phone.back(); all()
     }
     @Test fun e_noRoomToGetReady() {
         begun(); val free = Regex("\\d+").findAll(Phone.shell("df -k /data/local/tmp").lines()[1]).map { it.value.toLong() }.toList().let { it[it.size - 2] }; Phone.shell("fallocate -l ${(free - 2500).coerceAtLeast(1) * 1024} /data/local/tmp/fill")

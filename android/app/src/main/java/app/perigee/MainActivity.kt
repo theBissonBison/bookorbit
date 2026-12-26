@@ -70,8 +70,6 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import app.perigee.audio.Player
 import app.perigee.core.AppScope
-import app.perigee.core.Bus
-import app.perigee.core.Event
 import app.perigee.core.a
 import app.perigee.core.jo
 import app.perigee.data.Book
@@ -79,10 +77,8 @@ import app.perigee.net.Api
 import app.perigee.net.FromCache
 import app.perigee.net.NotCached
 import app.perigee.net.Session
-import app.perigee.ui.Ask
 import app.perigee.ui.BookSheets
 import app.perigee.ui.LocalNav
-import app.perigee.ui.Lu
 import app.perigee.ui.Nav
 import app.perigee.ui.Tab
 import app.perigee.ui.kit.*
@@ -93,7 +89,6 @@ import app.perigee.ui.theme.T
 import app.perigee.ui.theme.pal
 import app.perigee.work.Ahead
 import app.perigee.work.Start
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -168,7 +163,7 @@ private fun Root(nav: Nav) {
             if (state == Session.State.Out) SignInScreen() else {
                 Frame(nav)
                 BookSheets()
-                Celebration(nav.top.screen.full || nav.player || WindowInsets.isImeVisible)
+                NewAchievements(nav.top.screen.full || nav.player || WindowInsets.isImeVisible)
                 if (state == Session.State.KeyRefused) KeyRefused()
             }
         }

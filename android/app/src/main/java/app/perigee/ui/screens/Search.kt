@@ -1,7 +1,5 @@
 package app.perigee.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,10 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,14 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -47,7 +39,6 @@ import app.perigee.core.b
 import app.perigee.core.count
 import app.perigee.core.i
 import app.perigee.core.int
-import app.perigee.core.jo
 import app.perigee.core.obj
 import app.perigee.core.s
 import app.perigee.core.say
@@ -140,13 +131,13 @@ private fun SearchPage(m: SearchModel) {
     }) {
         val f = m.found
         when {
-            m.q.isBlank() && m.focused && recent().isNotEmpty() -> { item { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { GroupLabel("Recent"); TextBtn("Clear") { Prefs.recentSearches.reset(); m.focused = false } } }; items(recent()) { r -> CardRow(r, icon = Lu.History, onClick = { m.search(r); m.remember() }) }; browse(m, nav) }
+            m.q.isBlank() && m.focused && recent().isNotEmpty() -> { item { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { SectionTitle("Recent"); TextBtn("Clear") { Prefs.recentSearches.reset(); m.focused = false } } }; items(recent()) { r -> Rows { CardRow(r, icon = Lu.History, onClick = { m.search(r); m.remember() }) } }; browse(m, nav) }
             m.q.isBlank() -> browse(m, nav)
             m.error != null && f == null -> item { Failed(m.error!!) { m.search(m.q) } }
             f == null -> item { Loading() }
             m.tab == "books" -> bookResults(m.books, nav, m.q)
             m.tab == "authors" || m.tab == "series" -> people(m, f, nav)
-            f.bookTotal + f.authorTotal + f.seriesTotal == 0 -> item { Empty(Lu.Search, "No results", "Nothing matched “${m.q.trim()}”."); if (canRequest()) RequestIt(m, nav) }
+            f.bookTotal + f.authorTotal + f.seriesTotal == 0 -> item { Empty(Lu.Search, "Nothing matches “${m.q.trim()}”"); if (canRequest()) RequestIt(m, nav) }
             else -> all(m, f, nav)
         }
     }
@@ -159,25 +150,23 @@ private fun LazyListScope.browse(m: SearchModel, nav: Nav) {
         SectionTitle("Genres")
         if (m.browse.error != null && m.browse.data == null) Failed(m.browse.error!!.say()) { m.browse.refresh() }
         Chips(Modifier.fillMaxWidth()) { m.browse.data?.genres?.forEach { g -> Chip("${g.str("name")} · ${g.int("bookCount")}", round = true) { nav.open(resultScreen(g.str("name"), listOf(rule("genre", "includesAny", listOf(g.str("name")))))) } }; Chip("All genres and tags", trailing = Lu.ChevronRight, round = true) { nav.open(genresScreen()) } }
-        Footnote("Search titles, authors, series and narrators across every library on this server.")
     }
 }
 
 private fun LazyListScope.all(m: SearchModel, f: Found, nav: Nav) {
     f.books.firstOrNull()?.let { h -> item { TopResult(h, m, nav) } }
-    if (f.books.isNotEmpty()) { item { SectionTitle("Books") { CountLink(count(f.bookTotal, "result")) { m.tab = "books" } } }; items(f.books, { "b${it.book.id}" }) { h -> HitRow(h, m, nav); Gap(10.dp) } }
+    if (f.books.isNotEmpty()) { item { SectionTitle("Books") { CountLink(count(f.bookTotal, "result")) { m.tab = "books" } } }; items(f.books, { "b${it.book.id}" }) { h -> HitRow(h, m, nav) } }
     if (f.authors.isNotEmpty()) { item { SectionTitle("Authors") { CountLink(count(f.authorTotal, "result")) { m.tab = "authors" } } }; items(f.authors.take(4), { "a${it.int("id")}" }) { a -> AuthorLine(a, m, nav) } }
     if (f.series.isNotEmpty()) { item { SectionTitle("Series") { CountLink(count(f.seriesTotal, "result")) { m.tab = "series" } } }; items(f.series.take(4), { "s${it.int("id")}" }) { s -> SeriesLine(s, m, nav) } }
-    if (canRequest()) item { Gap(16.dp); Card(Modifier.clickable { m.remember(); nav.open(requestsScreen(m.q.trim(), null)) }) { CardRow("Not here? Request a book", "Ask for “${m.q.trim()}” in Book requests", Lu.Inbox) { Ic(Lu.ChevronRight, null, pal.text2, 19.dp) } } }
+    if (canRequest()) item { Gap(16.dp); Rows(Modifier.clickable { m.remember(); nav.open(requestsScreen(m.q.trim(), null)) }) { CardRow("Request “${m.q.trim()}”", icon = Lu.Inbox) { Ic(Lu.ChevronRight, null, pal.text2, 19.dp) } } }
 }
 
 @Composable
 private fun TopResult(h: Hit, m: SearchModel, nav: Nav) {
     val b = h.book; var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(lerpColor(pal.card, pal.accent, .13f), CardShape).padding(16.dp)) {
-        Text("TOP RESULT · BOOK", style = T.group.copy(letterSpacing = T.group.letterSpacing), color = pal.accent)
-        Row(Modifier.fillMaxWidth().clickable { m.remember(); nav.open(bookScreen(b.id, b)) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Thumb(b, 74.dp); Column(Modifier.padding(start = 16.dp)) { Text(marked(b.title, m.q), style = T.section, maxLines = 3, overflow = TextOverflow.Ellipsis); Text(b.author, Modifier.padding(top = 4.dp), color = pal.text2, maxLines = 1); Text(bookLine(b), Modifier.padding(top = 3.dp), style = T.small, color = pal.text2); why(h, m.q)?.let { Text(it, style = T.small, color = pal.text2) } } }
-        if (b.primary != null) PrimaryBtn(readLabel(b), Modifier.fillMaxWidth(), if (b.primary?.kind == app.perigee.data.Kind.Audio) Lu.Headphones else Lu.BookOpen) { m.remember(); nav.read(b) }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { m.remember(); nav.open(bookScreen(b.id, b)) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Thumb(b, 74.dp); Column(Modifier.padding(start = 16.dp)) { Text(marked(b.title, m.q), style = T.page, maxLines = 3, overflow = TextOverflow.Ellipsis); Text(b.author, Modifier.padding(top = 4.dp), color = pal.text2, maxLines = 1); Text(bookLine(b), Modifier.padding(top = 3.dp), style = T.small, color = pal.text2); why(h, m.q)?.let { Text(it, style = T.small, color = pal.text2) } } }
+        if (b.primary != null) PrimaryBtn(readLabel(b), Modifier.fillMaxWidth(), if (b.heard) Lu.Headphones else Lu.BookOpen) { m.remember(); nav.read(b) }
         Row(verticalAlignment = Alignment.CenterVertically) { val want = b.status == Status.WantToRead; QuietBtn(if (want) "Wanted" else "Want to read", Modifier.padding(top = 9.dp).weight(1f), if (want) Lu.Check else Lu.Bookmark) { Books.setStatus(b.id, if (want) Status.Unread else Status.WantToRead); m.search(m.q) }; Box(Modifier.padding(top = 9.dp)) { TextBtn("Actions") { menu = true }; Menu(menu, bookMenu(nav, b), 240) { menu = false } } }
     }
 }
@@ -207,15 +196,15 @@ private fun People(m: SearchModel, f: Found, authors: Boolean, nav: Nav) {
     val list = (first + more.orEmpty().filter { x -> first.none { it.int("id") == x.int("id") } }).let { l -> when (sort) { "name" -> l.sortedBy { it.str("name").lowercase() }; "books" -> l.sortedByDescending { it.int("bookCount") }; else -> l } }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { CountText(count(if (authors) f.authorTotal else f.seriesTotal, "result")); MenuBtn(Lu.ArrowUpDown, "Sort", listOf(Block(listOf("match" to "Best match", "name" to "Name", "books" to "Most books").map { (id, n) -> Item(n, checked = sort == id) { sort = id } }))) }
     list.forEach { if (authors) AuthorLine(it, m, nav) else SeriesLine(it, m, nav) }
-    if (list.isEmpty()) Empty(if (authors) Lu.UserRound else Lu.Layers, "No results", "Nothing matched “${m.q.trim()}”.")
+    if (list.isEmpty()) Empty(if (authors) Lu.UserRound else Lu.Layers, "Nothing matches “${m.q.trim()}”")
 }
 
 @Composable
 private fun RequestIt(m: SearchModel, nav: Nav) {
     SectionTitle("Request it")
-    Card {
+    Rows {
         val s = m.sources
-        if (m.asking || s == null) Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Blob(20.dp); Text("Asking the book sites", Modifier.padding(start = 12.dp), color = pal.text2) }
+        if (m.asking || s == null) Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Busy(20.dp); Text("Asking the book sites", Modifier.padding(start = 12.dp), color = pal.text2) }
         else if (s.isEmpty()) Text("No sources know “${m.q.trim()}”. Book requests can still take it by name.", Modifier.padding(16.dp), color = pal.text2)
         else s.take(3).forEach { r -> Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) { RemoteCover(r.s("coverUrl"), r.str("title"), r.sl("authors").firstOrNull(), Modifier.size(42.dp, 62.dp)); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(r.str("title"), style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(r.sl("authors").joinToString(", "), style = T.small, color = pal.text2, maxLines = 1) }; SheetAction("Request", true) { m.remember(); nav.open(requestsScreen(r.str("title"), r.sl("authors").firstOrNull())) } }; Line() }
         Line(0.dp); LinkRow("More in Book requests") { m.remember(); nav.open(requestsScreen(m.q.trim(), null)) }

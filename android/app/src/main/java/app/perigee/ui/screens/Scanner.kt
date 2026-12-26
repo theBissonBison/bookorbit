@@ -8,10 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -200,13 +198,13 @@ private fun Scanner(pick: ((String, String?) -> Unit)?) {
             if (photo == null && shutter.torch != null) RoundBtn(if (torch) Lu.Zap else Lu.Flashlight, "Light", 44.dp, Color.Black.copy(alpha = .55f), if (torch) pal.accent else Color.White) { torch = !torch; shutter.torch?.invoke(torch) } else Spacer(Modifier.size(44.dp))
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
-            if (busy != null) Row(Modifier.clip(Pill).background(pal.card).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Blob(20.dp); Text(busy!!, Modifier.padding(start = 12.dp)) }
+            if (busy != null) Row(Modifier.clip(Pill).background(pal.card).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Busy(20.dp); Text(busy!!, Modifier.padding(start = 12.dp)) }
             else if (seen != null) Result(mode, seen!!, { nav.replace(bookScreen(it.id, it)) }, { s -> request(s.title, s.author) }, ::again, { list = true }, if (scanMode == "ask") ({ look(photo!!, true) }) else null)
             else if (mode != "barcode") Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { PhotoPicker(::look) { open -> RoundBtn(Lu.Image, "Choose a photo", 52.dp, Color.Black.copy(alpha = .5f), Color.White, 24.dp, onClick = open) }; ShutterBtn(shutter.ready) { scope.launch { try { look(shutter.photo()) } catch (e: Exception) { Toasts.show("The photo could not be taken") } } }; Spacer(Modifier.size(52.dp)) }
             if (photo == null && modes.size > 1) Box(Modifier.clip(Pill).background(Color.Black.copy(alpha = .5f))) { Segmented(modes, mode) { mode = it; last = "" } }
         }
     }
-    if (list) Sheet({ list = false }, "On this shelf", tall = true) { Card { seen.orEmpty().forEachIndexed { i, s -> if (i > 0) Line(); val b = s.books.firstOrNull(); CardRow(b?.title ?: s.title, b?.author ?: s.author, onClick = { if (b != null) nav.replace(bookScreen(b.id, b)) else request(s.title, s.author) }) { if (b != null) Tag(state(b), badge(b)) else TextBtn("Request") { request(s.title, s.author) } } } } }
+    if (list) Sheet({ list = false }, "On this shelf", tall = true) { Rows { seen.orEmpty().forEachIndexed { i, s -> if (i > 0) Line(); val b = s.books.firstOrNull(); CardRow(b?.title ?: s.title, b?.author ?: s.author, onClick = { if (b != null) nav.replace(bookScreen(b.id, b)) else request(s.title, s.author) }) { if (b != null) Tag(state(b), badge(b)) else TextBtn("Request") { request(s.title, s.author) } } } } }
 }
 
 private fun state(b: Book) = when { b.status == Status.Read -> "Read"; b.started -> "${percent(b.progress!!)} read"; else -> "In your library" }
@@ -222,7 +220,7 @@ private fun PhotoWith(p: Bitmap, seen: List<Seen>, onTap: (Seen) -> Unit) = BoxW
 }
 
 @Composable
-private fun Result(mode: String, seen: List<Seen>, onOpen: (Book) -> Unit, onRequest: (Seen) -> Unit, onAgain: () -> Unit, onAll: () -> Unit, onAi: (() -> Unit)?) = Card(pad = PaddingValues(18.dp)) {
+private fun Result(mode: String, seen: List<Seen>, onOpen: (Book) -> Unit, onRequest: (Seen) -> Unit, onAgain: () -> Unit, onAll: () -> Unit, onAi: (() -> Unit)?) = Body {
     val have = seen.filter { it.books.isNotEmpty() }
     if (seen.isEmpty()) { Text("Nothing could be read", style = T.rowBold); Text(if (mode == "shelf") "Try closer, with the light on the spines." else "Try closer, with the title in the frame.", color = pal.text2) }
     else if (mode == "shelf") { Text("${have.size} in your library", style = T.rowBold); Text(listOf("${have.count { it.books[0].status == Status.Read }} read", "${have.count { it.books[0].started || it.books[0].status?.inProgress == true }} reading", "${seen.size - have.size} not owned").joinToString(" · "), color = pal.text2) }
@@ -233,7 +231,7 @@ private fun Result(mode: String, seen: List<Seen>, onOpen: (Book) -> Unit, onReq
         QuietBtn("Scan again", Modifier.weight(1f), Lu.RotateCcw, onClick = onAgain)
         if (seen.isNotEmpty()) { if (mode == "shelf") PrimaryBtn("All books", Modifier.weight(1f), height = 48.dp, onClick = onAll) else { val s = seen.first(); PrimaryBtn(if (s.books.isNotEmpty()) "Open book" else "Request", Modifier.weight(1f), height = 48.dp) { s.books.firstOrNull()?.let(onOpen) ?: onRequest(s) } } }
     }
-    if (onAi != null) TextBtn("Read with AI", Modifier.fillMaxWidth(), Lu.Sparkles, onClick = onAi)
+    if (onAi != null) TextBtn("Read with AI", Modifier.fillMaxWidth(), Lu.ScanText, onClick = onAi)
 }
 
 /** Finds the page of a printed copy in the ebook. */
@@ -258,10 +256,10 @@ fun FindYourPage(m: EbookModel, onClose: () -> Unit) {
     androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (photo == null) { CameraView(shutter, why = "Allow camera access for Perigee in Settings, or choose a photo of the page.", onPhoto = ::go); Frame(.82f, 1.45f, "Fit one printed page in the frame") } else Image(photo!!.asImageBitmap(), "Your photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(14.dp), verticalAlignment = Alignment.CenterVertically) { RoundBtn(Lu.X, "Close", 44.dp, Color.Black.copy(alpha = .55f), Color.White, onClick = onClose); Box(Modifier.weight(1f), Alignment.Center) { Text("Find Your Page", Modifier.background(Color.Black.copy(alpha = .55f), Pill).padding(horizontal = 18.dp, vertical = 10.dp), color = Color.White, style = T.button) }; Spacer(Modifier.size(44.dp)) }
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(14.dp), verticalAlignment = Alignment.CenterVertically) { RoundBtn(Lu.X, "Close", 44.dp, Color.Black.copy(alpha = .55f), Color.White, onClick = onClose); Box(Modifier.weight(1f), Alignment.Center) { Text("Find page by photo", Modifier.background(Color.Black.copy(alpha = .55f), Pill).padding(horizontal = 18.dp, vertical = 10.dp), color = Color.White, style = T.button) }; Spacer(Modifier.size(44.dp)) }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (busy != null) Row(Modifier.clip(Pill).background(pal.card).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Blob(20.dp); Text(busy!!, Modifier.padding(start = 12.dp)) }
-                else if (problem != null) Card(pad = PaddingValues(18.dp)) { Text(problem!!, textAlign = TextAlign.Center); Gap(); PrimaryBtn("Try again", Modifier.fillMaxWidth()) { photo = null; problem = null } }
+                if (busy != null) Row(Modifier.clip(Pill).background(pal.card).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Busy(20.dp); Text(busy!!, Modifier.padding(start = 12.dp)) }
+                else if (problem != null) Body { Text(problem!!, textAlign = TextAlign.Center); Gap(); PrimaryBtn("Try again", Modifier.fillMaxWidth()) { photo = null; problem = null } }
                 else if (photo == null) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { PhotoPicker(::go) { open -> RoundBtn(Lu.Image, "Choose a photo", 52.dp, Color.Black.copy(alpha = .5f), Color.White, 24.dp, onClick = open) }; ShutterBtn(shutter.ready) { scope.launch { try { go(shutter.photo()) } catch (e: Exception) { Toasts.show("The photo could not be taken") } } }; Spacer(Modifier.size(52.dp)) }
             }
         }

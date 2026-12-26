@@ -238,7 +238,7 @@ object Player {
         exo.prepare()
         exo.playWhenReady = false
         asleep = false
-        Prefs.lastPlayed.value = jo("id" to id); Prefs.lastHeard.value = id
+        Prefs.lastPlayed.value = jo("id" to id); Prefs.lastHeard.value = id; app.perigee.data.used(b, true)
         // How long ago it was stopped counts for the smart resume, also when the app was closed since.
         pausedAt = if (at != null || place <= 0) 0 else latest(mine, quick?.getOrNull() ?: before)?.let { instant(it.s("capturedAt")) }?.toEpochMilli() ?: 0
         face.changed()

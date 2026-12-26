@@ -3,7 +3,7 @@ package app.perigee.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,7 +39,6 @@ import app.perigee.core.a
 import app.perigee.core.b
 import app.perigee.core.bytes
 import app.perigee.core.count
-import app.perigee.core.il
 import app.perigee.core.int
 import app.perigee.core.jo
 import app.perigee.core.joSet
@@ -47,8 +46,8 @@ import app.perigee.core.objOrEmpty
 import app.perigee.core.objects
 import app.perigee.core.s
 import app.perigee.core.say
-import app.perigee.core.sl
 import app.perigee.core.str
+import app.perigee.data.used
 import app.perigee.data.Book
 import app.perigee.data.BookFile
 import app.perigee.data.Books
@@ -77,7 +76,9 @@ object Ask {
 
 /** Opens a book in the reader or player that fits it. */
 fun Nav.read(book: Book, file: BookFile? = null, at: String? = null) {
-    val f = file ?: book.primary
+    if (file == null && at == null && book.heard) return listen(book)
+    val f = file ?: if (book.hasAudio) book.readable ?: book.primary else book.primary
+    if (f != null && f.kind != Kind.Audio) used(book, false)
     when (f?.kind) {
         null, Kind.None -> open(bookScreen(book.id, book))
         Kind.Audio -> listen(book)
@@ -87,9 +88,9 @@ fun Nav.read(book: Book, file: BookFile? = null, at: String? = null) {
     }
 }
 
-fun Nav.listen(book: Book, at: Long? = null) { Player.open(book.id, true, at); player = true }
+fun Nav.listen(book: Book, at: Long? = null) { used(book, true); Player.open(book.id, true, at); player = true }
 
-fun readLabel(b: Book): String = when { b.primary?.kind == Kind.Audio -> if (b.started) "Continue listening" else "Listen"; b.started -> "Continue reading"; else -> "Read" }
+fun readLabel(b: Book): String = when { b.heard -> if (b.started) "Continue listening" else "Listen"; b.started -> "Continue reading"; else -> "Read" }
 
 val STATUS_ORDER = listOf(Status.Unread, Status.WantToRead, Status.Reading, Status.Rereading, Status.OnHold, Status.Read, Status.Skimmed, Status.Abandoned)
 
@@ -111,7 +112,7 @@ private fun offlineItems(b: Book): List<Item> {
 /** What pressing and holding a cover offers. */
 fun bookMenu(nav: Nav, b: Book, onSelect: (() -> Unit)? = null): List<Block> = listOf(
     block(
-        Item(readLabel(b), if (b.primary?.kind == Kind.Audio) Lu.Headphones else Lu.BookOpen, enabled = b.primary != null) { nav.read(b) },
+        Item(readLabel(b), if (b.heard) Lu.Headphones else Lu.BookOpen, enabled = b.primary != null) { nav.read(b) },
         if (b.hasAudio) Item("Add to Up Next", Lu.ListPlus) { Queue.add(b) } else null,
     ),
     block(if (Session.can("library_download") && b.files.any { it.content }) Item("Save offline", Lu.Download, sub = listOf(Block(offlineItems(b)))) else null),
@@ -192,7 +193,7 @@ private fun ManageCollections(books: List<Int>, onClose: () -> Unit) {
             problem != null -> Failed(problem!!) { problem = null; turn++ }
             l == null -> Loading()
             l.isEmpty() -> Empty(Lu.FolderPlus, "No collections", if (books.size == 1) "Create one to organize this book." else "Create one to organize these books.", action = "New", actionIcon = Lu.Plus) { Ask.newCollection = books }
-            else -> Card {
+            else -> Rows {
                 l.forEachIndexed { i, c ->
                     val id = c.int("id")
                     val on = (inside[id] ?: 0) >= books.size
@@ -231,11 +232,11 @@ fun EditCollection(old: J?, addBooks: List<Int> = emptyList(), onClose: () -> Un
             }
         }
     }) {
-        GroupLabel("Name"); Card(pad = androidx.compose.foundation.layout.PaddingValues(16.dp)) { Input(name, { name = it }, "Collection name", Modifier.fillMaxWidth()) }
-        GroupLabel("Icon"); Card { IconGrid(icon) { icon = it } }
-        GroupLabel("Description"); Card(pad = androidx.compose.foundation.layout.PaddingValues(16.dp)) { Input(text, { text = it }, "Optional", Modifier.fillMaxWidth(), single = false) }
+        SectionTitle("Name"); Card(pad = PaddingValues(14.dp), fill = pal.field) { Input(name, { name = it }, "Collection name", Modifier.fillMaxWidth()) }
+        SectionTitle("Icon"); Rows { IconGrid(icon) { icon = it } }
+        SectionTitle("Description"); Card(pad = PaddingValues(14.dp), fill = pal.field) { Input(text, { text = it }, "Optional", Modifier.fillMaxWidth(), single = false) }
         Gap(18.dp)
-        Card { ToggleRow("Visible to all users", visible, icon = Lu.Users) { visible = it }; Line(); ToggleRow("Sync to Kobo", kobo, icon = Lu.RefreshCw) { kobo = it } }
+        Rows { ToggleRow("Visible to all users", visible, icon = Lu.Users) { visible = it }; Line(); ToggleRow("Sync to Kobo", kobo, icon = Lu.RefreshCw) { kobo = it } }
     }
 }
 
@@ -254,19 +255,19 @@ private fun SendByEmail(book: Book, onClose: () -> Unit) {
     Sheet(onClose, "Send by email", book.title, left = { c -> TextBtn("Cancel", onClick = c) }, right = { close ->
         SheetAction("Send", to.isNotEmpty() && file != null, busy) {
             busy = true
-            scope.launch { try { Api.post("/email/send", jo("bookIds" to listOf(book.id), "recipientIds" to to.toList(), "fileId" to file)); Toasts.show("On its way"); close() } catch (e: Exception) { Toasts.show(e.say()) } finally { busy = false } }
+            scope.launch { try { Api.post("/email/send", jo("bookIds" to listOf(book.id), "recipientIds" to to.toList(), "fileId" to file)); Toasts.show("Sent"); close() } catch (e: Exception) { Toasts.show(e.say()) } finally { busy = false } }
         }
     }) {
         if (problem != null) Failed(problem!!) { problem = null; turn++ } else {
-            GroupLabel("To")
-            Card {
+            SectionTitle("To")
+            Rows {
                 people?.forEachIndexed { i, p -> if (i > 0) Line(); val id = p.int("id"); CheckRow(p.str("name"), id in to, p.str("email"), Lu.Mail) { to = if (id in to) to - id else to + id } } ?: Loading()
                 if (people?.isNotEmpty() == true) Line()
                 ActionRow("Add an address", Lu.Plus, accent = true) { add = true }
             }
-            GroupLabel("File")
-            Card { files.forEachIndexed { i, f -> if (i > 0) Line(); CheckRow(f.format?.uppercase().orEmpty(), f.id == file, bytes(f.size), Lu.File) { file = f.id } } }
-            files.firstOrNull { it.id == file }?.takeIf { it.size > 25_000_000 }?.let { Footnote("${bytes(it.size)} is more than most mail services accept, often 25 MB. It may come back.") }
+            SectionTitle("File")
+            Rows { files.forEachIndexed { i, f -> if (i > 0) Line(); CheckRow(f.format?.uppercase().orEmpty(), f.id == file, bytes(f.size), Lu.File) { file = f.id } } }
+            files.firstOrNull { it.id == file }?.takeIf { it.size > 25_000_000 }?.let { Footnote("${bytes(it.size)} is more than most mail services accept, often 25 MB.") }
         }
     }
     if (add) AskText("New address", "", "name@example.com", "Add", { add = false }) { mail ->
@@ -280,7 +281,7 @@ private fun DeleteBook(book: Book, onClose: () -> Unit) {
     var all by remember { mutableStateOf(false) }
     val linked = book.raw.a("linkedBooks").map { it.int("id") }.filter { it > 0 && it != book.id }
     Confirm("Delete ${book.title}?", "This removes the book and its files from the server for everyone.", "Delete", onClose = onClose, extra = {
-        if (linked.isNotEmpty()) { Gap(); Card { ToggleRow("Delete its other editions too", all, count(linked.size, "edition")) { all = it } } }
+        if (linked.isNotEmpty()) { Gap(); Rows { ToggleRow("Delete its other editions too", all, count(linked.size, "edition")) { all = it } } }
     }) {
         AppScope.launch {
             try { Books.delete(listOf(book.id) + if (all) linked else emptyList()); Downloads.remove(listOf(book.id)); Toasts.show("Deleted"); if (nav.top.screen.name == "book:${book.id}") nav.back() } catch (e: Exception) { Toasts.show(e.say()) }
@@ -324,7 +325,7 @@ fun bookPageMenu(book: Book, onEdit: () -> Unit, onBuild: () -> Unit = {}, onRef
             if (Session.can("library_download")) when { files.isEmpty() -> Item("Share file", Lu.Share2, "This book has no files", enabled = false); files.size == 1 -> Item("Share file", Lu.Share2) { shareFile(context, book, files[0]) }; else -> Item("Share file", Lu.Share2, sub = listOf(Block(files.map(::fileItem)))) } else null,
             if (Session.can("email_send")) Item("Send by email", Lu.Mail, if (files.isEmpty()) "This book has no files to send" else null, enabled = files.isNotEmpty()) { Ask.email = book } else null,
         ),
-        block(if (edit) Item("Edit book", Lu.SquarePen, onClick = onEdit) else null, if (edit) Item("Refresh from providers", Lu.RefreshCw, onClick = onRefresh) else null, if (app.perigee.ui.screens.mayBuild && writable && files.any { it.kind == Kind.Ebook }) Item("Guide and narration", Lu.Sparkles, "Story guide, Read Along", onClick = onBuild) else null),
+        block(if (edit) Item("Edit book", Lu.SquarePen, onClick = onEdit) else null, if (edit) Item("Refresh from providers", Lu.RefreshCw, onClick = onRefresh) else null, if (app.perigee.ui.screens.mayBuild && writable && files.any { it.kind == Kind.Ebook }) Item("Guide and narration", Lu.AudioLines, "Story guide, Read Along", onClick = onBuild) else null),
         block(if (Session.can("library_delete_books") && writable) Item("Delete book", Lu.Trash2, danger = true) { Ask.delete = book } else null),
     ).filter { it.items.isNotEmpty() }
 }

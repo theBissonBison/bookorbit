@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
@@ -40,7 +39,7 @@ data class Palette(
     val top: Color, val middle: Color, val bottom: Color,
     val card: Color, val sheet: Color,
     val selectedRow: Color, val onSelectedRow: Color,
-    val segment: Color, val quiet: Color, val quietOn: Color, val onQuiet: Color,
+    val quiet: Color, val quietOn: Color, val onQuiet: Color,
     val line: Color, val field: Color, val round: Color,
     val text: Color, val text2: Color,
     val warn: Color, val danger: Color, val good: Color, val star: Color,
@@ -60,31 +59,32 @@ fun Palette.fit(c: Color): Color {
     return c(ink.toLong())
 }
 
-data class Finish(val id: String, val metal: String, val ground: String, val metalColour: Color, val groundColour: Color)
+/** A set of colours, made from one for what can be tapped and one for the ground. The ids are those of the first version. */
+data class Finish(val id: String, val name: String, val metalColour: Color, val groundColour: Color)
 
 private fun c(hex: Long) = Color(0xFF000000 or hex)
 
 val FINISHES = listOf(
-    Finish("brass", "Brass", "ink", c(0xD1B47E), c(0x110E08)),
-    Finish("gold", "Gold", "black", c(0xDFC068), c(0x090804)),
-    Finish("vellum", "Vellum", "calf", c(0xCFC6B4), c(0x0E0C09)),
-    Finish("electrum", "Electrum", "parchment", c(0xC3BF8C), c(0x0D0C07)),
-    Finish("copper", "Copper", "oxblood", c(0xC78259), c(0x120907)),
-    Finish("rosegold", "Rose Gold", "clay", c(0xDB9D91), c(0x110C0B)),
-    Finish("garnet", "Garnet", "wine", c(0xAB5066), c(0x0F0508)),
-    Finish("verdigris", "Verdigris", "patina", c(0x77B19D), c(0x080E0C)),
-    Finish("malachite", "Malachite", "forest", c(0x5EA170), c(0x060D09)),
-    Finish("steelblue", "Steel Blue", "midnight", c(0x81ACD0), c(0x0A0D14)),
-    Finish("lapis", "Lapis", "night", c(0x6A80C6), c(0x070914)),
-    Finish("titanium", "Titanium", "plum", c(0xB481D0), c(0x0D0A12)),
-    Finish("amethyst", "Amethyst", "orchid", c(0x9F87D4), c(0x0B0912)),
-    Finish("silver", "Silver", "slate", c(0xC1C8D0), c(0x101316)),
-    Finish("pewter", "Pewter", "stone", c(0xA8A397), c(0x0F0E0D)),
-    Finish("gunmetal", "Gunmetal", "charcoal", c(0x969DA4), c(0x0D0E10)),
-    Finish("niello", "Niello", "jet", c(0xA0A0A7), c(0x09090B)),
-    Finish("irongall", "Iron Gall", "foolscap", c(0x908289), c(0x090809)),
-    Finish("obsidian", "Obsidian", "basalt", c(0x887D6F), c(0x080706)),
-    Finish("nord", "Nord", "polar night", c(0x88C0D0), c(0x191D24)),
+    Finish("brass", "Sand", c(0xD1B47E), c(0x110E08)),
+    Finish("gold", "Gold", c(0xDFC068), c(0x090804)),
+    Finish("vellum", "Cream", c(0xCFC6B4), c(0x0E0C09)),
+    Finish("electrum", "Olive", c(0xC3BF8C), c(0x0D0C07)),
+    Finish("copper", "Copper", c(0xC78259), c(0x120907)),
+    Finish("rosegold", "Rose", c(0xDB9D91), c(0x110C0B)),
+    Finish("garnet", "Wine red", c(0xAB5066), c(0x0F0508)),
+    Finish("verdigris", "Sea green", c(0x77B19D), c(0x080E0C)),
+    Finish("malachite", "Green", c(0x5EA170), c(0x060D09)),
+    Finish("steelblue", "Light blue", c(0x81ACD0), c(0x0A0D14)),
+    Finish("lapis", "Blue", c(0x6A80C6), c(0x070914)),
+    Finish("titanium", "Violet", c(0xB481D0), c(0x0D0A12)),
+    Finish("amethyst", "Lavender", c(0x9F87D4), c(0x0B0912)),
+    Finish("silver", "Silver", c(0xC1C8D0), c(0x101316)),
+    Finish("pewter", "Stone", c(0xA8A397), c(0x0F0E0D)),
+    Finish("gunmetal", "Steel grey", c(0x969DA4), c(0x0D0E10)),
+    Finish("niello", "Grey", c(0xA0A0A7), c(0x09090B)),
+    Finish("irongall", "Mauve", c(0x908289), c(0x090809)),
+    Finish("obsidian", "Brown", c(0x887D6F), c(0x080706)),
+    Finish("nord", "Nord", c(0x88C0D0), c(0x191D24)),
 )
 fun finish(id: String) = FINISHES.firstOrNull { it.id == id } ?: FINISHES.first()
 
@@ -100,25 +100,25 @@ object Nord {
     /** Polar Night backgrounds, Snow Storm text, Frost for what can be tapped, Aurora for states. */
     val dark = Palette(
         dark = true, accent = n8, onAccent = n0, top = dusk, middle = night, bottom = night, card = dusk, sheet = night,
-        selectedRow = n1, onSelectedRow = n6, segment = n0, quiet = n0, quietOn = n2, onQuiet = n6, line = n1, field = n0, round = n0,
+        selectedRow = n1, onSelectedRow = n6, quiet = n0, quietOn = n2, onQuiet = n6, line = n1, field = n0, round = n0,
         text = n6, text2 = n4, warn = n13, danger = lerp(n11, n6, .3f), good = n14, star = n13, pure = true,
     )
     /** Snow Storm backgrounds, Polar Night text. */
     val light = Palette(
         dark = false, accent = n10, onAccent = n6, top = n6, middle = n5, bottom = n4, card = n6, sheet = n6,
-        selectedRow = n4, onSelectedRow = n0, segment = n4, quiet = n4, quietOn = n9, onQuiet = n0, line = n4, field = n4, round = n4,
+        selectedRow = n4, onSelectedRow = n0, quiet = n4, quietOn = n9, onQuiet = n0, line = n4, field = n4, round = n4,
         text = n0, text2 = n3, warn = n12, danger = n11, good = lerp(n14, n0, 0.35f), star = n12, pure = true,
     )
 }
 
 private val BRASS_DARK = Palette(
     dark = true, accent = c(0xE6C275), onAccent = Color.Black, top = c(0x322C22), middle = c(0x131009), bottom = c(0x100D08), card = c(0x272118), sheet = c(0x181410),
-    selectedRow = c(0x35312B), onSelectedRow = c(0xF4E3BE), segment = c(0x3E3425), quiet = c(0x31291D), quietOn = c(0x4D412A), onQuiet = c(0xF6E7C6), line = c(0x3A3326), field = c(0x31291D), round = c(0x3A3225),
+    selectedRow = c(0x35312B), onSelectedRow = c(0xF4E3BE), quiet = c(0x31291D), quietOn = c(0x4D412A), onQuiet = c(0xF6E7C6), line = c(0x3A3326), field = c(0x31291D), round = c(0x3A3225),
     text = c(0xF3EEE4), text2 = c(0xB8B0A2), warn = c(0xE8744A), danger = c(0xFFC4C1), good = c(0x5CC46A), star = c(0xE8744A),
 )
 private val BRASS_LIGHT = Palette(
     dark = false, accent = c(0x8C651A), onAccent = Color.White, top = c(0xFEFDFA), middle = c(0xF4EDE0), bottom = c(0xEBE3D1), card = c(0xEFE7D8), sheet = c(0xF7F1E6),
-    selectedRow = c(0xE2D6BC), onSelectedRow = c(0x4A3610), segment = c(0xDFD4BD), quiet = c(0xE3D9C5), quietOn = c(0xCDBB92), onQuiet = c(0x2A2008), line = c(0xDCD1BB), field = c(0xE6DCC9), round = c(0xE2DBCF),
+    selectedRow = c(0xE2D6BC), onSelectedRow = c(0x4A3610), quiet = c(0xE3D9C5), quietOn = c(0xCDBB92), onQuiet = c(0x2A2008), line = c(0xDCD1BB), field = c(0xE6DCC9), round = c(0xE2DBCF),
     text = c(0x1F1B16), text2 = c(0x5C554B), warn = c(0xB8481D), danger = c(0xA8322C), good = c(0x2F7D3B), star = c(0xC0561F),
 )
 
@@ -138,7 +138,7 @@ private fun palette(f: Finish, dark: Boolean): Palette {
             top = hsl(gh, tint, 0.165f), middle = f.groundColour, bottom = lerp(f.groundColour, Color.Black, 0.18f),
             card = hsl(gh, tint, 0.125f), sheet = hsl(gh, tint, 0.078f),
             selectedRow = hsl(gh, tint * .7f, 0.19f), onSelectedRow = lerp(accent, Color.White, 0.6f),
-            segment = hsl(gh, tint, 0.195f), quiet = hsl(gh, tint, 0.155f), quietOn = lerp(hsl(gh, tint, 0.2f), accent, 0.2f), onQuiet = lerp(accent, Color.White, 0.65f),
+            quiet = hsl(gh, tint, 0.155f), quietOn = lerp(hsl(gh, tint, 0.2f), accent, 0.2f), onQuiet = lerp(accent, Color.White, 0.65f),
             line = hsl(gh, tint, 0.19f), field = hsl(gh, tint, 0.155f), round = hsl(gh, tint, 0.185f),
             text = hsl(gh, 0.2f, 0.94f), text2 = hsl(gh, 0.1f, 0.69f),
         )
@@ -151,7 +151,7 @@ private fun palette(f: Finish, dark: Boolean): Palette {
             accent = accent, onAccent = Color.White,
             top = hsl(gh, s, 0.99f), middle = hsl(gh, s, 0.935f), bottom = hsl(gh, s, 0.88f), card = hsl(gh, s, 0.905f), sheet = hsl(gh, s, 0.95f),
             selectedRow = hsl(gh, s, 0.82f), onSelectedRow = lerp(accent, Color.Black, 0.45f),
-            segment = hsl(gh, s, 0.82f), quiet = hsl(gh, s, 0.85f), quietOn = lerp(hsl(gh, s, 0.78f), accent, 0.28f), onQuiet = lerp(accent, Color.Black, 0.65f),
+            quiet = hsl(gh, s, 0.85f), quietOn = lerp(hsl(gh, s, 0.78f), accent, 0.28f), onQuiet = lerp(accent, Color.Black, 0.65f),
             line = hsl(gh, s, 0.81f), field = hsl(gh, s, 0.855f), round = hsl(gh, s, 0.845f),
             text = hsl(gh, 0.18f, 0.1f), text2 = hsl(gh, 0.09f, 0.33f),
         )
@@ -170,7 +170,7 @@ private fun wallpaper(context: Context, dark: Boolean): Palette {
     val s = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     return (if (dark) BRASS_DARK else BRASS_LIGHT).copy(
         accent = s.primary, onAccent = s.onPrimary, top = s.surfaceContainerHigh, middle = s.surface, bottom = s.surface, card = s.surfaceContainer, sheet = s.surfaceContainerLow,
-        selectedRow = s.secondaryContainer, onSelectedRow = s.onSecondaryContainer, segment = s.surfaceContainerHighest, quiet = s.surfaceContainerHigh, quietOn = s.secondaryContainer, onQuiet = s.onSecondaryContainer,
+        selectedRow = s.secondaryContainer, onSelectedRow = s.onSecondaryContainer, quiet = s.surfaceContainerHigh, quietOn = s.secondaryContainer, onQuiet = s.onSecondaryContainer,
         line = s.outlineVariant, field = s.surfaceContainerHigh, round = s.surfaceContainerHighest, text = s.onSurface, text2 = s.onSurfaceVariant,
     )
 }
@@ -187,8 +187,11 @@ fun isDark(): Boolean = when (Prefs.theme.now()) {
 
 object T {
     val page = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Medium, lineHeight = 28.sp)
-    val section = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif)
-    val group = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.7.sp)
+    /** Every heading on a page. */
+    val section = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp)
+    /** A word over a control or a figure. */
+    val label = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp)
+    /** The serif is for the titles and the words of books, and for nothing else. */
     val bookTitle = TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, lineHeight = 34.sp)
     val figure = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold, lineHeight = 30.sp)
     val row = TextStyle(fontSize = 17.sp, lineHeight = 23.sp)

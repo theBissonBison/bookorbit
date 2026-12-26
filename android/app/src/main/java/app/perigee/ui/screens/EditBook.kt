@@ -37,10 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +73,6 @@ import app.perigee.data.Book
 import app.perigee.data.Books
 import app.perigee.data.Kind
 import app.perigee.net.Api
-import app.perigee.ui.Loader
 import app.perigee.ui.LocalNav
 import app.perigee.ui.Lu
 import app.perigee.ui.Screen
@@ -325,7 +322,7 @@ private fun EditPage(m: EditModel) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(10.dp)) {
                     PrimaryBtn("Search providers", Modifier.weight(1.5f), Lu.Search, enabled = !running) { search = true }
-                    if (m.busy == "auto") Box(Modifier.weight(1f).heightIn(min = 52.dp), Alignment.Center) { Blob(30.dp) } else QuietBtn("Auto-fill", Modifier.weight(1f), Lu.WandSparkles, enabled = !running) { m.autoFill() }
+                    if (m.busy == "auto") Box(Modifier.weight(1f).heightIn(min = 52.dp), Alignment.Center) { Busy(30.dp) } else QuietBtn("Auto-fill", Modifier.weight(1f), enabled = !running) { m.autoFill() }
                 }
                 m.notice?.let { Gap(10.dp); Notice(it, onClose = { m.notice = null }) }
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -339,8 +336,8 @@ private fun EditPage(m: EditModel) {
         item("cover") {
             val locked = "cover" in m.locks
             Column {
-                GroupLabel("Cover") { LockBtn(m, "cover", "Cover") }
-                Card(pad = PaddingValues(14.dp)) {
+                SectionTitle("Cover") { LockBtn(m, "cover", "Cover") }
+                Body {
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
                         Box(Modifier.weight(1f).aspectRatio(if (d.s("coverAspectRatio") == "1/1" || Book.of(d).primary?.kind == Kind.Audio) 1f else .72f).clip(RoundedCornerShape(10.dp)).background(pal.quiet), Alignment.Center) {
                             when (val c = m.cover) { is NewCover.FromUrl -> RemoteCover(c.url, "New cover", null, Modifier.fillMaxSize(), ContentScale.Fit); is NewCover.FromPhone -> AsyncImage(c.uri, "New cover", Modifier.fillMaxSize(), contentScale = ContentScale.Fit); NewCover.FromFile -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Ic(Lu.FileImage, null, pal.text2, 30.dp); Text("From the file", style = T.small, color = pal.text2) }; null -> CoverArt(Book.of(d), Modifier.fillMaxSize(), true, ContentScale.Fit) }
@@ -356,12 +353,12 @@ private fun EditPage(m: EditModel) {
                 }
             }
         }
-        item("book") { Column { GroupLabel("Book"); Card { TextField(m, "title", "Title", "Add a title"); Line(); TextField(m, "subtitle", "Subtitle", "Add a subtitle"); Line(); Tokens(m, "authors", "Authors", "Add an author", "authors"); if (m.hasAudio) { Line(); Tokens(m, "narrators", "Narrators", "Add a narrator", "narrators") } } } }
+        item("book") { Column { SectionTitle("Book"); Rows { TextField(m, "title", "Title", "Add a title"); Line(); TextField(m, "subtitle", "Subtitle", "Add a subtitle"); Line(); Tokens(m, "authors", "Authors", "Add an author", "authors"); if (m.hasAudio) { Line(); Tokens(m, "narrators", "Narrators", "Add a narrator", "narrators") } } } }
         item("series") { SeriesCards(m) }
         item("publication") {
             Column {
-                GroupLabel("Publication")
-                Card {
+                SectionTitle("Publication")
+                Rows {
                     TextField(m, "publisher", "Publisher", "Add a publisher", suggest = "publishers"); Line(); TextField(m, "editionName", "Edition name", "Add what sets this edition apart, such as Full Cast"); Line()
                     Column(Modifier.padding(start = 16.dp, end = 4.dp, bottom = 12.dp, top = 4.dp)) {
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("Published", style = T.small, color = pal.text2); LockBtn(m, "publishedYear", "Published") }
@@ -373,24 +370,23 @@ private fun EditPage(m: EditModel) {
             }
         }
         item("ids") { var page by remember { mutableStateOf(false) }; Column {
-            GroupLabel("Identifiers")
-            Card { TextField(m, "isbn13", "ISBN-13", "13 digits", valid = ::isbn13); Line(); TextField(m, "isbn10", "ISBN-10", "10 digits, or 9 and an X", valid = ::isbn10); Line(); LinkRow("Provider IDs", value = "${m.ids.count { it.value.isNotBlank() }} of ${m.ids.size}") { page = true } }
-            if (page) Sheet({ page = false }, "Provider IDs", tall = true) { Card { (ID_FIELDS.keys + "hardcoverEdition").forEachIndexed { i, k -> if (i > 0) Line(); LabeledInput(if (k == "hardcoverEdition") "Hardcover edition" else providerName(k), m.ids[k].orEmpty(), { v -> m.ids[k] = v.trim() }, "Not linked", single = true, trailing = { LockBtn(m, ID_FIELDS[k] ?: "hardcoverEditionId", providerName(k)) }) } } }
+            SectionTitle("Identifiers")
+            Rows { TextField(m, "isbn13", "ISBN-13", "13 digits", valid = ::isbn13); Line(); TextField(m, "isbn10", "ISBN-10", "10 digits, or 9 and an X", valid = ::isbn10); Line(); LinkRow("Provider IDs", value = "${m.ids.count { it.value.isNotBlank() }} of ${m.ids.size}") { page = true } }
+            if (page) Sheet({ page = false }, "Provider IDs", tall = true) { Rows { (ID_FIELDS.keys + "hardcoverEdition").forEachIndexed { i, k -> if (i > 0) Line(); LabeledInput(if (k == "hardcoverEdition") "Hardcover edition" else providerName(k), m.ids[k].orEmpty(), { v -> m.ids[k] = v.trim() }, "Not linked", single = true, trailing = { LockBtn(m, ID_FIELDS[k] ?: "hardcoverEditionId", providerName(k)) }) } } }
         } }
         if (m.hasAudio) item("audio") { Column {
-            GroupLabel("Audiobook")
-            Card {
+            SectionTitle("Audiobook")
+            Rows {
                 Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("Duration", style = T.small, color = pal.text2); LockBtn(m, "durationSeconds", "Duration") }; Row(verticalAlignment = Alignment.CenterVertically) { for ((k, u) in listOf("hr" to "hr", "min" to "min", "sec" to "sec")) { NumberBox(m.text[k].orEmpty(), { m.text[k] = it }, 4); Text(u, Modifier.padding(start = 7.dp, end = 14.dp), color = pal.text2) } } }
                 Line(); Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { ToggleRow("Abridged", m.abridged, "Edition") { m.abridged = it } }; LockBtn(m, "abridged", "Abridged") }
             }
         } }
-        if (m.comic) item("comic") { Column { GroupLabel("Comic"); Card { TextField(m, "issueNumber", "Issue", "Add an issue number", lock = "comicIssueNumber"); Line(); TextField(m, "volumeName", "Volume", "Add a volume", lock = "comicVolumeName"); COMIC_LISTS.forEach { (k, n, lock) -> Line(); Tokens(m, k, n, "Add a name", null, lock) } } } }
-        item("description") { Column { GroupLabel("Description") { LockBtn(m, "description", "Description") }; Card(pad = PaddingValues(16.dp)) { val t = plain(m.text["description"]); Text(t.ifEmpty { "Add a description" }, color = if (t.isEmpty()) pal.text2 else pal.text, maxLines = 7, overflow = TextOverflow.Ellipsis); TextBtn(if (t.isEmpty()) "Write description" else "Edit description") { longText = true } } } }
-        item("genres") { Column { GroupLabel("Genres and tags"); Card { Tokens(m, "genres", "Genres", "Add a genre", "genres"); Line(); Tokens(m, "tags", "Tags", "Add a tag", "tags") } } }
+        if (m.comic) item("comic") { Column { SectionTitle("Comic"); Rows { TextField(m, "issueNumber", "Issue", "Add an issue number", lock = "comicIssueNumber"); Line(); TextField(m, "volumeName", "Volume", "Add a volume", lock = "comicVolumeName"); COMIC_LISTS.forEach { (k, n, lock) -> Line(); Tokens(m, k, n, "Add a name", null, lock) } } } }
+        item("description") { Column { SectionTitle("Description") { LockBtn(m, "description", "Description") }; Body { val t = plain(m.text["description"]); Text(t.ifEmpty { "Add a description" }, color = if (t.isEmpty()) pal.text2 else pal.text, maxLines = 7, overflow = TextOverflow.Ellipsis); TextBtn(if (t.isEmpty()) "Write description" else "Edit description") { longText = true } } } }
+        item("genres") { Column { SectionTitle("Genres and tags"); Rows { Tokens(m, "genres", "Genres", "Add a genre", "genres"); Line(); Tokens(m, "tags", "Tags", "Add a tag", "tags") } } }
         item("ratings") { Column {
-            GroupLabel("Ratings")
-            Card { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("Your rating", style = T.row); Stars(m.rating, 26.dp, gap = 5.dp) { v -> m.rating = if (v == m.rating) null else v } }; Line(); Column(Modifier.padding(16.dp)) { Text("Community", Modifier.padding(bottom = 9.dp), style = T.small, color = pal.text2); if (m.community.isEmpty()) Text("None yet") else Chips { m.community.forEach { Tag("${providerName(it.str("provider"))} ${show("community", it)}", pal.accent) } } } }
-            Footnote("Set by provider matches.")
+            SectionTitle("Ratings")
+            Rows { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("Your rating", style = T.row); Stars(m.rating, 26.dp, gap = 5.dp) { v -> m.rating = if (v == m.rating) null else v } }; Line(); Column(Modifier.padding(16.dp)) { Text("Community", Modifier.padding(bottom = 9.dp), style = T.small, color = pal.text2); if (m.community.isEmpty()) Text("None yet") else Chips { m.community.forEach { Tag("${providerName(it.str("provider"))} ${show("community", it)}", pal.accent) } } } }
         } }
     }
     if (leave) Confirm("Discard changes?", "What you changed on this page is not saved yet.", "Discard", onClose = { leave = false }) { nav.back() }
@@ -443,11 +439,11 @@ private fun Tokens(m: EditModel, key: String, label: String, hint: String, sugge
 
 @Composable
 private fun SeriesCards(m: EditModel) = Column {
-    GroupLabel("Series") { LockBtn(m, "seriesName", "Series") }
-    if (m.series.isEmpty()) Card(pad = PaddingValues(16.dp)) { Text("Not part of a series", color = pal.text2); TextBtn("Add to a series", icon = Lu.Plus) { m.series += SeriesDraft("", null, "", "") } }
+    SectionTitle("Series") { LockBtn(m, "seriesName", "Series") }
+    if (m.series.isEmpty()) Body { Text("Not part of a series", color = pal.text2); TextBtn("Add to a series", icon = Lu.Plus) { m.series += SeriesDraft("", null, "", "") } }
     m.series.forEachIndexed { i, s ->
         if (i > 0) Gap(10.dp)
-        Card {
+        Rows {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(if (i == 0) "Main series" else "Also in", style = T.small, color = pal.text2)
                 MenuBtn(Lu.Ellipsis, "Series actions", listOf(block(if (i > 0) Item("Make main series", Lu.ArrowUp) { m.series.removeAt(i); m.series.add(0, s) } else null, if (i < m.series.lastIndex) Item("Move down", Lu.ArrowDown) { m.series.removeAt(i); m.series.add(i + 1, s) } else null), block(Item("Remove", Lu.Trash2, danger = true) { m.series.removeAt(i) })).filter { it.items.isNotEmpty() })
@@ -459,7 +455,7 @@ private fun SeriesCards(m: EditModel) = Column {
             Line(); CardRow("Total") { NumberBox(s.total, { m.series[i] = s.copy(total = it.filter(Char::isDigit)) }, 5, Modifier.width(84.dp)) }
         }
     }
-    if (m.series.isNotEmpty()) { Footnote("Total is how many books the whole series has. Changing it changes it for every book in that series, for everyone."); TextBtn("Add another series", icon = Lu.Plus) { m.series += SeriesDraft("", null, "", "") } }
+    if (m.series.isNotEmpty()) { Footnote("The total is the same for every book of the series, for everyone."); TextBtn("Add another series", icon = Lu.Plus) { m.series += SeriesDraft("", null, "", "") } }
 }
 
 @Composable
@@ -473,7 +469,7 @@ private fun CoverSearch(m: EditModel, onClose: () -> Unit) {
     val audio = m.detail?.let { Book.of(it).primary?.kind == Kind.Audio } == true
     LaunchedEffect(turn) { found = null; problem = null; try { found = Api.live("/books/cover/search", "title" to words, "author" to author.ifBlank { null }, "isAudiobook" to audio, "provider" to "all").objects() } catch (e: Exception) { problem = e.say() } }
     Sheet(onClose, "Find a cover", tall = true, scroll = false) {
-        Card { LabeledInput("Title", words, { words = it }, "Title", single = true, action = ImeAction.Search, onAction = { turn++ }); Line(); LabeledInput("Author", author, { author = it }, "Author", single = true, action = ImeAction.Search, onAction = { turn++ }) }
+        Rows { LabeledInput("Title", words, { words = it }, "Title", single = true, action = ImeAction.Search, onAction = { turn++ }); Line(); LabeledInput("Author", author, { author = it }, "Author", single = true, action = ImeAction.Search, onAction = { turn++ }) }
         PrimaryBtn("Search", Modifier.fillMaxWidth().padding(vertical = 12.dp), Lu.Search, busy = found == null && problem == null, enabled = words.isNotBlank()) { turn++ }
         when { problem != null -> Failed(problem!!) { turn++ }; found == null -> Loading("Looking for covers"); found!!.isEmpty() -> Empty(Lu.Image, "No covers found", "Try fewer words.")
             else -> LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(found!!) { c -> Column(Modifier.clickable { look = c }) { RemoteCover(c.str("previewUrl"), "Cover", null, Modifier.fillMaxWidth().aspectRatio(if (audio) 1f else .67f), ContentScale.Fit); Text("${c.int("width")} × ${c.int("height")}", Modifier.padding(top = 4.dp), style = T.tiny, color = pal.text2) } } } }
@@ -508,18 +504,18 @@ fun ReviewSheet(m: EditModel, p: Proposal, onClose: () -> Unit, onApplied: () ->
         (if (all) p.values.keys else different).forEach { k ->
             val v = p.values.getValue(k)
             val on = taken[k]?.first == v
-            if (k == "cover") { GroupLabel("Cover"); CoverCompare(m, (v as JsonPrimitive).content, p.source, on) { flip(k, v, p.source) } }
-            else { Gap(12.dp); FieldCard(m, k, v, p.source, on, k in same, genres, { genres = it; if (it == "keep") taken.remove(k) else taken[k] = v to p.source }) { flip(k, v, p.source) } }
+            if (k == "cover") { SectionTitle("Cover"); CoverCompare(m, (v as JsonPrimitive).content, p.source, on) { flip(k, v, p.source) } }
+            else { Gap(8.dp); Line(0.dp); Gap(8.dp); FieldCard(m, k, v, p.source, on, k in same, genres, { genres = it; if (it == "keep") taken.remove(k) else taken[k] = v to p.source }) { flip(k, v, p.source) } }
             val others = p.others.mapNotNull { (n, map) -> map[k]?.let { n to it } }.filter { it.second != v }
             if (others.isNotEmpty()) {
                 var open by remember(k) { mutableStateOf(false) }
                 TextBtn(if (k == "cover") count(others.size, "other cover") else count(others.size, "other value"), trailing = if (open) Lu.ChevronUp else Lu.ChevronDown) { open = !open }
-                if (open) others.forEach { (n, x) -> if (k == "cover") CoverCompare(m, (x as JsonPrimitive).content, n, taken[k]?.first == x) { flip(k, x, n) } else Card(Modifier.padding(bottom = 8.dp), PaddingValues(12.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(n, style = T.small, color = pal.text2); Text(show(k, x), maxLines = 4, overflow = TextOverflow.Ellipsis) }; UseBtn(taken[k]?.first == x) { flip(k, x, n) } } } }
+                if (open) others.forEach { (n, x) -> if (k == "cover") CoverCompare(m, (x as JsonPrimitive).content, n, taken[k]?.first == x) { flip(k, x, n) } else Body { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(n, style = T.small, color = pal.text2); Text(show(k, x), maxLines = 4, overflow = TextOverflow.Ellipsis) }; UseBtn(taken[k]?.first == x) { flip(k, x, n) } } } }
             }
         }
         if (different.isEmpty() && !all) Empty(Lu.CircleCheck, "Nothing differs", "This book already has everything found here.")
     }
-    if (tray) Sheet({ tray = false }, "Taken", count(taken.size, "value")) { Card { taken.entries.toList().forEachIndexed { i, (k, v) -> if (i > 0) Line(); CardRow(fieldLabel(k), "${v.second}: " + if (k == "cover") "new cover" else show(k, v.first).take(120)) { IconBtn(Lu.X, "Do not use", size = 18.dp) { taken.remove(k) } } } } }
+    if (tray) Sheet({ tray = false }, "Taken", count(taken.size, "value")) { Rows { taken.entries.toList().forEachIndexed { i, (k, v) -> if (i > 0) Line(); CardRow(fieldLabel(k), "${v.second}: " + if (k == "cover") "new cover" else show(k, v.first).take(120)) { IconBtn(Lu.X, "Do not use", size = 18.dp) { taken.remove(k) } } } } }
 }
 
 @Composable
@@ -529,7 +525,7 @@ private fun UseBtn(on: Boolean, onClick: () -> Unit) = Chip(if (on) "Used" else 
 private fun CoverCompare(m: EditModel, url: String, source: String, on: Boolean, onUse: () -> Unit) {
     var size by remember(url) { mutableStateOf<Pair<Int, Int>?>(null) }
     val audio = m.detail?.let { Book.of(it).primary?.kind == Kind.Audio } == true
-    Card(Modifier.padding(bottom = 8.dp), PaddingValues(13.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
+    Body(Modifier.padding(vertical = 6.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
         val shape = if (audio) 1f else .67f
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.fillMaxWidth().aspectRatio(shape).clip(RoundedCornerShape(8.dp))) { m.detail?.let { CoverArt(Book.of(it), Modifier.fillMaxSize(), scale = ContentScale.Fit) } }; Text("This book", Modifier.padding(top = 6.dp), style = T.small, color = pal.text2) }
         Ic(Lu.ArrowRight, null, pal.text2, 17.dp, Modifier.padding(8.dp))
@@ -541,7 +537,7 @@ private fun CoverCompare(m: EditModel, url: String, source: String, on: Boolean,
 }
 
 @Composable
-private fun FieldCard(m: EditModel, k: String, v: JsonElement, source: String, on: Boolean, same: Boolean, genres: String, onGenres: (String) -> Unit, onUse: () -> Unit) = Card(pad = PaddingValues(14.dp)) {
+private fun FieldCard(m: EditModel, k: String, v: JsonElement, source: String, on: Boolean, same: Boolean, genres: String, onGenres: (String) -> Unit, onUse: () -> Unit) = Body {
     val long = k == "description"
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(fieldLabel(k), Modifier.weight(1f), style = T.rowBold)
@@ -587,7 +583,7 @@ private fun ProviderSearch(m: EditModel, onClose: () -> Unit) {
     }
     LaunchedEffect(Unit) { sites = runCatching { Api.get("/metadata-fetch/providers", "bookId" to m.id).objects() }.getOrDefault(emptyList()); if (auto) go() }
     Sheet(onClose, "Search providers", tall = true, left = { c -> IconBtn(Lu.X, "Close", onClick = c) }, right = null) {
-        Card {
+        Rows {
             LabeledInput("Title", title, { title = it }, "Title", single = true); Line(); LabeledInput("Author", author, { author = it }, "Author", single = true); Line(); LabeledInput("ISBN", isbn, { isbn = it }, "ISBN", single = true); Line()
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 var open by remember { mutableStateOf(false) }
@@ -605,8 +601,8 @@ private fun ProviderSearch(m: EditModel, onClose: () -> Unit) {
         if (state !in setOf("idle", "busy", "done")) Failed(state) { go() }
         if (state == "done" && found.isEmpty()) Empty(Lu.Search, "No matches", "Try fewer words, or only the ISBN.")
         if (found.isNotEmpty()) {
-            SectionTitle("Best matches") { if (state == "busy") Blob(18.dp) else CountText("${found.size}") }
-            Card { found.forEachIndexed { i, r -> if (i > 0) Line(); val key = r.str("provider"); val p = proposalOf(r, key); val diff = p.filter { (k, v) -> !m.same(k, v) }.keys; val fills = diff.count { m.isEmpty(it) && it != "community" }
+            SectionTitle("Best matches") { if (state == "busy") Busy(18.dp) else CountText("${found.size}") }
+            Rows { found.forEachIndexed { i, r -> if (i > 0) Line(); val key = r.str("provider"); val p = proposalOf(r, key); val diff = p.filter { (k, v) -> !m.same(k, v) }.keys; val fills = diff.count { m.isEmpty(it) && it != "community" }
                 Row(Modifier.fillMaxWidth().clickable { look = r }.padding(13.dp)) { RemoteCover(r.s("coverUrl"), r.str("title"), null, Modifier.size(52.dp, 76.dp), ContentScale.Fit); Column(Modifier.weight(1f).padding(start = 13.dp), Arrangement.spacedBy(5.dp)) { Text(r.str("title"), style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(listOfNotNull(r.sl("authors").joinToString(", ").ifEmpty { null }, r.i("publishedYear")?.toString(), r.s("publisher")).joinToString(" · "), style = T.small, color = pal.text2, maxLines = 2)
                     Chips(gap = 6.dp) { Tag(providerName(key), pal.accent); if (m.ids[key] == r.s("providerId")) Tag("Linked to this book", pal.good); Tag(listOfNotNull(if (fills > 0) "Fills $fills" else null, if (diff.size > fills) "Changes ${diff.size - fills}" else null).joinToString(" · ").ifEmpty { "Nothing new" }); if (r.o("cache") != null) Tag("Cached", icon = Lu.History) } }; Ic(Lu.ChevronRight, null, pal.text2, 18.dp) } } }
         }

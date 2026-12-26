@@ -6,10 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -96,8 +94,8 @@ private fun ComicPanel(m: PagesModel, p: ReaderPrefs, paged: Boolean, auto: Bool
             "layout" -> {
                 Segmented(listOf(Seg("paginated", "Paged"), Seg("infinite", "Scroll"), Seg("long-strip", "Webtoon")), p.s("scrollMode"), quiet = true) { p.set("scrollMode", it) }
                 Segmented(listOf(Seg("ltr", "Left to right"), Seg("rtl", "Right to left")), p.s("direction"), quiet = true) { p.set("direction", it) }
-                Text("FIT", style = T.group, color = pal.text2); Segmented(listOf(Seg("fit-page", "Page"), Seg("fit-width", "Width"), Seg("fit-height", "Height"), Seg("actual", "Actual")), p.s("fitMode"), quiet = true) { p.set("fitMode", it) }; if (!paged) Text("Fit applies in paged mode. Scroll and Webtoon fill the width.", style = T.small, color = pal.text2)
-                Text("CANVAS", style = T.group, color = pal.text2); Segmented(listOf(Seg("black", "Black"), Seg("gray", "Gray"), Seg("white", "White")), p.s("bgColor"), quiet = true) { p.set("bgColor", it) }
+                Text("Fit", style = T.label, color = pal.text2); Segmented(listOf(Seg("fit-page", "Page"), Seg("fit-width", "Width"), Seg("fit-height", "Height"), Seg("actual", "Actual")), p.s("fitMode"), quiet = true) { p.set("fitMode", it) }; if (!paged) Text("Fit applies in paged mode. Scroll and Webtoon fill the width.", style = T.small, color = pal.text2)
+                Text("Background", style = T.label, color = pal.text2); Segmented(listOf(Seg("black", "Black"), Seg("gray", "Gray"), Seg("white", "White")), p.s("bgColor"), quiet = true) { p.set("bgColor", it) }
                 TileToggle("Auto-advance", if (p.b("autoAdvance")) "Opens the next issue" else "Off", Lu.StepForward, p.b("autoAdvance"), Modifier.fillMaxWidth(), if (p.differs("autoAdvance")) ({ p.reset("autoAdvance") }) else null) { p.set("autoAdvance", !p.b("autoAdvance")) }
             }
             "night" -> { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FILTERS.forEach { (id, n) -> FilterCard(id, n, Modifier.weight(1f)) } }; DimRow(Prefs.comicDim) }
@@ -118,10 +116,10 @@ fun FinishedPage(m: PagesModel, onBack: () -> Unit, onClose: () -> Unit) {
     LaunchedEffect(Unit) { next = nextInSeries(m.book, if (m.comic) "cbx" else "pdf") }
     Back { onBack() }
     Box(Modifier.background(pal.middle)) { Backdrop(); LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(26.dp, 70.dp)) { item { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Cover(m.book, Modifier.width(150.dp), badges = false); Text("The end", Modifier.padding(top = 22.dp), style = T.section); Text(m.book.title, Modifier.padding(top = 5.dp), style = T.bookTitle, textAlign = TextAlign.Center); Gap(20.dp)
+        Cover(m.book, Modifier.width(150.dp), badges = false); Text(m.book.title, Modifier.padding(top = 20.dp), style = T.bookTitle, textAlign = TextAlign.Center); Gap(20.dp)
         if (status == Status.Read) Row(verticalAlignment = Alignment.CenterVertically) { Ic(Lu.CircleCheck, null, pal.good); Text("  Marked as read", color = pal.good) } else PrimaryBtn("Mark as read", Modifier.fillMaxWidth(), Lu.Check) { Books.setStatus(m.book.id, Status.Read); status = Status.Read }
         Gap(24.dp); Stars(rating, 36.dp, gap = 6.dp) { rating = it; Books.rate(m.book.id, it) }; Gap(26.dp)
-        next?.let { n -> Card(Modifier.clickable { onClose(); nav.read(n) }, PaddingValues(14.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Thumb(n, 48.dp); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text("NEXT IN ${n.series?.uppercase()}", style = T.group, color = pal.accent, maxLines = 1); Text(n.title, style = T.rowBold) }; Ic(Lu.ChevronRight, null, pal.text2) } }; Gap() }
+        next?.let { n -> Card(Modifier.clickable { onClose(); nav.read(n) }, PaddingValues(14.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Thumb(n, 48.dp); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text("Next in ${n.series}", style = T.label, color = pal.text2, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Text(n.title, style = T.rowBold) }; Ic(Lu.ChevronRight, null, pal.text2) } }; Gap() }
         TextBtn("Back to the last page", onClick = onBack); TextBtn("Close the book", color = pal.text2, onClick = onClose)
     } } } }
 }

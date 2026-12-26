@@ -30,8 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.perigee.core.AppScope
 import app.perigee.core.Toasts
@@ -86,14 +84,14 @@ fun LookUpSheet(word: String, lang: String, context: String, book: Book?, onClos
                 val m = mine
                 when {
                     m == null -> Loading()
-                    !m.first -> Empty(Lu.Library, "No dictionaries yet", "Import StarDict dictionaries to look words up offline, in any language you read.", action = "Add a dictionary", actionIcon = Lu.Plus) { manage = true }
-                    m.second.isEmpty() -> Empty(Lu.Search, "Not in your dictionaries", "None of them knows “$w”.")
-                    else -> m.second.groupBy({ it.first }, { it.second }).forEach { (name, texts) -> GroupLabel(name); texts.forEach { Text(it, Modifier.padding(4.dp, 6.dp)) } }
+                    !m.first -> Empty(Lu.Library, "No dictionaries yet", "StarDict files work without a connection.", action = "Add a dictionary", actionIcon = Lu.Plus) { manage = true }
+                    m.second.isEmpty() -> Empty(Lu.Search, "Not in your dictionaries")
+                    else -> m.second.groupBy({ it.first }, { it.second }).forEach { (name, texts) -> SectionTitle(name); texts.forEach { Text(it, Modifier.padding(4.dp, 6.dp)) } }
                 }
             } else {
                 val a = answers[tab]
                 if (a == null) Loading("Looking up") else a.fold({ r ->
-                    if (r == null) Empty(Lu.Search, "Nothing found", "No entry for “$w”.") else { r.summary?.let { SectionTitle(r.word) { Text("Wikipedia", style = T.small, color = pal.text2) }; Text(it, Modifier.padding(vertical = 10.dp)) }; Parts(r, tab == "wiktionary"); r.link?.let { l -> TextBtn(if (tab == "wikipedia") "Read on Wikipedia" else "Read on Wiktionary", icon = Lu.ExternalLink) { browse(phone, l) } }; if (r.parts.isNotEmpty()) Text("From ${r.from}", Modifier.padding(top = 12.dp), style = T.small, color = pal.text2) }
+                    if (r == null) Empty(Lu.Search, "No entry for “$w”") else { r.summary?.let { SectionTitle(r.word) { Text("Wikipedia", style = T.small, color = pal.text2) }; Text(it, Modifier.padding(vertical = 10.dp)) }; Parts(r, tab == "wiktionary"); r.link?.let { l -> TextBtn(if (tab == "wikipedia") "Read on Wikipedia" else "Read on Wiktionary", icon = Lu.ExternalLink) { browse(phone, l) } }; if (r.parts.isNotEmpty()) Text("From ${r.from}", Modifier.padding(top = 12.dp), style = T.small, color = pal.text2) }
                 }, { Failed(it.say()) { turn++ } })
             }
             Gap(16.dp)
@@ -105,8 +103,8 @@ fun LookUpSheet(word: String, lang: String, context: String, book: Book?, onClos
 
 @Composable
 private fun ColumnScope.Parts(r: Looked, languages: Boolean) = r.parts.forEach { p ->
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text(p.name, style = T.section, color = pal.accent); if (languages && p.language != null) Text(p.language, style = T.small, color = pal.text2) }
-    p.meanings.forEachIndexed { i, m -> Row(Modifier.padding(vertical = 5.dp)) { Text("${i + 1}.", Modifier.width(27.dp), color = pal.text2); Column { Text(m.text); m.example?.let { Text(it, Modifier.padding(top = 2.dp), color = pal.text2, fontStyle = FontStyle.Italic) } } } }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text(p.name, style = T.section); if (languages && p.language != null) Text(p.language, style = T.small, color = pal.text2) }
+    p.meanings.forEachIndexed { i, m -> Row(Modifier.padding(vertical = 5.dp)) { Text("${i + 1}.", Modifier.width(27.dp), color = pal.text2); Column { Text(m.text); m.example?.let { Text(it, Modifier.padding(top = 2.dp), color = pal.text2) } } } }
 }
 
 @Composable
@@ -121,12 +119,12 @@ fun DictionariesSheet(onClose: () -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files -> if (files.isNotEmpty()) scope.launch { busy = true; problem = null; try { Toasts.show("Added ${Dictionaries.import(context, files)}") } catch (e: Exception) { problem = e.message ?: "This dictionary could not be read." }; busy = false } }
     Sheet(onClose, "Your dictionaries") {
         val l = list
-        if (l != null && l.isNotEmpty()) Card { l.forEachIndexed { i, d -> if (i > 0) Line(); CardRow(d.name, "${grouped(d.words.toLong())} words", onClick = { scope.launch { Dictionaries.enable(d.id, !d.on); list = Dictionaries.all() } }) { Switch(d.on); IconBtn(Lu.Trash2, "Remove ${d.name}", tint = pal.text2, size = 19.dp) { remove = d } } } }
-        else if (l != null && !busy) Text("Import StarDict dictionaries to look words up offline, in any language you read.", Modifier.padding(8.dp), color = pal.text2)
+        if (l != null && l.isNotEmpty()) Rows { l.forEachIndexed { i, d -> if (i > 0) Line(); CardRow(d.name, "${grouped(d.words.toLong())} words", onClick = { scope.launch { Dictionaries.enable(d.id, !d.on); list = Dictionaries.all() } }) { Switch(d.on); IconBtn(Lu.Trash2, "Remove ${d.name}", tint = pal.text2, size = 19.dp) { remove = d } } } }
+        else if (l != null && !busy) Text("None yet", color = pal.text2)
         if (busy) Loading("Reading the dictionary")
         problem?.let { Gap(); Notice(it, Lu.CircleAlert) }
         Gap(16.dp); PrimaryBtn("Add a dictionary", Modifier.fillMaxWidth(), Lu.Plus, enabled = !busy) { pick.launch(arrayOf("*/*")) }
-        Footnote("Choose a .zip or .tar.gz, or the .ifo, .idx and .dict files together.")
+        Footnote("StarDict: a .zip or .tar.gz, or the .ifo, .idx and .dict files together")
     }
     remove?.let { d -> Confirm("Remove ${d.name}?", "Its words are deleted from this phone.", "Remove", onClose = { remove = null }) { scope.launch { Dictionaries.remove(d); list = Dictionaries.all() } } }
 }
@@ -154,18 +152,18 @@ private fun Words() {
             SearchBox(q, { q = it }, "Search words"); Gap()
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { listOf("all" to "All ${all.orEmpty().size}", "learning" to "Learning ${all.orEmpty().count { !it.known }}", "known" to "Known ${all.orEmpty().count { it.known }}").forEach { (id, n) -> Chip(n, show == id) { show = id } } }
             Gap()
-            if (all == null) Loading() else if (all!!.isEmpty()) Empty(Lu.BookA, "No words yet", "Look up a word while reading and it is kept here, with its meaning and the sentence.") else if (list.isEmpty()) Empty(Lu.Search, "No words here", "Nothing matches.")
+            if (all == null) Loading() else if (all!!.isEmpty()) Empty(Lu.BookA, "No words yet", "Words you look up while reading are kept here.") else if (list.isEmpty()) Empty(Lu.Search, "No words match")
         }
         items(list, { it.word }) { w ->
-            Card(Modifier.padding(bottom = 10.dp).clickable { look = w }) { Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
+            Rows(Modifier.clickable { look = w }) { Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Text(w.word, style = T.rowBold); if (w.known) { Spacer(Modifier.width(8.dp)); Tag("Known", pal.good, Lu.Check) } }
                     w.meaning?.let { Text(it, Modifier.padding(top = 3.dp), maxLines = 3) }
-                    w.sentence?.let { Text("“${it.trim()}”", Modifier.padding(top = 5.dp), style = T.small, color = pal.text2, fontStyle = FontStyle.Italic, maxLines = 3) }
-                    Text(listOfNotNull(w.bookTitle, ago(w.at)).joinToString(" · "), Modifier.padding(top = 5.dp), style = T.tiny, color = pal.text2, fontWeight = FontWeight.Medium)
+                    w.sentence?.let { Text("“${it.trim()}”", Modifier.padding(top = 5.dp), style = T.small, color = pal.text2, maxLines = 3) }
+                    Text(listOfNotNull(w.bookTitle, ago(w.at)).joinToString(" · "), Modifier.padding(top = 5.dp), style = T.tiny, color = pal.text2)
                 }
                 RoundMenuBtn("Actions for ${w.word}", listOf(block(Item(if (w.known) "Still learning" else "Mark as known", Lu.Check) { scope.launch { Vocabulary.known(w.word, !w.known) } }, if (w.book != null) Item("Open the book", Lu.BookOpen) { nav.open(bookScreen(w.book, null)) } else null), block(Item("Remove", Lu.Trash2, danger = true) { AppScope.launch { Vocabulary.remove(w.word); Toasts.show("Removed ${w.word}", "Undo") { AppScope.launch { Vocabulary.add(w.word, w.sentence, w.book?.let { Book.light(it, w.bookTitle) }); w.meaning?.let { Vocabulary.meaning(w.word, it) } } } } })))
-            } }
+            }; Line() }
         }
     }
     look?.let { LookUpSheet(it.word, "en", it.sentence.orEmpty(), it.book?.let { b -> Book.light(b, it.bookTitle) }) { look = null } }

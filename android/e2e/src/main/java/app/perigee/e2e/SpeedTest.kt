@@ -22,7 +22,7 @@ class SpeedTest {
 
     private fun line(name: String) { when (name) { "home" -> Harm.chaos("far", "seconds" to .02, "rate" to 6_000_000); "away" -> Harm.chaos("far", "seconds" to .15, "rate" to 1_200_000); "dead" -> Harm.chaos("hang", "seconds" to 60, "spare" to "^$"); else -> Harm.chaos("pass") } }
     private fun note(line: String, what: String, ms: Long) { Log.i("SPEED", "$line $what $ms") }
-    private fun until(what: String, seconds: Int = 60, look: () -> Boolean): Long { val from = SystemClock.uptimeMillis(); while (!look()) { check(SystemClock.uptimeMillis() - from < seconds * 1000) { "$what did not happen in $seconds s. On screen: ${Phone.names()}" }; Phone.congratulations(); Thread.sleep(15) }; return SystemClock.uptimeMillis() - from }
+    private fun until(what: String, seconds: Int = 60, look: () -> Boolean): Long { val from = SystemClock.uptimeMillis(); while (!look()) { check(SystemClock.uptimeMillis() - from < seconds * 1000) { "$what did not happen in $seconds s. On screen: ${Phone.names()}" }; Thread.sleep(15) }; return SystemClock.uptimeMillis() - from }
     private fun touch(n: Node) = Phone.tapFast(n.box.centerX(), n.box.centerY())
     private fun books() = Phone.nodes().count { n -> TITLES.any { it in n.text || it in n.label } }
 
@@ -48,7 +48,7 @@ class SpeedTest {
         for (b in COMICS + PDFS + EBOOKS.reversed()) place(b, 20.0); for (b in AUDIO.reversed()) heard(b, .4)
         line("home"); Phone.stop(); Phone.open(clear = true); Phone.need("Server address", 40.0); Phone.fill("books.example.com", Harm.address); Phone.enter(); Phone.fill("bok_…", Server.key)
         val from = SystemClock.uptimeMillis(); Phone.enter(); until("Home after signing in") { Phone.nodes().any { "% complete" in it.text } }; note("home", "signing in, books on Home", SystemClock.uptimeMillis() - from)
-        repeat((given.getString("idle") ?: "25").toInt()) { Phone.congratulations(); Thread.sleep(1000) }
+        repeat((given.getString("idle") ?: "25").toInt()) { Thread.sleep(1000) }
     }
     @Test fun b_opening() {
         Assume.assumeTrue(given.getString("speed") == "yes")

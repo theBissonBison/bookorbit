@@ -3,7 +3,6 @@ package app.perigee.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -17,9 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import app.perigee.ui.kit.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -50,7 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +64,6 @@ import app.perigee.ui.kit.*
 import app.perigee.ui.theme.T
 import app.perigee.ui.theme.pal
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -114,18 +108,16 @@ private fun NotebookPage(m: NotebookModel, title: String?) {
     val p = m.picked; val chosen = m.items.filter { p?.contains(it.key) == true }; Session.access.nowState()
     Page(if (p == null) "Notebook" else "${p.size} selected", { if (p != null) m.picked = null else nav.back() }, title.takeIf { p == null }, close = p != null, onRefresh = { m.reload() }, actions = {
         if (p != null) SelectActions(m, chosen) else { if (m.book == null) IconBtn(Lu.BookA, "Vocabulary") { nav.open(vocabularyScreen()) }; IconBtn(Lu.SquarePen, "New journal entry") { if (target == null) pick = true else write = true }
-            MenuBtn(Lu.EllipsisVertical, "More", listOf(block(Item("Select entries", Lu.CircleCheck, enabled = m.items.isNotEmpty()) { m.picked = emptySet() }, Item("Export", Lu.FileDown) { export = true }, Item("Trash", Lu.Trash2) { nav.open(trashScreen()) }), if (m.book == null) block(Item("Daily review", Lu.Sparkle) { nav.open(reviewScreen("review")) }, Item("Colour names", Lu.Palette) { nav.open(colourNamesScreen()) }) else block())) }
+            MenuBtn(Lu.EllipsisVertical, "More", listOf(block(Item("Select entries", Lu.CircleCheck, enabled = m.items.isNotEmpty()) { m.picked = emptySet() }, Item("Export", Lu.FileDown) { export = true }, Item("Trash", Lu.Trash2) { nav.open(trashScreen()) }), if (m.book == null) block(Item("Daily review", Lu.Highlighter) { nav.open(reviewScreen("review")) }, Item("Colour names", Lu.Palette) { nav.open(colourNamesScreen()) }) else block())) }
     }) {
         item {
-            if (p == null && m.book == null) Row(Modifier.fillMaxWidth(), Arrangement.End) { TextBtn("Select entries", enabled = m.items.isNotEmpty()) { m.picked = emptySet() } }
             SearchBox(m.q, { m.q = it; m.reload(300) }, "Search entries" + if (m.book == null) " and books" else "")
             if (m.book == null) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) { TextBtn("Shuffle highlights", icon = Lu.Shuffle, enabled = m.overview.int("highlights") > 0 || !m.loaded) { nav.open(reviewScreen("shuffle")) }; TextBtn("On this day", icon = Lu.CalendarDays) { nav.open(reviewScreen("day")) } } else Gap()
             val o = m.overview; val n = mapOf(null to o.int("total"), "highlight" to o.int("highlights"), "journal" to o.int("journal"), "bookmark" to o.int("bookmarks"), "review" to o.int("reviews"))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { (listOf(null to "All") + NOTE_KINDS).forEach { (id, t) -> Chip("$t ${n[id]}", m.kind == id, round = true) { m.kind = id; m.reload() } } }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { TextBtn("Filters" + if (m.filters > 0) " (${m.filters})" else "", icon = Lu.ListFilter) { filters = true }; DropdownChip(mapOf("newest" to "Newest first", "oldest" to "Oldest first", "edited" to "Recently edited").getValue(m.sort), listOf("newest" to "Newest first", "oldest" to "Oldest first", "edited" to "Recently edited"), m.sort) { m.sort = it; m.reload() } }
-            if (m.book == null && m.loaded) Text("Counts cover the library under these filters.", Modifier.fillMaxWidth().padding(4.dp, 0.dp, 4.dp, 10.dp), style = T.small, color = pal.text2)
-            if (!m.loaded) { if (m.error != null) { if (Session.access.value != Access.Full) Empty(Lu.KeyRound, "The Notebook needs a full access key", "Highlights inside a book still work. See Account under More.") else Failed(m.error!!) { m.reload() } } else Loading() }
-            else if (m.items.isEmpty()) { if (m.q.isNotBlank() || m.filters > 0 || m.kind != null) Empty(Lu.Search, "Nothing found", "No entries fit these filters.") else Empty(Lu.NotebookPen, "No entries yet", "Highlights, journal entries, bookmarks and reviews from ${if (m.book == null) "every book" else "this book"} collect here.") }
+            if (!m.loaded) { if (m.error != null) { if (Session.access.value != Access.Full) Empty(Lu.KeyRound, "The notebook needs a full access key", "See Account under More.") else Failed(m.error!!) { m.reload() } } else Loading() }
+            else if (m.items.isEmpty()) { if (m.q.isNotBlank() || m.filters > 0 || m.kind != null) Empty(Lu.Search, "Nothing found", "No entries fit these filters.") else Empty(Lu.NotebookPen, "No entries yet", "Highlights, notes, bookmarks and reviews are kept here.") }
         }
         items(m.items, { it.key }) { x -> LaunchedEffect(Unit) { if (m.items.indexOf(x) > m.items.size - 8) m.more() }; EntryCard(x, if (m.book == null) m.books[x.int("bookId")] else null, p?.contains(x.key), { m.drop(x) }) { if (p != null) m.picked = if (x.key in p) p - x.key else p + x.key else if (x.str("kind") == "review") nav.open(bookScreen(x.int("bookId"), null)) else scope.launch { openEntry(nav, x) } } }
         if (m.busy && m.items.isNotEmpty()) item { Loading() }
@@ -154,11 +146,11 @@ fun EntryCard(x: J, b: J?, picked: Boolean?, onGone: () -> Unit, onClick: () -> 
     val nav = LocalNav.current; val context = LocalContext.current; val scope = rememberCoroutineScope(); val kind = x.str("kind"); val hl = kind == "highlight"; var edit by remember { mutableStateOf(false) }; var colour by remember(x.s("color")) { mutableStateOf(x.s("color")) }; var note by remember(x.s("note")) { mutableStateOf(x.s("note")) }; var body by remember(x.s("body")) { mutableStateOf(x.s("body")) }; var star by remember(x.s("starredAt")) { mutableStateOf(x.has("starredAt")) }
     val bar = colour?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: pal.quietOn; val base = "/books/${x.int("bookId")}"
     fun send(change: J) = scope.launch { try { Api.patch("$base/annotations/${x.int("id")}", change) } catch (e: Exception) { Toasts.show(e.say()) } }
-    Card(Modifier.padding(bottom = 11.dp).clickable(onClick = onClick)) { Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Box(Modifier.width(5.dp).fillMaxHeight().background(bar))
+    Column(Modifier.bleed().fillMaxWidth().clickable(onClick = onClick)) { Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(IntrinsicSize.Min)) {
+        Box(Modifier.padding(vertical = 13.dp).width(3.dp).fillMaxHeight().background(if (hl) bar else androidx.compose.ui.graphics.Color.Transparent))
         Column(Modifier.weight(1f).padding(start = 14.dp, top = 13.dp, bottom = 13.dp)) {
-            if (!hl) Row(verticalAlignment = Alignment.CenterVertically) { Ic(when (kind) { "journal" -> Lu.NotebookPen; "bookmark" -> Lu.Bookmark; else -> Lu.Star }, null, pal.accent, 14.dp); Text("  ${when (kind) { "journal" -> "JOURNAL"; "bookmark" -> "BOOKMARK"; else -> "REVIEW" }}", style = T.group.copy(fontSize = 10.5.sp), color = pal.text2) }
-            x.s("quote")?.let { Text("“$it”", Modifier.padding(vertical = 5.dp), style = T.body.copy(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic), color = pal.text2, maxLines = 8, overflow = TextOverflow.Ellipsis) }
+            if (!hl) Row(verticalAlignment = Alignment.CenterVertically) { Ic(when (kind) { "journal" -> Lu.NotebookPen; "bookmark" -> Lu.Bookmark; else -> Lu.Star }, null, pal.accent, 14.dp); Text("  ${when (kind) { "journal" -> "Journal"; "bookmark" -> "Bookmark"; else -> "Review" }}", style = T.small, color = pal.text2) }
+            x.s("quote")?.let { Text("“$it”", Modifier.padding(vertical = 5.dp), style = T.body.copy(fontFamily = FontFamily.Serif), color = pal.text2, maxLines = 8, overflow = TextOverflow.Ellipsis) }
             Text(if (hl) x.str("text") else body ?: x.str("title"), style = if (hl) T.body.copy(fontFamily = FontFamily.Serif, fontSize = 16.sp, lineHeight = 23.sp) else T.body, maxLines = 12, overflow = TextOverflow.Ellipsis); if (kind == "review") x.d("rating")?.let { Stars(it, 14.dp, modifier = Modifier.padding(top = 6.dp)) }
             note?.ifBlank { null }?.let { Text(it, Modifier.padding(top = 8.dp), color = pal.text2) }
             Text(listOfNotNull(b?.s("title"), x.s("chapterTitle"), x.d("positionPercent")?.let { percent(it) }, localDay(x.s("createdAt"))?.monthDayYear()).joinToString(" · "), Modifier.padding(top = 9.dp), style = T.small, color = pal.text2)
@@ -166,8 +158,8 @@ fun EntryCard(x: J, b: J?, picked: Boolean?, onGone: () -> Unit, onClick: () -> 
         if (picked != null) Box(Modifier.padding(14.dp)) { Ic(if (picked) Lu.CircleCheck else Lu.Circle, if (picked) "Selected" else "Not selected", if (picked) pal.accent else pal.text2) }
         else Column { RoundMenuBtn("Entry actions", listOf(block(if (kind != "bookmark") Item(if (hl) (if (note == null) "Add note" else "Edit note") else "Edit", Lu.Pencil) { edit = true } else null, if (hl) Item("Change colour", Lu.Palette, sub = listOf(Block(HIGHLIGHTS.map { (_, h) -> Item(ColourNames.of(h), color = Color(android.graphics.Color.parseColor(h)), checked = h.equals(colour, true)) { colour = h; send(jo("color" to h)) } }))) else null, if (hl) Item(if (star) "Remove star" else "Star", Lu.Star) { star = !star; send(jo("starred" to star)) } else null),
             block(Item("Copy", Lu.Copy) { copy(context, x.words()) }, if (kind != "bookmark") Item("Share as picture", Lu.Image) { savePicture(context, card(x.words(), listOfNotNull(b?.s("title"), b?.s("author")).joinToString("\n"), bar), "quote-${x.int("id")}") } else null, Item("Book page", Lu.Info) { nav.open(bookScreen(x.int("bookId"), null)) }), block(Item("Delete", Lu.Trash2, danger = true) { scope.launch { try { remove(x); onGone(); Toasts.show("Deleted", if (hl) "Undo" else null) { AppScope.launch { runCatching { Api.post("/annotations/${x.int("id")}/restore") }; Bus.send(Event.Marks) } } } catch (e: Exception) { Toasts.show(e.say()) } } }))); if (star) Box(Modifier.padding(start = 13.dp)) { Ic(Lu.Star, "Starred", pal.star, 17.dp) } }
-    } }
-    if (edit) AskText(if (hl) "Note" else "Edit", if (hl) note.orEmpty() else body.orEmpty(), if (hl) "Add a note" else "What are you thinking?", onClose = { edit = false }, long = true) { t -> if (hl) { note = t.ifBlank { null }; send(jo("note" to note)) } else { body = t; scope.launch { try { if (kind == "journal") Api.patch("$base/journal/${x.str("clientId")}", jo("body" to t)) else Api.patch("$base/personal-note", jo("note" to t)) } catch (e: Exception) { Toasts.show(e.say()) } } } }
+    }; Line() }
+    if (edit) AskText(if (hl) "Note" else "Edit", if (hl) note.orEmpty() else body.orEmpty(), if (hl) "Add a note" else "Text", onClose = { edit = false }, long = true) { t -> if (hl) { note = t.ifBlank { null }; send(jo("note" to note)) } else { body = t; scope.launch { try { if (kind == "journal") Api.patch("$base/journal/${x.str("clientId")}", jo("body" to t)) else Api.patch("$base/personal-note", jo("note" to t)) } catch (e: Exception) { Toasts.show(e.say()) } } } }
 }
 
 /** A quote as a picture. */
@@ -181,10 +173,10 @@ private fun card(text: String, from: String, bar: Color): Bitmap {
 private fun FiltersSheet(m: NotebookModel, onClose: () -> Unit) {
     val o = m.overview; var pick by remember { mutableStateOf(false) }; val known = o.a("colors").map { it.str("color") }.ifEmpty { HIGHLIGHTS.map { it.second } }
     Sheet(onClose, "Filters", left = { TextBtn("Clear", enabled = m.filters > 0) { m.starred = false; m.noted = false; m.unsure = false; m.colours = emptySet(); m.origins = emptySet(); m.only = null; m.reload() } }) {
-        Card { ToggleRow("Starred", m.starred, "${o.int("starred")}", Lu.Star) { m.starred = it; m.reload() }; Line(); ToggleRow("With a note", m.noted, "${o.int("withNotes")}", Lu.NotebookPen) { m.noted = it; m.reload() }; Line(); ToggleRow("Uncertain position", m.unsure, "Highlights whose exact place could not be found", Lu.MapPin) { m.unsure = it; m.reload() } }
-        GroupLabel("Colours"); Chips { known.distinctBy { it.uppercase() }.forEach { h -> val on = m.colours.any { it.equals(h, true) }; Row(Modifier.background(if (on) pal.quietOn else pal.quiet, Pill).clickable { m.colours = if (on) m.colours.filter { !it.equals(h, true) }.toSet() else m.colours + h; m.reload() }.padding(horizontal = 13.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { Dot(runCatching { Color(android.graphics.Color.parseColor(h)) }.getOrDefault(pal.accent), 14.dp); Text("  ${ColourNames.of(h)}", style = T.small); if (on) Ic(Lu.Check, "On", pal.accent, 14.dp, Modifier.padding(start = 6.dp).size(14.dp)) } } }
-        GroupLabel("Made in"); Chips { ORIGINS.forEach { (id, n) -> Chip(n, id in m.origins, round = true) { m.origins = m.origins.flip(id); m.reload() } } }
-        if (m.book == null) { GroupLabel("Book"); Card { CardRow(m.only?.title ?: "Any book", icon = Lu.BookOpen, onClick = { pick = true }) { if (m.only != null) IconBtn(Lu.X, "Any book", size = 18.dp) { m.only = null; m.reload() } else Ic(Lu.ChevronRight, null, pal.text2, 18.dp) } } }
+        Rows { ToggleRow("Starred", m.starred, "${o.int("starred")}", Lu.Star) { m.starred = it; m.reload() }; Line(); ToggleRow("With a note", m.noted, "${o.int("withNotes")}", Lu.NotebookPen) { m.noted = it; m.reload() }; Line(); ToggleRow("Uncertain position", m.unsure, "Highlights whose exact place could not be found", Lu.MapPin) { m.unsure = it; m.reload() } }
+        SectionTitle("Colours"); Chips { known.distinctBy { it.uppercase() }.forEach { h -> val on = m.colours.any { it.equals(h, true) }; Row(Modifier.background(if (on) pal.quietOn else pal.quiet, Pill).clickable { m.colours = if (on) m.colours.filter { !it.equals(h, true) }.toSet() else m.colours + h; m.reload() }.padding(horizontal = 13.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { Dot(runCatching { Color(android.graphics.Color.parseColor(h)) }.getOrDefault(pal.accent), 14.dp); Text("  ${ColourNames.of(h)}", style = T.small); if (on) Ic(Lu.Check, "On", pal.accent, 14.dp, Modifier.padding(start = 6.dp).size(14.dp)) } } }
+        SectionTitle("Made in"); Chips { ORIGINS.forEach { (id, n) -> Chip(n, id in m.origins, round = true) { m.origins = m.origins.flip(id); m.reload() } } }
+        if (m.book == null) { SectionTitle("Book"); Rows { CardRow(m.only?.title ?: "Any book", icon = Lu.BookOpen, onClick = { pick = true }) { if (m.only != null) IconBtn(Lu.X, "Any book", size = 18.dp) { m.only = null; m.reload() } else Ic(Lu.ChevronRight, null, pal.text2, 18.dp) } } }
     }
     if (pick) PickBook({ pick = false }) { m.only = it; pick = false; m.reload() }
 }
@@ -208,13 +200,13 @@ fun NewEntry(book: Int, title: String, onClose: () -> Unit) {
     LaunchedEffect(Unit) { val d = runCatching { Books.detail(book) }.getOrNull(); progress = d?.d("readingProgress"); chapters = chapterNames(book) }
     Sheet(onClose, "New entry", title, left = { c -> TextBtn("Cancel", onClick = c) }, right = { c -> SheetAction("Save", text.isNotBlank()) { Marks.journal(book, text.trim().take(10_000), quote?.take(5000), chapter, place, null); Toasts.show("Saved to your notebook"); c() } }) {
         Row(verticalAlignment = Alignment.CenterVertically) { Box { Chip(chapter ?: if (place != null) "Where I am" else "The whole book", true, trailing = Lu.ChevronDown, round = true) { menu = true }; Menu(menu, listOf(block(Item("The whole book", checked = chapter == null && place == null) { chapter = null; place = null }, progress?.takeIf { it > 0 }?.let { p -> Item("Where I am", desc = percent(p), checked = place != null) { place = p; chapter = null } }), Block(chapters.filter { it.isNotBlank() }.map { c -> Item(c, checked = chapter == c) { chapter = c; place = null } }, "A chapter")), 280) { menu = false } }; if (chapter == null && place == null) Text("  Not tied to a place in the book", style = T.small, color = pal.text2) }
-        Gap(); TextArea(text, { text = it.take(10_000) }, "What are you thinking?", lines = 7, autoFocus = true)
-        if (quote == null) TextBtn("Add a passage", icon = Lu.Quote) { quote = "" } else { GroupLabel("Passage") { TextBtn("Remove") { quote = null } }; TextArea(quote!!, { quote = it.take(5000) }, "The words from the book", lines = 3) }
+        Gap(); TextArea(text, { text = it.take(10_000) }, "Text", lines = 7, autoFocus = true)
+        if (quote == null) TextBtn("Add a passage", icon = Lu.Quote) { quote = "" } else { SectionTitle("Passage") { TextBtn("Remove") { quote = null } }; TextArea(quote!!, { quote = it.take(5000) }, "The words from the book", lines = 3) }
     }
 }
 
 @Composable
-private fun ExportSheet(m: NotebookModel, onClose: () -> Unit) { val context = LocalContext.current; val scope = rememberCoroutineScope(); Sheet(onClose, "Export") { close -> Text("Highlights and notes that fit the filters.", Modifier.padding(6.dp), color = pal.text2); Card { listOf("md" to "Markdown", "csv" to "CSV, for a spreadsheet", "json" to "JSON").forEachIndexed { i, (f, n) -> if (i > 0) Line(); LinkRow(n) { scope.launch { try { val b = Api.bytes("/annotations/export", "format" to f, "bookId" to (m.book ?: m.only?.id), "search" to m.q.trim().ifEmpty { null }, "colors" to m.colours.joinToString(",").ifEmpty { null }, "hasNote" to m.noted.takeIf { it }); val out = File(File(context.cacheDir, "shared").apply { mkdirs() }, "highlights.$f"); out.writeBytes(b); share(context, out, mapOf("md" to "text/markdown", "csv" to "text/csv", "json" to "application/json").getValue(f), out.name); close() } catch (e: Exception) { Toasts.show(e.say()) } } } } } } }
+private fun ExportSheet(m: NotebookModel, onClose: () -> Unit) { val context = LocalContext.current; val scope = rememberCoroutineScope(); Sheet(onClose, "Export") { close -> Text("Highlights and notes that fit the filters.", Modifier.padding(6.dp), color = pal.text2); Rows { listOf("md" to "Markdown", "csv" to "CSV, for a spreadsheet", "json" to "JSON").forEachIndexed { i, (f, n) -> if (i > 0) Line(); LinkRow(n) { scope.launch { try { val b = Api.bytes("/annotations/export", "format" to f, "bookId" to (m.book ?: m.only?.id), "search" to m.q.trim().ifEmpty { null }, "colors" to m.colours.joinToString(",").ifEmpty { null }, "hasNote" to m.noted.takeIf { it }); val out = File(File(context.cacheDir, "shared").apply { mkdirs() }, "highlights.$f"); out.writeBytes(b); share(context, out, mapOf("md" to "text/markdown", "csv" to "text/csv", "json" to "application/json").getValue(f), out.name); close() } catch (e: Exception) { Toasts.show(e.say()) } } } } } } }
 
 fun trashScreen(): Screen = Screen("trash") { e ->
     val nav = LocalNav.current; val scope = rememberCoroutineScope(); val l = e.hold { Loader(e.scope, { it is Event.Marks || it == Event.Resume }) { Api.obj("/notebook/trash", "limit" to 100) } }; var gone by remember { mutableStateOf<List<J>?>(null) }
@@ -223,7 +215,7 @@ fun trashScreen(): Screen = Screen("trash") { e ->
     val list = l.data?.a("items").orEmpty()
     Page("Trash", { nav.back() }, actions = { if (list.isNotEmpty()) TextBtn("Empty", color = pal.danger) { gone = list } }) {
         if (l.data == null) item { if (l.error != null) Failed(l.error!!.say()) { l.refresh() } else Loading() } else if (list.isEmpty()) item { Empty(Lu.Trash2, "The trash is empty", "Deleted highlights and journal entries wait here until you remove them for good.") }
-        items(list, { it.key }) { x -> Card(Modifier.padding(bottom = 11.dp), PaddingValues(15.dp)) { Text(x.words(), maxLines = 6, overflow = TextOverflow.Ellipsis); Text(listOfNotNull(l.data!!.obj("books").o(x.str("bookId"))?.s("title"), localDay(x.s("deletedAt"))?.let { "deleted ${it.relative().lowercase()}" }).joinToString(" · "), Modifier.padding(top = 7.dp), style = T.small, color = pal.text2); Row { TextBtn("Restore", icon = Lu.Undo2) { act { if (x.str("kind") == "journal") Api.post("/books/${x.int("bookId")}/journal/${x.str("clientId")}/restore") else Api.post("/annotations/${x.int("id")}/restore") } }; TextBtn("Delete for good", color = pal.danger) { gone = listOf(x) } } } }
+        items(list, { it.key }) { x -> Column(Modifier.fillMaxWidth().padding(vertical = 11.dp)) { Text(x.words(), maxLines = 6, overflow = TextOverflow.Ellipsis); Text(listOfNotNull(l.data!!.obj("books").o(x.str("bookId"))?.s("title"), localDay(x.s("deletedAt"))?.let { "deleted ${it.relative().lowercase()}" }).joinToString(" · "), Modifier.padding(top = 7.dp), style = T.small, color = pal.text2); Row { TextBtn("Restore", icon = Lu.Undo2) { act { if (x.str("kind") == "journal") Api.post("/books/${x.int("bookId")}/journal/${x.str("clientId")}/restore") else Api.post("/annotations/${x.int("id")}/restore") } }; TextBtn("Delete for good", color = pal.danger) { gone = listOf(x) } } } }
     }
     gone?.let { g -> Confirm(if (g.size == 1) "Delete this for good?" else "Delete ${g.size} entries for good?", "This can't be undone.", "Delete", onClose = { gone = null }) { act { g.forEach { purge(it) } } } }
 }
@@ -236,13 +228,13 @@ fun reviewScreen(kind: String): Screen = Screen("review:$kind", full = true) { e
     Back { nav.back() }
     Box(Modifier.fillMaxSize()) { Backdrop(); Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         TopBar(name, { nav.back() }, close = true) { if (kind == "shuffle") IconBtn(Lu.Shuffle, "Shuffle again") { nav.replace(reviewScreen("shuffle")) } }
-        if (l.data == null) { if (l.error != null) Failed(l.error!!.say()) { l.refresh() } else Loading() } else if (list.isEmpty()) Empty(if (kind == "day") Lu.CalendarDays else Lu.Highlighter, if (kind == "day") "Nothing on this day" else "No highlights yet", if (kind == "day") "Entries you made on this date in earlier years show up here." else "Highlight something while reading and it comes back here.")
-        else { val pager = rememberPagerState { list.size }; HorizontalPager(pager, Modifier.weight(1f)) { i -> val x = list[i]; val b = l.data!!.obj("books").o(x.str("bookId")); Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp), Arrangement.Center, Alignment.CenterHorizontally) { if (kind == "day") Text("${LocalDate.now().year - x.int("year")} ${if (LocalDate.now().year - x.int("year") == 1) "YEAR" else "YEARS"} AGO", Modifier.padding(bottom = 18.dp), style = T.group, color = pal.accent); Box(Modifier.width(54.dp).height(5.dp).background(runCatching { Color(android.graphics.Color.parseColor(x.str("color"))) }.getOrDefault(pal.accent), Pill)); Text(x.words(), Modifier.padding(vertical = 26.dp), style = T.bookTitle.copy(fontWeight = FontWeight.Normal, fontSize = if (x.words().length < 240) 25.sp else 19.sp, lineHeight = if (x.words().length < 240) 36.sp else 28.sp), textAlign = TextAlign.Center); x.s("note")?.let { Text(it, color = pal.text2, textAlign = TextAlign.Center) }; Text(listOfNotNull(b?.s("title"), x.s("chapterTitle")).joinToString(" · "), Modifier.padding(top = 16.dp), style = T.small, color = pal.text2, textAlign = TextAlign.Center) } }
+        if (l.data == null) { if (l.error != null) Failed(l.error!!.say()) { l.refresh() } else Loading() } else if (list.isEmpty()) Empty(if (kind == "day") Lu.CalendarDays else Lu.Highlighter, if (kind == "day") "Nothing on this day" else "No highlights yet", if (kind == "day") null else null)
+        else { val pager = rememberPagerState { list.size }; HorizontalPager(pager, Modifier.weight(1f)) { i -> val x = list[i]; val b = l.data!!.obj("books").o(x.str("bookId")); Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp), Arrangement.Center, Alignment.CenterHorizontally) { if (kind == "day") Text("${count(LocalDate.now().year - x.int("year"), "year")} ago", Modifier.padding(bottom = 18.dp), color = pal.text2); Box(Modifier.width(54.dp).height(5.dp).background(runCatching { Color(android.graphics.Color.parseColor(x.str("color"))) }.getOrDefault(pal.accent), Pill)); Text(x.words(), Modifier.padding(vertical = 26.dp), style = T.bookTitle.copy(fontWeight = FontWeight.Normal, fontSize = if (x.words().length < 240) 25.sp else 19.sp, lineHeight = if (x.words().length < 240) 36.sp else 28.sp), textAlign = TextAlign.Center); x.s("note")?.let { Text(it, color = pal.text2, textAlign = TextAlign.Center) }; Text(listOfNotNull(b?.s("title"), x.s("chapterTitle")).joinToString(" · "), Modifier.padding(top = 16.dp), style = T.small, color = pal.text2, textAlign = TextAlign.Center) } }
             Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { val x = list[pager.currentPage]; TextBtn("Open", icon = Lu.BookOpen) { scope.launch { openEntry(nav, x) } }; Text("${pager.currentPage + 1} of ${list.size}", style = T.small, color = pal.text2); TextBtn("Share", icon = Lu.Image) { val b = l.data!!.obj("books").o(x.str("bookId")); savePicture(context, card(x.words(), listOfNotNull(b?.s("title"), b?.s("author")).joinToString("\n"), runCatching { Color(android.graphics.Color.parseColor(x.str("color"))) }.getOrDefault(Color(0xFFE6C275))), "quote") } } }
     } }
 }
 
 fun colourNamesScreen(): Screen = Screen("colour-names") { _ -> val nav = LocalNav.current; val scope = rememberCoroutineScope(); var edit by remember { mutableStateOf<String?>(null) }; LaunchedEffect(Unit) { ColourNames.load() }
-    Page("Colour names", { nav.back() }) { item { Text("Give highlight colours a meaning of your own, such as Questions or Quotes. The names are kept with your account.", Modifier.padding(4.dp, 0.dp, 4.dp, 14.dp), color = pal.text2); Card { HIGHLIGHTS.forEachIndexed { i, (n, h) -> if (i > 0) Line(); CardRow(ColourNames.of(h), if (ColourNames.of(h).equals(n, true)) null else n.replaceFirstChar(Char::uppercase), onClick = { edit = h }) { Dot(Color(android.graphics.Color.parseColor(h)), 22.dp) } } } } }
+    Page("Colour names", { nav.back() }) { item { Text("For example Questions or Quotes", Modifier.padding(bottom = 10.dp), color = pal.text2); Rows { HIGHLIGHTS.forEachIndexed { i, (n, h) -> if (i > 0) Line(); CardRow(ColourNames.of(h), if (ColourNames.of(h).equals(n, true)) null else n.replaceFirstChar(Char::uppercase), onClick = { edit = h }) { Dot(Color(android.graphics.Color.parseColor(h)), 22.dp) } } } } }
     edit?.let { h -> AskText("Name this colour", if (HIGHLIGHTS.first { it.second == h }.first.equals(ColourNames.of(h), true)) "" else ColourNames.of(h), "Questions", onClose = { edit = null }) { t -> scope.launch { try { ColourNames.set(h, t) } catch (x: Exception) { Toasts.show(x.say()) } } } }
 }

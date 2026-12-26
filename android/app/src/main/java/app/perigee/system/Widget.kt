@@ -19,7 +19,6 @@ import app.perigee.core.a
 import app.perigee.core.percent
 import app.perigee.data.Book
 import app.perigee.data.Covers
-import app.perigee.data.Kind
 import app.perigee.net.Api
 import app.perigee.net.FromCache
 import app.perigee.net.Session
@@ -53,12 +52,12 @@ class Widget : AppWidgetProvider() {
                 val v = RemoteViews(context.packageName, R.layout.widget)
                 if (book == null || Session.state.value == Session.State.Out) {
                     v.setTextViewText(R.id.widget_title, context.getString(R.string.app_name))
-                    v.setTextViewText(R.id.widget_line, if (Session.state.value == Session.State.Out) "Sign in to see your book" else "Nothing started yet")
+                    v.setTextViewText(R.id.widget_line, if (Session.state.value == Session.State.Out) "Sign in to see your book" else "No book started")
                     v.setViewVisibility(R.id.widget_bar, View.GONE); v.setViewVisibility(R.id.widget_play, View.GONE)
                     v.setImageViewResource(R.id.widget_cover, R.drawable.ic_note)
                     v.setOnClickPendingIntent(R.id.widget, Notes.open(context, "home"))
                 } else {
-                    val audio = loaded != null || book.primary?.kind == Kind.Audio
+                    val audio = loaded != null || book.heard
                     val progress = if (loaded != null && Player.total > 0) Player.position * 100.0 / Player.total else book.progress ?: 0.0
                     v.setTextViewText(R.id.widget_title, book.title)
                     v.setTextViewText(R.id.widget_line, listOf(if (loaded != null) Player.line else book.author, percent(progress)).joinToString(" · "))

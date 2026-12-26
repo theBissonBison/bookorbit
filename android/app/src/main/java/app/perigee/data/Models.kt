@@ -2,6 +2,7 @@ package app.perigee.data
 
 import androidx.compose.runtime.Immutable
 import app.perigee.core.J
+import app.perigee.core.Prefs
 import app.perigee.core.a
 import app.perigee.core.b
 import app.perigee.core.d
@@ -13,6 +14,7 @@ import app.perigee.core.s
 import app.perigee.core.sl
 import app.perigee.core.str
 import app.perigee.core.trim
+import kotlinx.serialization.json.JsonPrimitive
 
 val AUDIO = setOf("m4b", "mp3", "m4a", "opus", "ogg", "flac")
 val COMICS = setOf("cbz", "cbr", "cb7", "cbx")
@@ -80,6 +82,8 @@ data class Book(
     val primary: BookFile? get() = files.firstOrNull { it.role == "primary" } ?: files.firstOrNull { it.content && it.kind != Kind.None } ?: files.firstOrNull { it.kind != Kind.None }
     val hasAudio: Boolean get() = files.any { it.kind == Kind.Audio && it.content }
     val readable: BookFile? get() = primary?.takeIf { it.kind != Kind.Audio } ?: files.firstOrNull { it.content && it.kind != Kind.Audio && it.kind != Kind.None }
+    /** Whether going on means listening. A book that is both an ebook and an audiobook goes on the way it was used last. */
+    val heard: Boolean get() = hasAudio && (readable == null || when (Prefs.ways.value.s("$id")?.substringBefore(' ')) { "audio" -> true; "text" -> false; else -> primary?.kind == Kind.Audio })
     val format: String? get() = primary?.format
     val started: Boolean get() = (progress ?: 0.0) > 0 && status?.finished != true
     val size: Long get() = files.filter { it.content }.sumOf { it.size }
@@ -117,6 +121,23 @@ data class Book(
             listOfNotNull(format?.let { BookFile(0, it, "primary", 0, null, null, false) }), null, null, null, null, version, hasCover, false, 0, 0, app.perigee.core.EMPTY,
         )
     }
+}
+
+/** Remembers whether [book] was read or heard last. Only books that can be both need it. */
+fun used(book: Book, audio: Boolean) { if (book.hasAudio && book.readable != null) remember(mapOf(book.id to audio), System.currentTimeMillis() / 1000) }
+
+/**
+ * What the server knows: a book that is only among those being heard was not read, and the other way round. It lists a
+ * book only after some progress, so what was done on this phone within the last day counts more.
+ */
+fun learnWays(read: List<Book>, heard: List<Book>, now: Long = System.currentTimeMillis() / 1000) {
+    val r = read.map { it.id }.toSet(); val h = heard.map { it.id }.toSet(); val known = Prefs.ways.value
+    remember((read + heard).filter { it.hasAudio && it.readable != null && (it.id in r) != (it.id in h) && now - (known.s("${it.id}")?.substringAfter(' ')?.toLongOrNull() ?: 0) > 86_400 }.associate { it.id to (it.id in h) }, 0)
+}
+
+private fun remember(new: Map<Int, Boolean>, at: Long) = synchronized(Prefs) {
+    val old = Prefs.ways.value; val all = old.filterKeys { it.toIntOrNull() !in new } + new.map { (id, audio) -> "$id" to JsonPrimitive("${if (audio) "audio" else "text"} $at") }
+    if (all != old) Prefs.ways.value = J(all.entries.toList().takeLast(300).associate { it.key to it.value })
 }
 
 data class Page(val items: List<Book>, val total: Int) {

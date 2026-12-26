@@ -134,21 +134,21 @@ release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary ta
 | Book page | Status, rating, private note, chapters, community ratings, files, editions, similar books, timeline, sharing, email |
 | Editing | Every field with locks, covers, auto-fill and a search on the book sites with a side by side comparison |
 | Ebooks | epub, kepub, mobi, azw, azw3, fb2. 13 themes with a night theme, fonts, spacing, page curl, columns, print page numbers |
-| In the book | Highlights in ten colours, notes, bookmarks, search, look-up, vocabulary, Find Your Page from a photo, automatic page turning |
+| In the book | Highlights in ten colours, notes, bookmarks, search, look-up, vocabulary, finding the page from a photo, automatic page turning |
 | Reading aloud | Voices of the server or the phone, a book's own narration, words marked as they are spoken, sleep timer |
-| Reading help | Constellations with a star map, Ask the Book, Explain and Story recap. Nothing beyond the page you have reached |
+| Reading help | Characters and places with a map, questions about the book, Explain and Story recap. Nothing beyond the page you have reached |
 | PDFs and DjVu | Page, vertical and horizontal, spreads, zoom, margins cropped, search, outline, thumbnails |
 | Comics | cbz, cbr, cb7. Paged, scroll and webtoon, right to left, crop, filters, automatic scrolling |
 | Audiobooks | Chapters, speed, sleep timer, Up Next, series that continue, bookmarks, history, voice boost, headset and car buttons, [Android Auto](#in-the-car), widget |
-| Activity | Year, week and hours, calendar, 87 achievements, Year in Review, history of every read, notebook |
+| Activity | Week, year and time of day, calendar, 87 achievements, Year in Review, history of every read, notebook |
 | Requests | Find, request, approve, choose a release or a magnet link, follow the download, review what arrived |
 | Uploads | Several files with title and cover read on the phone, sent in pieces and resumed after a break |
-| Speed | Opens with what it showed last, without waiting for the server. Books and audiobooks you are in the middle of are fetched ahead over Wi-Fi, so they open at once. Switch and space used under Settings > Quick opening |
+| Speed | Opens with what it showed last, without waiting for the server. Books and audiobooks you are in the middle of are fetched ahead over Wi-Fi, so they open at once. Switch and space used under Settings > Downloads |
 | Offline | Downloads by hand or automatically. Places, highlights, notes, ratings and status changes made offline are sent later |
-| Looks | 20 finishes including **Nord**, light and dark, wallpaper colours, seven app icons, nine drawn covers |
+| Looks | 20 sets of colours including **Nord**, light and dark, wallpaper colours, seven app icons, nine drawn covers |
 
 Nord uses the official palette: Polar Night, one step darker for more contrast, with Snow Storm text in the dark, the reverse in the light, Frost
-for everything that can be tapped, and Aurora for states. Choose it under Settings > Appearance > Finish.
+for everything that can be tapped, and Aurora for states. Choose it under Settings > Appearance > Colours.
 
 ## Building
 
@@ -229,6 +229,7 @@ address with `-e server`, test the release build with `-e app app.perigee.reader
 | `LibraryTest` | Tabs, search, filters, series, authors, status, rating, collections and smart scopes reach the server |
 | `FormatsTest` | One book of every kind opens, turns its pages and closes |
 | `ReadTest` | Exact places, highlights, bookmarks, search, contents, themes, the end page, fast page turning, a reset from elsewhere |
+| `FoundByUseTest` | Faults that came up in daily use: read or heard, the back key, the filter for languages, the menu of the large cover |
 | `ListenTest` | Playing, headset buttons, other apps in front, chapters, books of several files, the mini player, reading aloud, narration |
 | `OfflineTest` | Downloading, reading and changing things without a connection, and the sync afterwards |
 | `SendingTest` | A file shared from another app reaches the library, and a request runs from search to delivery |

@@ -22,13 +22,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import app.perigee.ui.kit.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,7 +51,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -246,18 +242,18 @@ fun BooksPage(
             }
             OfflineNote()
             PullToRefreshBox(false, { shelf.reload() }, Modifier.weight(1f)) {
-                LazyVerticalGrid(GridCells.Fixed(if (asList) 1 else columns.let { c -> val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp; if (wide > 600) (wide / if (c == 2) 210 else 150).coerceAtLeast(c) else c }), Modifier.fillMaxSize(), grid, PaddingValues(16.dp, 6.dp, 16.dp, LocalBottomRoom.current + 28.dp), verticalArrangement = Arrangement.spacedBy(if (asList) 10.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyVerticalGrid(GridCells.Fixed(if (asList) 1 else columns.let { c -> val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp; if (wide > 600) (wide / if (c == 2) 210 else 150).coerceAtLeast(c) else c }), Modifier.fillMaxSize(), grid, PaddingValues(16.dp, 6.dp, 16.dp, LocalBottomRoom.current + 28.dp), verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (head != null) item(span = { GridItemSpan(maxLineSpan) }) { head() }
                     if (shelf.books.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                         when {
                             shelf.error != null -> Failed(shelf.error!!.say()) { shelf.reload() }
                             shelf.total < 0 -> Loading()
                             shelf.filters.count > 0 || shelf.q.isNotBlank() -> Empty(Lu.Search, "No books match", "Try fewer filters or other words.", action = if (shelf.filters.count > 0) "Clear filters" else null) { shelf.filters = Filters(); shelf.reload() }
-                            else -> Empty(Lu.BookOpen, "No books here yet", emptyText ?: "Books you add on the web or in Uploads show up here.")
+                            else -> Empty(Lu.BookOpen, "No books", emptyText)
                         }
                     }
                     items(shelf.books, { it.id }) { b -> if (asList) ListBook(b, null) { shelf.picked = setOf(b.id) } else ShelfBook(b, Modifier.animateItem(), Prefs.libTitles.now(), Prefs.libAuthors.now(), onSelect = { shelf.picked = setOf(b.id) }) }
-                    if (shelf.busy && shelf.books.isNotEmpty() && shelf.books.size < shelf.total) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { Blob(28.dp) } }
+                    if (shelf.busy && shelf.books.isNotEmpty() && shelf.books.size < shelf.total) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { Busy(28.dp) } }
                 }
             }
         }
@@ -281,8 +277,8 @@ private fun ListBook(b: Book, picked: Boolean?, onPick: () -> Unit) {
 
 @Composable
 fun SortSheet(options: List<Pair<String, String>>, field: String, dir: String, onClose: () -> Unit, onChange: (String, String) -> Unit) = Sheet(onClose, "Sort") {
-    GroupLabel("Sort by"); Card { options.forEachIndexed { i, (id, n) -> if (i > 0) Line(); CheckRow(n, id == field) { onChange(id, dir) } } }
-    GroupLabel("Direction"); Segmented(listOf(Seg("asc", "Ascending"), Seg("desc", "Descending")), dir) { onChange(field, it) }
+    SectionTitle("Sort by"); Rows { options.forEachIndexed { i, (id, n) -> if (i > 0) Line(); CheckRow(n, id == field) { onChange(id, dir) } } }
+    SectionTitle("Direction"); Segmented(listOf(Seg("asc", "Ascending"), Seg("desc", "Descending")), dir) { onChange(field, it) }
 }
 
 /** Choosing several books at once. */
@@ -312,7 +308,7 @@ private fun SelectPage(shelf: Shelf) {
                     block(if (Session.can("library_delete_books")) Item("Delete", Lu.Trash2, danger = true, enabled = picked.isNotEmpty()) { more = "delete" } else null),
                 ).filter { it.items.isNotEmpty() })
             }
-            LazyVerticalGrid(GridCells.Fixed(if (asList) 1 else Prefs.libColumns.now()), Modifier.fillMaxSize(), grid, PaddingValues(16.dp, 6.dp, 16.dp, LocalBottomRoom.current + 90.dp), verticalArrangement = Arrangement.spacedBy(if (asList) 10.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(if (asList) 1 else Prefs.libColumns.now()), Modifier.fillMaxSize(), grid, PaddingValues(16.dp, 6.dp, 16.dp, LocalBottomRoom.current + 90.dp), verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(shelf.books, { it.id }) { b -> if (asList) ListBook(b, b.id in picked) { shelf.pick(b.id) } else ShelfBook(b, titles = Prefs.libTitles.now(), authors = Prefs.libAuthors.now(), picked = b.id in picked) { shelf.pick(b.id) } }
             }
         }
@@ -347,13 +343,15 @@ fun FilterSheet(value: Filters, onClose: () -> Unit, onApply: (Filters) -> Unit)
             PrimaryBtn("Show results") { onApply(f); onClose() }
         }
     }) {
-        GroupLabel("Status"); Chips { app.perigee.ui.STATUS_ORDER.forEach { s -> Chip(s.label, s.key in f.statuses, statusIcon(s)) { f = f.copy(statuses = f.statuses.flip(s.key)) } } }
-        GroupLabel("Format"); Chips { FORMATS.forEach { (id, n) -> Chip(n, id in f.formats) { f = f.copy(formats = f.formats.flip(id)) } } }
-        Gap(14.dp); Card { ToggleRow("Has audio", f.audio, icon = Lu.Headphones) { f = f.copy(audio = it) } }
-        if (languages.isNotEmpty()) { GroupLabel("Language"); Chips { languages.forEach { l -> Chip(app.perigee.core.languageName(l) ?: l, l in f.languages) { f = f.copy(languages = f.languages.flip(l)) } } } }
-        GroupLabel("Minimum rating"); Segmented((0..5).map { Seg(it, if (it == 0) "Any" else "$it+") }, f.rating) { f = f.copy(rating = it) }
-        GroupLabel("Refine")
-        Card {
+        SectionTitle("Status"); Chips { app.perigee.ui.STATUS_ORDER.forEach { s -> Chip(s.label, s.key in f.statuses, statusIcon(s)) { f = f.copy(statuses = f.statuses.flip(s.key)) } } }
+        SectionTitle("Format"); Chips { FORMATS.forEach { (id, n) -> Chip(n, id in f.formats) { f = f.copy(formats = f.formats.flip(id)) } } }
+        Gap(14.dp); Rows { ToggleRow("Has audio", f.audio, icon = Lu.Headphones) { f = f.copy(audio = it) } }
+        // Some books say "en" and others "English". That is one language, so it is one choice for all of its spellings.
+        val spoken = languages.groupBy { (app.perigee.core.languageName(it) ?: it).lowercase() }.values
+        if (spoken.isNotEmpty()) { SectionTitle("Language"); Chips { spoken.forEach { l -> val on = l.any { it in f.languages }; Chip(app.perigee.core.languageName(l[0]) ?: l[0], on) { f = f.copy(languages = if (on) f.languages - l.toSet() else f.languages + l) } } } }
+        SectionTitle("Minimum rating"); Segmented((0..5).map { Seg(it, if (it == 0) "Any" else "$it+") }, f.rating) { f = f.copy(rating = it) }
+        SectionTitle("Refine")
+        Rows {
             listOf("authors" to f.authors, "genres" to f.genres, "tags" to f.tags, "series" to f.series).forEachIndexed { i, (kind, set) -> if (i > 0) Line(); LinkRow(kind.replaceFirstChar(Char::uppercase), value = set.joinToString(", ").ifEmpty { "Any" }) { refine = kind } }
         }
     }
@@ -377,7 +375,7 @@ fun PickNames(kind: String, value: Set<String>, onClose: () -> Unit, onChange: (
         val list = (if (q.isEmpty()) now.toList() else emptyList()) + names.orEmpty().filter { q.isNotEmpty() || it !in now }
         androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
             if (names != null && list.isEmpty()) item { Empty(Lu.Search, "Nothing found") }
-            items(list.size) { i -> val n = list[i]; CheckRow(n, n in now) { now = now.flip(n); onChange(now) } }
+            items(list.size) { i -> val n = list[i]; Rows { CheckRow(n, n in now) { now = now.flip(n); onChange(now) } } }
         }
     }
 }
@@ -391,7 +389,7 @@ private fun SeriesView(e: Entry, title: @Composable RowScope.() -> Unit) {
     val nav = LocalNav.current
     val m = e.hold("series") { Paged(e.scope) { p, q -> val (s, d) = parts(Prefs.seriesSort.value); Api.obj("/series", "page" to p, "size" to 60, "sort" to s, "order" to d, "q" to q.ifBlank { null }) } }
     PagedGrid(m, title, "series", "series", 2, listOf("name" to "Name", "bookCount" to "Number of books", "lastAddedAt" to "Date added", "readProgress" to "Progress"), Prefs.seriesSort) { s ->
-        Card(Modifier.clickable { nav.open(seriesScreen(s.int("id"), s.str("name"))) }, PaddingValues(11.dp)) {
+        Column(Modifier.clickable { nav.open(seriesScreen(s.int("id"), s.str("name"))) }) {
             CoverStack(s, Modifier.fillMaxWidth())
             Text(s.str("name"), Modifier.padding(top = 10.dp), style = T.rowBold.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.sl("authors").joinToString(", ").ifEmpty { "Unknown author" }, style = T.small, color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -531,9 +529,9 @@ fun GenresPage(e: Entry, title: (@Composable RowScope.() -> Unit)?, onBack: (() 
                 }
             },
         ) {
-            if (m.items.isEmpty()) item { when { m.error != null -> Failed(m.error!!.say()) { m.reload() }; !m.loaded -> Loading(); m.kind == "tags" -> Empty(Lu.Tag, "No tags yet", "Tags come from book metadata. They appear here once your books carry some."); else -> Empty(Lu.Theater, "No genres yet", "Genres come from book metadata. They appear here once your books carry some.") } }
+            if (m.items.isEmpty()) item { when { m.error != null -> Failed(m.error!!.say()) { m.reload() }; !m.loaded -> Loading(); m.kind == "tags" -> Empty(Lu.Tag, "No tags"); else -> Empty(Lu.Theater, "No genres yet", "Genres come from book metadata. They appear here once your books carry some.") } }
             sections.forEach { (l, rows) ->
-                if (l != null) item("h$l") { GroupLabel(l) }
+                if (l != null) item("h$l") { SectionTitle(l) }
                 items(rows.size, { "${m.kind}$l-$it-${rows[it].int("id")}" }) { i ->
                     val g = rows[i]
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { nav.open(genreScreen(m.kind, g.int("id"), g.str("name"))) }.padding(start = 4.dp, end = 26.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -7,7 +7,6 @@ import java.text.NumberFormat
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -98,12 +97,6 @@ fun ago(ms: Long, now: Long = System.currentTimeMillis()): String {
         d.toDays() < 30 -> count(d.toDays().toInt(), "day") + " ago"
         else -> Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().monthDayYear()
     }
-}
-
-fun greeting(at: LocalDateTime = LocalDateTime.now()): String = when (at.hour) {
-    in 5..11 -> "Good morning"
-    in 12..17 -> "Good afternoon"
-    else -> "Good evening"
 }
 
 fun languageName(code: String?): String? {

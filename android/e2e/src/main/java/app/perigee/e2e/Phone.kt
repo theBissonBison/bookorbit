@@ -50,10 +50,7 @@ object Phone {
     fun names(): String = nodes().joinToString(" | ") { it.name }.take(1200)
     fun has(what: String, deep: Boolean = false): Boolean = all(what, deep).isNotEmpty()
 
-    /** A new achievement may take the whole screen at any time. A person would close it and go on. */
-    fun congratulations() { val l = nodes(); if (l.any { it.text == "NEW ACHIEVEMENT" }) l.firstOrNull { it.text == "Wonderful" }?.let { Thread.sleep(500); tapAt(it.box.centerX(), it.box.centerY()); Thread.sleep(500) } }
-
-    fun find(what: String, seconds: Double = 10.0, nth: Int = 0, deep: Boolean = false): Node? { val until = SystemClock.uptimeMillis() + (seconds * 1000).toLong(); do { all(what, deep).getOrNull(nth)?.let { return it }; if (what != "Wonderful") congratulations(); Thread.sleep(80) } while (SystemClock.uptimeMillis() < until); return null }
+    fun find(what: String, seconds: Double = 10.0, nth: Int = 0, deep: Boolean = false): Node? { val until = SystemClock.uptimeMillis() + (seconds * 1000).toLong(); do { all(what, deep).getOrNull(nth)?.let { return it }; Thread.sleep(80) } while (SystemClock.uptimeMillis() < until); return null }
     fun need(what: String, seconds: Double = 10.0, nth: Int = 0): Node = find(what, seconds, nth) ?: throw AssertionError("'$what' did not show. On screen: ${nodes().joinToString(" | ") { it.name }.take(1500)}")
     fun gone(what: String, seconds: Double = 10.0): Boolean { val until = SystemClock.uptimeMillis() + (seconds * 1000).toLong(); while (SystemClock.uptimeMillis() < until) { if (!has(what)) return true; Thread.sleep(80) }; return false }
 

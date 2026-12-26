@@ -25,7 +25,7 @@ class ListenTest : Base() {
         listen("The Lighthouse Atlas"); Phone.tap("Pause")
         Phone.tap("Chapters"); Phone.need("Search chapters"); Phone.tap("Chapter 5"); eventually("Chapter 5") { Phone.all("player-chapter").firstOrNull()?.text == "Chapter 5" }
         Phone.find("Pause", 2.0)?.let { Phone.tap("Pause") }
-        Phone.tap("Sleep timer"); Phone.tap("30 minutes"); Phone.gone("DURATION"); Phone.tap("Sleep timer"); Phone.need("DURATION"); noTrouble()
+        Phone.tap("Sleep timer"); Phone.tap("30 minutes"); Phone.gone("Duration"); Phone.tap("Sleep timer"); Phone.need("Duration"); noTrouble()
     }
     @Test fun d_aBookOfSeveralFiles() { listen("Winter Signals"); noTrouble(); Phone.tap("Next chapter"); Thread.sleep(1500); noTrouble(); check(playing()) { "The next file did not play" }; Phone.tap("Pause") }
     @Test fun e_theMiniPlayer() {

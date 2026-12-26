@@ -47,7 +47,7 @@ class RulesTest {
     }
     @Test fun nordUsesOnlyNord() {
         val all = with(Nord) { listOf(n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, night, dusk) }.toSet(); val d = Nord.dark
-        for (c in listOf(d.accent, d.onAccent, d.top, d.middle, d.bottom, d.card, d.sheet, d.selectedRow, d.segment, d.quiet, d.line, d.field, d.text, d.text2, d.warn, d.good, d.star)) assertTrue("$c", c in all)
+        for (c in listOf(d.accent, d.onAccent, d.top, d.middle, d.bottom, d.card, d.sheet, d.selectedRow, d.quiet, d.line, d.field, d.text, d.text2, d.warn, d.good, d.star)) assertTrue("$c", c in all)
         assertEquals(Nord.night, d.middle); assertEquals(Nord.n8, d.accent); assertEquals(Nord.n6, d.text); assertEquals(Nord.n14, d.good); assertEquals(Nord.n13, d.warn)
 val light = { c: androidx.compose.ui.graphics.Color -> listOf(c.red to .2126, c.green to .7152, c.blue to .0722).sumOf { (x, w) -> w * if (x <= .04045f) x / 12.92 else Math.pow((x + .055) / 1.055, 2.4) } }
         val clear = { a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color -> (maxOf(light(a), light(b)) + .05) / (minOf(light(a), light(b)) + .05) }

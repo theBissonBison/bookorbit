@@ -40,9 +40,9 @@ class ReadyTest : Harm() {
         try { val files = seen().filter { it.endsWith("/serve") || "/assets/" in it }; check(files.isEmpty()) { "Fetched over mobile data: $files" }; check(seen().any { "/books/" in it }) { "Nothing was asked for at all" } } finally { Phone.shell("svc wifi enable"); Thread.sleep(3000) }
     }
     @Test fun f_switchedOff() {
-        corner(4); Phone.tap("Settings"); Phone.reach("Get books ready"); Phone.tap("Get books ready"); Phone.reach("kept for quick opening"); Phone.tap("Clear"); Thread.sleep(1500); started(book, 40.0)
+        corner(4); Phone.tap("Settings"); Phone.reach("Prepare books"); Phone.tap("Prepare books"); Phone.reach("Clear prepared books"); Phone.tap("Clear prepared books"); Thread.sleep(1500); started(book, 40.0)
         chaos("pass"); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); Thread.sleep(12_000); val files = seen().filter { it.endsWith("/serve") || "/assets/" in it }; check(files.isEmpty()) { "Still fetched: $files" }
-        corner(4); if (!Phone.has("Get books ready")) { soft("Settings"); Phone.reach("Get books ready") }; Phone.tap("Get books ready"); Phone.back()
+        corner(4); if (!Phone.has("Prepare books")) { soft("Settings"); Phone.reach("Prepare books") }; Phone.tap("Prepare books"); Phone.back()
     }
     @Test fun g_wiktionaryAndWikipedia() {
         Server.reset("The Drowned Bell"); Base.read("The Drowned Bell"); Base.hide(); val s = Phone.size(); Phone.swipe(s.x / 2, s.y / 2, s.x / 2, s.y / 2, 850); Phone.tap("Look up"); Phone.need("Added to your vocabulary", 20.0)
@@ -56,7 +56,7 @@ class ReadyTest : Harm() {
         corner(4); Phone.tap("Robin"); Phone.reach("Sign out"); Phone.tap("Sign out"); Phone.need("Sign out?"); Thread.sleep(700); Phone.tap("Sign out"); Phone.need("Server address", 20.0)
         if (Phone.app.endsWith(".debug")) { val left = Phone.shell("run-as ${Phone.app} find cache/reading cache/sound cache/pages cache/covers -type f -size +1k").lines().filter { it.startsWith("cache/") && "journal" !in it }; check(left.isEmpty()) { "Files of the first account are still there: $left" } }
         Phone.fill("books.example.com", address); Phone.enter(); Phone.fill("bok_…", other!!); Phone.enter(); val until = System.currentTimeMillis() + 12_000; var sam = false
-        while (System.currentTimeMillis() < until) { val l = Phone.nodes(); check(l.none { "Robin" in it.text } && l.none { "30% complete" in it.text }) { "The first account shows: ${Phone.names()}" }; if (l.any { ", Sam" in it.text }) sam = true; Phone.congratulations() }
+        while (System.currentTimeMillis() < until) { val l = Phone.nodes(); check(l.none { "Robin" in it.text } && l.none { "30% complete" in it.text }) { "The first account shows: ${Phone.names()}" }; if (l.any { it.label == "Home screen settings" } && l.none { it.label == "Loading" }) sam = true }
         Phone.shell("pm clear ${Phone.app}"); ready = false; check(sam) { "Sam did not get in" }
     }
 

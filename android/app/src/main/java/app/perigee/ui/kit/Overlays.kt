@@ -9,7 +9,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -117,7 +118,7 @@ fun Menu(open: Boolean, blocks: List<Block>, width: Int = 212, onClose: () -> Un
     for (name in path) { current.flatMap { it.items }.firstOrNull { it.text == name }?.let { current = it.sub.orEmpty(); title = it.text } }
     Popup(place, onClose, PopupProperties(focusable = true)) {
         AnimatedVisibility(shown, enter = fadeIn() + scaleIn(initialScale = .92f, transformOrigin = TransformOrigin(.9f, 0f))) {
-            Column(Modifier.widthIn(width.dp, 320.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max).heightIn(max = (LocalConfiguration.current.screenHeightDp * .72f).dp).clip(RoundedCornerShape(18.dp)).background(pal.line).verticalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.widthIn(width.dp, 320.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max).heightIn(max = (LocalConfiguration.current.screenHeightDp * .72f).dp).shadow(10.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(pal.line.compositeOver(pal.sheet)).verticalScroll(rememberScrollState()), Arrangement.spacedBy(1.dp)) {
                 if (title != null) Group { Row(Modifier.fillMaxWidth().clickable { path.removeAt(path.lastIndex) }.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.ChevronLeft, "Back", pal.text, 19.dp); Text(title!!, Modifier.padding(start = 10.dp), style = T.rowBold) } }
                 current.forEach { b ->
                     Group {
@@ -131,7 +132,7 @@ fun Menu(open: Boolean, blocks: List<Block>, width: Int = 212, onClose: () -> Un
 }
 
 @Composable
-private fun Group(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(lerpColor(pal.sheet, pal.card, .35f)).border(1.dp, pal.line.copy(alpha = .35f)).padding(4.dp), content = content)
+private fun Group(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(pal.card.compositeOver(pal.sheet)).padding(4.dp), content = content)
 
 @Composable
 private fun MenuRow(i: Item, onClick: () -> Unit) {
@@ -202,7 +203,7 @@ fun Sheet(
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden || canClose() })
     val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }
     ModalBottomSheet(
-        onClose, Modifier, state, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = pal.sheet, contentColor = pal.text, scrimColor = Color.Black.copy(alpha = .55f), tonalElevation = 0.dp,
+        onClose, Modifier, state, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp), containerColor = pal.sheet, contentColor = pal.text, scrimColor = Color.Black.copy(alpha = .55f), tonalElevation = 0.dp,
         dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(34.dp, 4.dp).background(pal.text2.copy(alpha = .7f), Pill)) },
         contentWindowInsets = { WindowInsets(0) }, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
     ) {
@@ -231,12 +232,12 @@ fun Sheet(
 @Composable
 fun SheetAction(text: String, enabled: Boolean, busy: Boolean = false, onClick: () -> Unit) =
     Box(Modifier.heightIn(min = 42.dp).clip(Pill).background(if (enabled) pal.accent else pal.quiet).clickable(enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 9.dp), Alignment.Center) {
-        if (busy) Blob(20.dp, pal.onAccent) else Text(text, style = T.button, color = if (enabled) pal.onAccent else pal.text2.copy(alpha = .55f))
+        if (busy) Busy(20.dp, pal.onAccent) else Text(text, style = T.button, color = if (enabled) pal.onAccent else pal.text2.copy(alpha = .55f))
     }
 
 @Composable
 fun AppDialog(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onClose) {
-    Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(pal.sheet).border(1.dp, pal.line, RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(22.dp), content = content)
+    Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(pal.card.compositeOver(pal.sheet)).verticalScroll(rememberScrollState()).padding(22.dp), content = content)
 }
 
 /** Asks before anything that cannot be undone. */

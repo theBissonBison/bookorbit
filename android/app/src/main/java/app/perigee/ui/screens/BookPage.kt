@@ -4,9 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +28,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -51,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.perigee.audio.Player
 import app.perigee.core.Bus
 import app.perigee.core.Event
 import app.perigee.core.J
@@ -77,7 +72,6 @@ import app.perigee.core.monthDay
 import app.perigee.core.monthDayYear
 import app.perigee.core.o
 import app.perigee.core.obj
-import app.perigee.core.objOrEmpty
 import app.perigee.core.objects
 import app.perigee.core.percent
 import app.perigee.core.plain
@@ -89,7 +83,6 @@ import app.perigee.core.span
 import app.perigee.core.spanSeconds
 import app.perigee.core.str
 import app.perigee.core.trim
-import app.perigee.core.with
 import app.perigee.data.Book
 import app.perigee.data.BookFile
 import app.perigee.data.Books
@@ -98,14 +91,12 @@ import app.perigee.data.Status
 import app.perigee.data.formatColour
 import app.perigee.net.Api
 import app.perigee.net.Session
-import app.perigee.sync.Outbox
 import app.perigee.ui.Ask
 import app.perigee.ui.Entry
 import app.perigee.ui.Loader
 import app.perigee.ui.LocalNav
 import app.perigee.ui.Lu
 import app.perigee.ui.Nav
-import app.perigee.ui.RatingDialog
 import app.perigee.ui.Screen
 import app.perigee.ui.ShelfBook
 import app.perigee.ui.bookPageMenu
@@ -118,8 +109,6 @@ import app.perigee.ui.theme.pal
 import app.perigee.ui.theme.wash
 import app.perigee.work.Downloads
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -194,7 +183,7 @@ private fun BookPage(m: BookModel) {
             item("details") { Inset { Details(d, b) } }
             item("collections") { Inset {
                 SectionTitle("Collections")
-                Card(pad = PaddingValues(12.dp)) { Chips { d.a("collections").forEach { c -> Chip(c.str("name"), icon = Lu.Folder) { nav.open(shelfScreen("collection", c.int("id"), c.str("name"))) } }; Chip("Add to collection", icon = Lu.Plus) { Ask.collections = listOf(b.id) } } }
+                Body { Chips { d.a("collections").forEach { c -> Chip(c.str("name"), icon = Lu.Folder) { nav.open(shelfScreen("collection", c.int("id"), c.str("name"))) } }; Chip("Add to collection", icon = Lu.Plus) { Ask.collections = listOf(b.id) } } }
             } }
             item("review") { Inset { Review(d, b) } }
             item("notebook") { Inset { NotebookLink(b) } }
@@ -219,14 +208,15 @@ private fun Shelf(title: String, books: List<Book>, onAll: (() -> Unit)?) = Colu
 private data class Main(val label: String, val sub: String?, val short: String, val file: BookFile?, val audio: Boolean)
 
 private fun mainAction(b: Book): Main? {
-    val f = b.primary ?: return null
-    val audio = f.kind == Kind.Audio
+    val audio = b.heard; val f = if (audio) b.files.firstOrNull { it.kind == Kind.Audio } else b.readable ?: b.primary
+    if (f == null) return null
     val started = b.started
     val length = if (audio) b.files.sumOf { (it.seconds ?: 0.0) }.takeIf { it > 0 }?.let { span((it * 1000).toLong()) } else null
     val pages = b.raw.i("pageCount")?.let { count(it, "page") }
+    val format = f.format?.uppercase()?.takeIf { it != "EPUB" && it != "KEPUB" }
     return when {
         audio -> Main(if (started) "Continue listening" else "Listen", listOfNotNull(length, b.progress?.takeIf { started }?.let(::percent)).joinToString(" · ").ifEmpty { null }, if (started) "Continue" else "Listen", f, true)
-        else -> Main(if (started) "Continue reading" else "Read", listOfNotNull(f.format?.uppercase(), if (started) percent(b.progress!!) else pages).joinToString(" · "), if (started) "Continue" else "Read", f, false)
+        else -> Main(if (started) "Continue reading" else "Read", listOfNotNull(format, if (started) percent(b.progress!!) else pages).joinToString(" · ").ifEmpty { null }, if (started) "Continue" else "Read", f, false)
     }
 }
 private fun Nav.go(b: Book, m: Main) = if (m.audio) listen(b) else read(b, m.file)
@@ -253,7 +243,7 @@ private fun Head(m: BookModel, b: Book, d: J?, main: Main?) {
             val seconds = b.files.filter { it.kind == Kind.Audio }.sumOf { it.seconds ?: 0.0 }
             val done = b.raw.obj("fileProgress"); val going = b.status?.finished != true
             val read = done.d("${ebook.id}")?.takeIf { going }; val heard = b.files.filter { it.kind == Kind.Audio }.mapNotNull { done.d("${it.id}") }.maxOrNull()?.takeIf { going }
-            PrimaryBtn(if (read != null) "Continue" else "Read", Modifier.weight(1f).testTag("read"), Lu.BookOpen, listOfNotNull(ebook.format?.uppercase(), read?.let(::percent)).joinToString(" · "), height = 60.dp) { nav.read(b, ebook) }
+            PrimaryBtn(if (read != null) "Continue" else "Read", Modifier.weight(1f).testTag("read"), Lu.BookOpen, listOfNotNull(ebook.format?.uppercase(), read?.let(::percent)).joinToString(" · ").ifEmpty { null }, height = 60.dp) { nav.read(b, ebook) }
             PrimaryBtn(if (heard != null) "Resume" else "Listen", Modifier.weight(1f).testTag("listen"), Lu.Play, listOfNotNull(if (seconds > 0) span((seconds * 1000).toLong()) else null, heard?.let(::percent)).joinToString(" · ").ifEmpty { null }, height = 60.dp) { nav.listen(b) }
         } else PrimaryBtn(main.label, Modifier.fillMaxWidth().testTag(if (main.audio) "listen" else "read"), if (main.audio) Lu.Play else Lu.BookOpen, main.sub, height = 60.dp) { nav.go(b, main) }
         Gap(12.dp)
@@ -279,7 +269,7 @@ private fun ThreeButtons(b: Book) {
     app.perigee.work.Net.metered.nowState()
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(9.dp)) {
         @Composable fun Square(label: String, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) = Column(
-            modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).border(1.dp, pal.line, RoundedCornerShape(16.dp)).background(pal.sheet.copy(alpha = .35f)).clickable(role = Role.Button, onClick = onClick).semantics(true) { }.heightIn(min = 72.dp).padding(8.dp), Arrangement.Center, Alignment.CenterHorizontally,
+            modifier.fillMaxHeight().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).semantics(true) { }.heightIn(min = 64.dp).padding(8.dp), Arrangement.Center, Alignment.CenterHorizontally,
         ) { icon(); Text(label, Modifier.padding(top = 7.dp), style = T.small.copy(fontWeight = FontWeight.Medium), textAlign = TextAlign.Center) }
         Box(Modifier.weight(1f)) {
             val set = b.status?.takeIf { it != Status.Unread }
@@ -301,29 +291,29 @@ private fun ThreeButtons(b: Book) {
     }
 }
 
+/** The few facts that help to choose. Everything else is under Details. */
 @Composable
 private fun Figures(b: Book, d: J?) {
-    val nav = LocalNav.current
     val community = d?.a("communityRatings").orEmpty().maxByOrNull { it.l("ratingCount") ?: 0 }
-    val seconds = b.files.filter { it.kind == Kind.Audio }.sumOf { it.seconds ?: 0.0 }
+    val seconds = b.files.filter { it.kind == Kind.Audio }.sumOf { it.seconds ?: 0.0 }; val big = T.rowBold.copy(fontSize = 19.sp)
     val cells = buildList<@Composable () -> Unit> {
-        add { Figure("Rating", { Box(Modifier.heightIn(min = 30.dp), Alignment.Center) { Stars(b.rating, 15.dp) } }, b.rating?.let { "${trim(it)} of 5" } ?: "Tap to rate", Modifier.testTag("rate").clickable { Ask.rate = b }) }
-        if (community != null && Prefs.communityRatings.value) add { Figure("Readers", { Text(trim(community.dbl("rating"), 1), style = T.rowBold.copy(fontSize = 19.sp)) }, community.l("ratingCount")?.let { "${short(it)} ratings" } ?: "") }
+        add { Figure("Your rating", { Box(Modifier.heightIn(min = 24.dp), Alignment.Center) { Stars(b.rating, 15.dp) } }, Modifier.testTag("rate").clickable(onClickLabel = "Rate") { Ask.rate = b }) }
+        if (community != null && Prefs.communityRatings.value) add { Figure("Readers", { Text(trim(community.dbl("rating"), 1), style = big) }) }
         val pages = d?.i("pageCount")
-        if (seconds > 0) add { Figure("Length", { Text(span((seconds * 1000).toLong()), style = T.rowBold.copy(fontSize = 19.sp)) }, d?.o("audioMetadata")?.a("chapters")?.size?.takeIf { it > 0 }?.let { count(it, "chapter") } ?: "") }
-        else if (pages != null) add { Figure("Length", { Text("$pages", style = T.rowBold.copy(fontSize = 19.sp)) }, "pages") }
-        val year = d?.i("publishedYear")
-        if (year != null) add { Figure("Published", { Text("$year", style = T.rowBold.copy(fontSize = 19.sp)) }, d.s("publisher").orEmpty()) }
-        val lang = d?.s("language")
-        if (lang != null) add { Figure("Language", { Text(lang.take(2).uppercase(), style = T.rowBold.copy(fontSize = 19.sp)) }, languageName(lang).orEmpty()) }
+        if (seconds > 0) add { Figure("Length", { Text(span((seconds * 1000).toLong()), style = big) }) } else if (pages != null) add { Figure("Pages", { Text("$pages", style = big) }) }
+        d?.i("publishedYear")?.let { y -> add { Figure("Published", { Text("$y", style = big) }) } }
     }
-    if (cells.size <= 4) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) { cells.forEachIndexed { i, c -> if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(pal.line)); Box(Modifier.weight(1f), Alignment.TopCenter) { c() } } }
-    else LazyRow(Modifier.fillMaxWidth()) { items(cells.size) { i -> Row(Modifier.height(78.dp)) { if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(pal.line)); Box(Modifier.width(102.dp), Alignment.TopCenter) { cells[i]() } } } }
+    // With large text four words do not fit beside each other.
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val across = (maxWidth / (82.dp * scale)).toInt().coerceIn(1, cells.size).let { n -> if (n < cells.size) minOf(n, 2) else n }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { cells.chunked(across).forEach { row -> Row(Modifier.fillMaxWidth()) { row.forEach { c -> Box(Modifier.weight(1f), Alignment.TopCenter) { c() } }; repeat(across - row.size) { Spacer(Modifier.weight(1f)) } } } }
+    }
 }
 
 @Composable
-private fun Figure(label: String, figure: @Composable () -> Unit, below: String, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(label.uppercase(), style = T.tiny.copy(letterSpacing = 1.1.sp, fontWeight = FontWeight.Medium), color = pal.text2, maxLines = 1); Gap(2.dp); figure(); Text(below, style = T.small, color = pal.text2, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun Figure(label: String, figure: @Composable () -> Unit, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().semantics(true) { }.padding(horizontal = 2.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    figure(); Text(label, Modifier.padding(top = 2.dp), style = T.small, color = pal.text2, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -333,11 +323,10 @@ private fun YourReadingCard(m: BookModel, b: Book, s: J?) {
     val today = LocalDate.now().toString()
     val todaySeconds = s?.a("items").orEmpty().filter { localDay(it.s("startedAt"))?.toString() == today }.sumOf { it.long("durationSeconds") }
     SectionTitle("Your reading") { CountLink("Timeline") { nav.open(timelineScreen(b.id, b)) } }
-    Card(Modifier.clickable { nav.open(timelineScreen(b.id, b)) }, PaddingValues(16.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) { Text(percent(b.progress ?: 0.0), style = T.figure.copy(fontSize = 28.sp)); if (todaySeconds > 0) Text("${spanSeconds(todaySeconds)} today", color = pal.text2) }
-        val at = ((b.progress ?: 0.0) / 100)
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceBetween) { repeat(48) { i -> val on = i / 47.0 <= at; Box(Modifier.size(3.dp, 16.dp).background(if (on) pal.accent else pal.quietOn, Pill)) } }
-        Text(listOfNotNull(localDay(stats?.s("firstSessionAt"))?.let { "Since ${it.monthDay()}" }, stats?.let { "${spanSeconds(it.long("totalSeconds"))} over ${count(it.int("totalSessions"), "session")}" }).joinToString(" · "), style = T.small, color = pal.text2)
+    Column(Modifier.bleed().fillMaxWidth().clickable { nav.open(timelineScreen(b.id, b)) }.padding(16.dp, 8.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) { Text(percent(b.progress ?: 0.0), style = T.figure); if (todaySeconds > 0) Text("${spanSeconds(todaySeconds)} today", color = pal.text2) }
+        Bar(((b.progress ?: 0.0) / 100).toFloat(), Modifier.padding(vertical = 10.dp), height = 6.dp)
+        Text(listOfNotNull(localDay(stats?.s("firstSessionAt"))?.let { "Since ${it.monthDay()}" }, stats?.takeIf { it.int("totalSessions") > 0 }?.let { "${spanSeconds(it.long("totalSeconds"))} in ${count(it.int("totalSessions"), "session")}" }).joinToString(" · ").ifEmpty { return@Column }, style = T.small, color = pal.text2)
     }
 }
 
@@ -347,7 +336,7 @@ private fun Chapters(rows: List<ChapterRow>, d: J?, b: Book) {
     var all by remember { mutableStateOf(false) }
     val seconds = b.files.filter { it.kind == Kind.Audio }.sumOf { it.seconds ?: 0.0 }
     SectionTitle("Chapters") { CountText(listOfNotNull(count(rows.size, "chapter"), if (seconds > 0) span((seconds * 1000).toLong()) else null).joinToString(" · ")) }
-    Card {
+    Rows {
         (if (all) rows else rows.take(6)).forEachIndexed { i, c ->
             Row(Modifier.fillMaxWidth().clickable { if (c.start != null) nav.listen(b, c.start) else nav.read(b, b.readable, c.href) }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${i + 1}", Modifier.widthIn(min = 26.dp), style = T.small, color = pal.text2); Text(c.title, Modifier.weight(1f).padding(end = 10.dp), style = T.row.copy(fontSize = 16.sp)); Text(c.length, style = T.small, color = pal.text2)
@@ -402,9 +391,9 @@ private fun CommunityCard(r: J, d: J) {
     val context = LocalContext.current
     val key = r.str("provider")
     val link = providerLink(key, d)
-    Card(Modifier.padding(bottom = 8.dp), PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)) {
+    Body {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(trim(r.dbl("rating"), 1), style = T.figure.copy(fontSize = 34.sp, lineHeight = 40.sp))
+            Text(trim(r.dbl("rating"), 1), Modifier.widthIn(min = 40.dp), style = T.figure)
             Column(Modifier.weight(1f).padding(start = 16.dp), Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Stars(r.d("rating"), 14.dp); r.l("ratingCount")?.let { Text("  ${app.perigee.core.grouped(it)} ratings", style = T.small, color = pal.text2) } }
                 Row(verticalAlignment = Alignment.CenterVertically) { ProviderLogo(key); Text(providerName(key), Modifier.padding(start = 7.dp), fontWeight = FontWeight.Medium) }
@@ -418,7 +407,7 @@ private fun CommunityCard(r: J, d: J) {
 private fun Editions(list: List<J>, b: Book) {
     val nav = LocalNav.current
     SectionTitle("Editions") { CountText("${list.size}") }
-    Card { list.forEachIndexed { i, x -> if (i > 0) Line(); val id = x.int("id").takeIf { it > 0 } ?: x.int("bookId")
+    Rows { list.forEachIndexed { i, x -> if (i > 0) Line(); val id = x.int("id").takeIf { it > 0 } ?: x.int("bookId")
         CardRow(x.str("title", b.title), listOfNotNull(x.s("format")?.uppercase() ?: x.sl("formats").joinToString(", ").uppercase().ifEmpty { null }, x.i("publishedYear")?.toString(), x.sl("narrators").joinToString(", ").ifEmpty { null }, x.d("readingProgress")?.takeIf { it > 0 }?.let { "${percent(it)} read" }).joinToString(" · ").ifEmpty { null }, Lu.Layers2, onClick = { if (id != b.id) nav.open(bookScreen(id, null)) }) { if (id == b.id) Tag("This one") else Ic(Lu.ChevronRight, null, pal.text2, 18.dp) } } }
 }
 
@@ -428,13 +417,12 @@ private fun EditionSuggestions(b: Book, have: Int) {
     val nav = LocalNav.current; val scope = rememberCoroutineScope()
     val found by androidx.compose.runtime.produceState(emptyList<J>(), b.id, have) { value = runCatching { Api.obj("/books/${b.id}/edition-suggestions").a("items") }.getOrDefault(emptyList()) }
     if (found.isEmpty() || have >= 10) return
-    SectionTitle("Other editions?")
-    Card { found.take(5).forEachIndexed { i, x -> if (i > 0) Line(); val o = Book.of(x.obj("book"))
+    SectionTitle("Other editions")
+    Rows { found.take(5).forEachIndexed { i, x -> if (i > 0) Line(); val o = Book.of(x.obj("book"))
         CardRow(o.title, listOfNotNull(o.author, o.format?.uppercase(), if (x.str("kind") == "other_format") "Another format" else "Another edition").joinToString(" · "), Lu.Layers2, onClick = { nav.open(bookScreen(o.id, o)) }) {
             TextBtn("Group") { scope.launch { try { Api.post("/books/links", jo("bookIds" to listOf(b.id, o.id))); Bus.send(Event.Books(setOf(b.id, o.id))); Toasts.show("Grouped as editions") } catch (e: Exception) { Toasts.show(e.say()) } } }
         }
     } }
-    Footnote("Grouped editions show as one book in the library. Each keeps its own progress.")
 }
 
 @Composable
@@ -443,7 +431,7 @@ private fun Files(d: J, b: Book, requests: Boolean, onAdd: () -> Unit) {
     val stored = Downloads.all.nowState()[b.id]
     val files = b.files.filter { it.kind != Kind.None || it.content }
     SectionTitle("Files") { if (Session.can("library_upload") && !d.b("libraryReadOnly")) TextBtn("Add file", icon = Lu.FilePlus, onClick = onAdd) }
-    Card {
+    Rows {
         if (files.isEmpty()) Text("This book has no files.", Modifier.padding(16.dp), color = pal.text2)
         files.forEachIndexed { i, f ->
             if (i > 0) Line()
@@ -476,7 +464,7 @@ private fun Details(d: J, b: Book) {
         "Library" to d.s("libraryName"), "Added" to localDay(d.s("addedAt"))?.monthDayYear(), "File" to b.primary?.name,
     ) + d.a("customMetadata").map { c -> (c.s("label") ?: c.s("name") ?: "Field") to c["value"]?.let { v -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it != "null" } } }
     SectionTitle("Details")
-    Card(pad = PaddingValues(vertical = 4.dp)) { rows.filter { !it.second.isNullOrBlank() }.forEachIndexed { i, (k, v) -> if (i > 0) Line(); Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) { Text(k, Modifier.width(128.dp), style = T.small, color = pal.text2); Text(v!!, Modifier.weight(1f), style = T.body) } } }
+    Rows { rows.filter { !it.second.isNullOrBlank() }.forEachIndexed { i, (k, v) -> if (i > 0) Line(); Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) { Text(k, Modifier.width(128.dp), style = T.small, color = pal.text2); Text(v!!, Modifier.weight(1f), style = T.body) } } }
 }
 
 @Composable
@@ -484,7 +472,7 @@ private fun Review(d: J, b: Book) {
     var edit by remember { mutableStateOf(false) }
     val note = d.s("personalNote")?.ifBlank { null }
     SectionTitle("My review")
-    Card(Modifier.clickable { edit = true }, PaddingValues(16.dp)) { if (note != null) Text(note, style = T.body.copy(fontSize = 16.sp, lineHeight = 24.sp)) else Row(verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Plus, null, pal.accent, 19.dp); Text("Add a private note", Modifier.padding(start = 10.dp), color = pal.text2) } }
+    if (note != null) Column(Modifier.bleed().fillMaxWidth().clickable { edit = true }.padding(16.dp, 6.dp)) { Text(note, style = T.body.copy(fontSize = 16.sp, lineHeight = 24.sp)) } else Rows { ActionRow("Add a private note", Lu.Plus) { edit = true } }
     if (edit) {
         var text by remember { mutableStateOf(note.orEmpty()) }
         Sheet({ edit = false }, "My review", left = { c -> TextBtn("Cancel", onClick = c) }, right = { c -> SheetAction("Save", text.trim() != note.orEmpty() && text.length <= 10_000) { Books.note(b.id, text.trim().ifEmpty { null }); c() } }) {

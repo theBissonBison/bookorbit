@@ -48,6 +48,8 @@ abstract class Base {
         fun show() { if (!Phone.has("Close book")) { middle(); Phone.need("Close book", 5.0) } }
         /** Says yes when the phone asks whether the app may use the camera. */
         fun allowCamera() { Phone.find("While using the app", 2.5)?.let { Phone.tap("While using the app"); Thread.sleep(800) } }
+        /** The library with every book in it, whatever the tab was left at. */
+        fun allBooks() { tab("Library"); Thread.sleep(600); while (Phone.has("Back")) { Phone.tap("Back"); Thread.sleep(500) }; if (!Phone.has("Filter")) { val top = Phone.nodes().first { it.text.isNotEmpty() && it.box.top < 300 && it.box.left < 400 }; Phone.tapAt(top.box.centerX(), top.box.centerY()); Phone.tap("All books") }; Phone.need("Filter", 8.0); Thread.sleep(800) }
         fun noTrouble() { val bad = Phone.nodes().firstOrNull { n -> TROUBLE.any { it in n.text } }; check(bad == null) { "Trouble on screen: ${bad?.text}" } }
         private val TROUBLE = listOf("went wrong", "Can't reach", "can't be opened", "could not", "Try again", "Not saved", "stopped working", "Exception", "null")
     }

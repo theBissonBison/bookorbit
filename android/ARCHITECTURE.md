@@ -12,7 +12,7 @@ app/src/main/java/app/perigee
   sync/     changes waiting to be sent, places in audiobooks
   data/     books, highlights, words, queries
   work/     the quick start, getting things ready, downloads, uploads, notifications, the widget
-  reader/   opening files, the ebook model, PDF and comic pages, Constellations, reading help
+  reader/   opening files, the ebook model, PDF and comic pages, characters and places, reading help
   speech/   reading aloud
   audio/    the audiobook player and its service
   scan/     the camera, text and barcodes in photos
@@ -77,9 +77,24 @@ book opens at the last known place and moves, or offers to, when the answer arri
 Three things are kept out of the start: the key is decrypted beside it, and the background worker and the text recognition are set up when they are first needed.
 `tools/profile.sh` records which code the start runs, so that Android compiles that code ahead of time.
 
-## Finishes and Nord
+## Looks
 
-A finish is a palette: about twenty colours with a role each (`ui/theme/Palette.kt`). Most are mixed from one metal and one ground colour. Nord is written
+The first version followed the look of the original iPhone app closely. Since 1.3.0 the pages are plainer on purpose. The rules, so that it stays that way:
+
+| Rule | Where |
+|---|---|
+| One kind of heading, in plain letters | `SectionTitle` |
+| Lists stand on the page itself, with thin lines between the rows. A box is only for one thing that opens or acts as a whole, and for fields to type in | `Rows`, `Body`, `Card` |
+| The serif is for the titles and the words of books | `T.bookTitle` |
+| One effect: a cover lends its colour to its book's page and to the player. No stars, glows, waves or gradients elsewhere | `Backdrop` |
+| A name says what a thing is. A line of explanation only where something can surprise: money, privacy, deleting, other people | `Footnote` |
+| Labels on covers stand along the lower edge, because titles are at the top. EPUB is not labelled | `Badges` |
+| Numbers are numbers, bars or a calendar. Each picture answers one question | `Activity.kt` |
+| New achievements are one line at the bottom, however many there are | `NewAchievements` |
+
+## Colours and Nord
+
+A `Finish` is a palette: about twenty colours with a role each (`ui/theme/Palette.kt`). Most are mixed from two colours, one for what can be tapped and one for the ground. Nord is written
 out instead, and marked as `pure`. In a pure palette nothing else gets in: backgrounds are not tinted by covers, and colours with a meaning of their own,
 such as file formats and rarities, become the Frost or Aurora colour of the same hue.
 
@@ -93,6 +108,11 @@ such as file formats and rarities, become the Frost or Aurora colour of the same
 
 The dark side starts one step below nord0. On nord0 itself, text on a card reached a contrast of 8.7 to 1 and a card hardly stood out from the page. Now it is
 12.7 to 1.
+
+## Read or heard
+
+A book can be an ebook and an audiobook at once. "Continue" goes on the way it was used last: `Prefs.ways` keeps that for each such book, set when it is opened
+here (`used`) and by Home, whose rows tell which books are only read or only heard elsewhere (`learnWays`). `Book.heard` is the answer everything asks for.
 
 ## In the car
 

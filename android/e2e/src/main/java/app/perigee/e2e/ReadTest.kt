@@ -52,15 +52,16 @@ class ReadTest : Base() {
     }
     @Test fun h_turningTheLastPageFinishesTheBook() {
         Server.reset(book); read(book); show(); val s = Phone.need("Place in the book").box; Phone.tapAt(s.right - 4, s.centerY()); Thread.sleep(1200); hide()
-        eventually("The end page", 40) { if (Phone.has("The end")) true else { forward(); Thread.sleep(500); false } }
+        eventually("The end page", 40) { if (Phone.has("Back to the last page")) true else { forward(); Thread.sleep(500); false } }
         eventually("Read on the server") { Server.status(book) == "read" }; Server.reset(book)
     }
     @Test fun i_fastTurningNeverGetsStuck() {
         Server.reset(book); read(book); hide(); repeat(14) { forward() }; val s = Phone.size(); Thread.sleep(1500); val at = number(); check(at > 5) { "Only at page $at" }
         repeat(7) { Phone.tapAt((s.x * .07).toInt(), s.y / 2) }; Thread.sleep(1500); check(number() < at) { "Could not go back from $at" }
         // The turns still waiting are carried out first.
-        var now = number(); while (true) { Thread.sleep(1200); val n = number(); if (n == now) break; now = n }; forward(); // The numbers are those of the printed book, and a screen can hold the beginnings of two of its pages.
-        eventually("One page on from $now", 6) { number() in now + 1..now + 2 }
+        var now = number(); while (true) { Thread.sleep(1200); val n = number(); if (n == now) break; now = n }; val was = Phone.names(); forward()
+        // The numbers are those of the printed book. A screen can hold the beginnings of two of its pages, or none.
+        eventually("One page on from $now", 6) { Phone.names() != was && number() in now..now + 2 }
     }
     @Test fun k_aResetElsewhereIsFollowedHere() {
         read(book); hide(); repeat(3) { forward(); Thread.sleep(700) }; show(); Phone.tap("Close book"); eventually("The place on the server") { Server.percent(book) > 1.0 }

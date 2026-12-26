@@ -33,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
@@ -51,15 +50,13 @@ val LocalBottomRoom = compositionLocalOf { 0.dp }
 /** Pages stay readable on a tablet: content is centred and no wider than this. */
 val WIDE = 720.dp
 
-/** A soft glow at the top that fades down. [tint] replaces the glow with a colour taken from a cover. */
+/** The ground of a page. [tint], a colour taken from a cover, fades out towards the bottom. */
 @Composable
 fun Backdrop(tint: Color? = null, modifier: Modifier = Modifier) {
     val p = pal
     Canvas(modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(0f to p.middle, .5f to p.middle, 1f to p.bottom))
-        val glow = tint ?: p.top
-        drawRect(Brush.verticalGradient(0f to glow, (if (tint != null) .62f else .36f) to p.middle.copy(alpha = 0f), 1f to p.middle.copy(alpha = 0f)))
-        if (tint == null && p.dark) drawRect(Brush.radialGradient(listOf(p.top.copy(alpha = .8f), Color.Transparent), Offset(size.width * .25f, 0f), size.width * .8f))
+        drawRect(p.middle)
+        if (tint != null) drawRect(Brush.verticalGradient(0f to tint, .62f to p.middle, 1f to p.middle))
     }
 }
 
@@ -112,7 +109,7 @@ fun OfflineNote() {
     val offline = Api.offline.nowState()
     if (offline) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.Center, Alignment.CenterVertically) {
         Ic(Lu.CloudOff, null, pal.text2, 15.dp)
-        Text("Offline. Showing what was saved.", Modifier.padding(start = 7.dp), style = T.small, color = pal.text2)
+        Text("Offline", Modifier.padding(start = 7.dp), style = T.small, color = pal.text2)
     }
 }
 

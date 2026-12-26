@@ -1,20 +1,15 @@
 package app.perigee.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import app.perigee.ui.kit.items
 import androidx.compose.foundation.rememberScrollState
@@ -45,7 +40,6 @@ import app.perigee.ui.theme.T
 import app.perigee.ui.theme.pal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 
@@ -116,15 +110,15 @@ private val REQUEST_VIEWS = listOf("active" to "Everything open", "all" to "All"
 private fun LazyListScope.findPart(m: RequestsModel, nav: Nav, onSend: (Work) -> Unit) {
     item {
         val scan = remember { scannerScreen { t, a -> m.title = t; m.author = a.orEmpty(); m.search() } }
-        Card { Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Search, null, pal.text2, 20.dp); Input(m.title, { m.title = it }, "Title", Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 18.dp), action = androidx.compose.ui.text.input.ImeAction.Search, onAction = { m.search() }); if (m.title.isNotEmpty()) IconBtn(Lu.CircleX, "Clear", size = 19.dp) { m.title = "" }; IconBtn(Lu.ScanBarcode, "Scan a barcode") { nav.open(scan) } }; Line(); Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.UserRound, null, pal.text2, 20.dp); Input(m.author, { m.author = it }, "Author (optional)", Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 18.dp), action = androidx.compose.ui.text.input.ImeAction.Search, onAction = { m.search() }) } }
+        Card(fill = pal.field) { Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Search, null, pal.text2, 20.dp); Input(m.title, { m.title = it }, "Title", Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 18.dp), action = androidx.compose.ui.text.input.ImeAction.Search, onAction = { m.search() }); if (m.title.isNotEmpty()) IconBtn(Lu.CircleX, "Clear", size = 19.dp) { m.title = "" }; IconBtn(Lu.ScanBarcode, "Scan a barcode") { nav.open(scan) } }; Line(); Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.UserRound, null, pal.text2, 20.dp); Input(m.author, { m.author = it }, "Author (optional)", Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 18.dp), action = androidx.compose.ui.text.input.ImeAction.Search, onAction = { m.search() }) } }
         Gap(); Segmented(listOf(Seg("ebook", "Ebook", Lu.BookOpen), Seg("audiobook", "Audiobook", Lu.Headphones), Seg("both", "Both")), m.kind, quiet = true) { m.kind = it; Prefs.requestKind.value = it }
         Gap(); PrimaryBtn("Search", Modifier.fillMaxWidth(), Lu.Search, enabled = m.title.isNotBlank(), busy = m.state == "busy" && m.found.isEmpty()) { m.search() }
-        if (m.state == "busy") Text("Searching enabled metadata sources", Modifier.fillMaxWidth().padding(10.dp), style = T.small, color = pal.text2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (m.state == "busy") Text("Searching book sites", Modifier.fillMaxWidth().padding(10.dp), style = T.small, color = pal.text2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
     if (m.state == "idle") {
-        val open = m.mine.data.orEmpty().filter { it.str("status") !in DONE && it.str("status") != "failed" }; if (open.isNotEmpty()) { item { SectionTitle("Your open requests") { CountText("${open.size} active") } }; items(open.take(4), { "o${it.int("id")}" }) { r -> Card(Modifier.padding(bottom = 9.dp).clickable { nav.open(requestScreen(r.int("id"), r)) }, PaddingValues(15.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(r.str("title"), style = T.rowBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${stepName(r.str("status"))} · step ${stepOf(r.str("status")) + 1} of 6", style = T.small, color = pal.accent) }; Ic(Lu.ChevronRight, null, pal.text2, 19.dp) } } } }
+        val open = m.mine.data.orEmpty().filter { it.str("status") !in DONE && it.str("status") != "failed" }; if (open.isNotEmpty()) { item { SectionTitle("Your open requests") { CountText("${open.size} active") } }; items(open.take(4), { "o${it.int("id")}" }) { r -> Column(Modifier.bleed().fillMaxWidth().clickable { nav.open(requestScreen(r.int("id"), r)) }.padding(16.dp, 11.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(r.str("title"), style = T.rowBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${stepName(r.str("status"))} · step ${stepOf(r.str("status")) + 1} of 6", style = T.small, color = pal.accent) }; Ic(Lu.ChevronRight, null, pal.text2, 19.dp) } } } }
         item { val recent = Prefs.recentRequests.now().filterIsInstance<J>(); if (recent.isNotEmpty()) { SectionTitle("Recent") { TextBtn("Clear") { Prefs.recentRequests.reset() } }; Chips { recent.forEach { r -> Chip(r.str("title"), icon = Lu.Clock, round = true) { m.title = r.str("title"); m.author = r.str("author"); m.kind = r.str("kind", "ebook"); m.search() } } } } }
-        val came = m.mine.data.orEmpty().filter { it.str("status") == "available" && it.has("matchedBookId") }; if (came.isNotEmpty()) item { SectionTitle("Arrived from your requests"); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) { came.take(12).forEach { r -> val b = Book.light(r.int("matchedBookId"), r.str("title"), r.sl("authors")); Column(Modifier.width(112.dp).clickable { nav.open(bookScreen(b.id, null)) }) { Cover(b, Modifier.fillMaxWidth(), badges = false); Text(b.title, Modifier.padding(top = 7.dp), style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (r.str("mediaKind") == "audiobook") "Ready to listen" else "Ready to read", style = T.small, color = pal.good) } } } }
+        val came = m.mine.data.orEmpty().filter { it.str("status") == "available" && it.has("matchedBookId") }; if (came.isNotEmpty()) item { SectionTitle("Arrived"); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) { came.take(12).forEach { r -> val b = Book.light(r.int("matchedBookId"), r.str("title"), r.sl("authors")); Column(Modifier.width(112.dp).clickable { nav.open(bookScreen(b.id, null)) }) { Cover(b, Modifier.fillMaxWidth(), badges = false); Text(b.title, Modifier.padding(top = 7.dp), style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (r.str("mediaKind") == "audiobook") "Ready to listen" else "Ready to read", style = T.small, color = pal.good) } } } }
         return
     }
     if (m.state !in setOf("busy", "done")) { item { Failed(m.state) { m.search() } }; return }
@@ -135,7 +129,7 @@ private fun LazyListScope.findPart(m: RequestsModel, nav: Nav, onSend: (Work) ->
         RemoteCover(w.cover, w.title, w.authors.firstOrNull(), Modifier.size(50.dp, 74.dp)); Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Text(w.title, style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(w.authors.joinToString(", ").ifEmpty { w.head.s("publisher").orEmpty() }, style = T.small, color = pal.text2, maxLines = 1); Row(verticalAlignment = Alignment.CenterVertically) { if (w.saved) Ic(Lu.Clock, "From a saved search", pal.text2, 12.dp, Modifier.padding(end = 5.dp).size(12.dp)); Text(listOfNotNull(w.year?.toString(), count(w.all.size, "source")).joinToString(" · "), style = T.small, color = pal.text2) }; if (own != null) Text("In your library", style = T.small, color = pal.good) else if (k?.has("existingRequestId") == true) Text(if (k.b("alreadySubscribed")) "You asked for this" else "Somebody asked for this", style = T.small, color = pal.accent) }
         if (own != null) OutlineBtn("Open") { nav.open(bookScreen(own, null)) } else if (k?.has("existingRequestId") == true && k.b("alreadySubscribed")) OutlineBtn("View") { nav.open(requestScreen(k.int("existingRequestId"), null)) } else SheetAction(if (k?.has("existingRequestId") == true) "Add me too" else "Request", true) { onSend(w) }
     }; Line(63.dp) }
-    if (m.state == "done") item { if (list.isEmpty()) Empty(Lu.Search, "No matches", "No book site knows it under this name."); Gap(); Card { LinkRow("Ask for “${m.title.trim()}” by name", "Without details from a book site", Lu.PenLine) { onSend(Work(jo("title" to m.title.trim(), "authors" to listOfNotNull(m.author.trim().ifEmpty { null })), emptyList())) } } }
+    if (m.state == "done") item { if (list.isEmpty()) Empty(Lu.Search, "No matches"); Gap(); Rows { LinkRow("Ask for “${m.title.trim()}” by name", "Without details from a book site", Lu.PenLine) { onSend(Work(jo("title" to m.title.trim(), "authors" to listOfNotNull(m.author.trim().ifEmpty { null })), emptyList())) } } }
 }
 
 private val BOOK_FORMATS = listOf("epub", "mobi", "azw3", "azw", "fb2", "pdf", "kepub", "djvu", "cbz", "cbr", "cb7", "cbx")
@@ -154,15 +148,15 @@ private fun SendSheet(m: RequestsModel, w: Work, onClose: () -> Unit) {
         if (r.str("status") == "approved" && mayFetch(r)) nav.open(releasesScreen(r)) else { m.part = "mine"; m.reload(); Toasts.show(if (r.str("status") == "pending") "Request sent. It waits for approval." else "Request sent") }
     } catch (e: Exception) { problem = e.say() } finally { busy = false } } }
     Sheet(onClose, "Send request", left = { c -> TextBtn("Cancel", onClick = c) }, right = { c -> SheetAction("Send", true, busy) { send(c) } }, tall = true) {
-        Row(verticalAlignment = Alignment.CenterVertically) { RemoteCover(w.cover, w.title, w.authors.firstOrNull(), Modifier.size(62.dp, 92.dp)); Column(Modifier.padding(start = 16.dp)) { Text(w.title, style = T.section); Text(listOfNotNull(w.authors.firstOrNull(), w.year?.toString(), if (both) "Ebook and audiobook" else if (audio) "Audiobook" else "Ebook").joinToString(" · "), Modifier.padding(top = 5.dp), color = pal.text2) } }
+        Row(verticalAlignment = Alignment.CenterVertically) { RemoteCover(w.cover, w.title, w.authors.firstOrNull(), Modifier.size(62.dp, 92.dp)); Column(Modifier.padding(start = 16.dp)) { Text(w.title, style = T.page); Text(listOfNotNull(w.authors.firstOrNull(), w.year?.toString(), if (both) "Ebook and audiobook" else if (audio) "Audiobook" else "Ebook").joinToString(" · "), Modifier.padding(top = 5.dp), color = pal.text2) } }
         m.forBook?.let { Gap(); Notice("The file is added to ${it.title}.", Lu.BookPlus) }
-        val d = defaults.obj(if (audio) "audiobook" else "ebook").s("libraryName"); GroupLabel("Destination"); Card { DropdownRow("Library", listOf<Pair<Int?, String>>(null to "Default" + (d?.let { ": $it" } ?: "")) + libs.map { it.int("id") to it.str("name") }, library) { library = it } }
-        GroupLabel("Preferred formats"); Chips(gap = 8.dp) { (if (audio) AUDIO.toList() else BOOK_FORMATS).forEach { f -> Chip(f.uppercase(), f in formats, round = true) { formats = formats.flip(f) } } }; Footnote("None chosen means any.")
-        GroupLabel("Details"); Card { LinkRow("Language", value = languageName(language) ?: "Any language") { pick = true }; Line(); Box(Modifier.padding(16.dp)) { Input(note, { note = it.take(1000) }, "Optional note", Modifier.fillMaxWidth(), single = false) }; if (selfServer || manager) { Line(); ToggleRow("Fulfil this request myself", self, "You choose and fetch the release yourself.") { self = it } } }
-        Footnote(if (self || manager) "You'll pick the release next. If none is picked within six hours, the request is cancelled." else "Someone who looks after requests decides. You'll see it under Mine.")
+        val d = defaults.obj(if (audio) "audiobook" else "ebook").s("libraryName"); SectionTitle("Destination"); Rows { DropdownRow("Library", listOf<Pair<Int?, String>>(null to "Default" + (d?.let { ": $it" } ?: "")) + libs.map { it.int("id") to it.str("name") }, library) { library = it } }
+        SectionTitle("Preferred formats (optional)"); Chips(gap = 8.dp) { (if (audio) AUDIO.toList() else BOOK_FORMATS).forEach { f -> Chip(f.uppercase(), f in formats, round = true) { formats = formats.flip(f) } } }
+        SectionTitle("Details"); Rows { LinkRow("Language", value = languageName(language) ?: "Any language") { pick = true }; Line(); Box(Modifier.padding(16.dp)) { Input(note, { note = it.take(1000) }, "Optional note", Modifier.fillMaxWidth(), single = false) }; if (selfServer || manager) { Line(); ToggleRow("Fulfil this request myself", self, null) { self = it } } }
+        Footnote(if (self || manager) "Pick a release next, within six hours." else "It waits for approval.")
         problem?.let { Gap(); Notice(it, Lu.CircleAlert) }
     }
-    if (pick) Sheet({ pick = false }, "Language", tall = true) { c -> Card { CheckRow("Any language", language == null) { language = null; c() }; LANGUAGES.map { it to (languageName(it) ?: it) }.sortedBy { it.second }.forEach { (id, n) -> Line(); CheckRow(n, language == id) { language = id; c() } } } }
+    if (pick) Sheet({ pick = false }, "Language", tall = true) { c -> Rows { CheckRow("Any language", language == null) { language = null; c() }; LANGUAGES.map { it to (languageName(it) ?: it) }.sortedBy { it.second }.forEach { (id, n) -> Line(); CheckRow(n, language == id) { language = id; c() } } } }
 }
 
 // Mine
@@ -175,21 +169,21 @@ fun stepName(s: String): String = when (s) { "needs_review" -> "Needs review"; "
 fun StatusPill(s: String) = Tag(stepName(s), when (s) { "available" -> pal.good; "failed", "rejected" -> pal.danger; "needs_review" -> pal.warn; "cancelled" -> pal.text2; else -> pal.accent }, when (s) { "available" -> Lu.Check; "failed", "needs_review" -> Lu.TriangleAlert; "downloading" -> Lu.ArrowDownToLine; else -> null })
 
 @Composable
-fun RequestCard(r: J, m: RequestsModel?, picked: Boolean? = null, by: Boolean = false, onLong: (() -> Unit)? = null, extra: @Composable (() -> Unit)? = null, onClick: () -> Unit) = Card(Modifier.padding(bottom = 10.dp).testTag("request-card")) { Column(Modifier.press(r.str("title"), onLong, onClick).padding(13.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
+fun RequestCard(r: J, m: RequestsModel?, picked: Boolean? = null, by: Boolean = false, onLong: (() -> Unit)? = null, extra: @Composable (() -> Unit)? = null, onClick: () -> Unit) = Rows(Modifier.testTag("request-card")) { Column(Modifier.press(r.str("title"), onLong, onClick).padding(16.dp, 11.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
     if (picked != null) Box(Modifier.padding(end = 12.dp)) { Ic(if (picked) Lu.CircleCheck else Lu.Circle, if (picked) "Selected" else "Not selected", if (picked) pal.accent else pal.text2) }
     RemoteCover(r.s("coverUrl"), r.str("title"), r.sl("authors").firstOrNull(), Modifier.size(48.dp, 71.dp))
     Column(Modifier.weight(1f).padding(horizontal = 13.dp), Arrangement.spacedBy(4.dp)) { Text(r.str("title"), style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(r.sl("authors").joinToString(", ").ifEmpty { "Unknown author" }, style = T.small, color = pal.text2, maxLines = 1); Row(verticalAlignment = Alignment.CenterVertically) { val a = r.str("mediaKind") == "audiobook"; Ic(if (a) Lu.Headphones else Lu.BookOpen, null, pal.text2, 13.dp); Text(if (a) "  Audiobook  " else "  Ebook  ", style = T.small, color = pal.text2); StatusPill(r.str("status")) }; if (by) Text("${if (r.int("userId") == Session.userId) "You" else r.s("requesterName") ?: r.str("requesterUsername")} · ${localDay(r.s("createdAt"))?.relative().orEmpty()}", style = T.small, color = pal.text2); r.s("statusReason")?.takeIf { r.str("status") in setOf("failed", "needs_review") }?.let { Text(it, style = T.small, color = pal.warn, maxLines = 3) } }
     Ic(Lu.ChevronRight, null, pal.text2, 19.dp) }
     if (r.str("status") == "downloading") { val pr = progressOf(r, m); Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) { Bar((pr / 100).toFloat(), Modifier.weight(1f)); Text(percent(pr), Modifier.padding(start = 10.dp), style = T.small, color = pal.text2) } }
     extra?.invoke()
-} }
+}; Line(77.dp) }
 private fun progressOf(r: J, m: RequestsModel?): Double = m?.live?.get(r.int("id"))?.d("progressPercent") ?: r.o("download")?.d("progressPercent") ?: 0.0
 
 private fun LazyListScope.mineList(m: RequestsModel, nav: Nav) {
     val l = m.mine.data
     if (l == null) { item { if (m.mine.error != null) Failed(m.mine.error!!.say()) { m.mine.refresh() } else Loading() }; return }
     if (m.view != "active") item { Chip(REQUEST_VIEWS.first { it.first == m.view }.second, true, trailing = Lu.X, round = true) { m.view = "active"; m.mine.refresh() }; Gap() }
-    if (l.isEmpty()) item { Empty(Lu.Inbox, "No requests", if (m.view == "active") "Books you ask for show up here, with how far they are." else "Nothing in this list.", action = "Find a book") { m.part = "find" } }
+    if (l.isEmpty()) item { Empty(Lu.Inbox, "No requests", if (m.view == "active") null else "Nothing in this list.", action = "Find a book") { m.part = "find" } }
     items(l, { "r${it.int("id")}" }) { r -> val p = m.picked; RequestCard(r, m, p?.contains(r.int("id")), onLong = { m.picked = setOf(r.int("id")) }) { if (p != null) m.picked = if (r.int("id") in p) p - r.int("id") else p + r.int("id") else nav.open(requestScreen(r.int("id"), r)) } }
 }
 
@@ -198,12 +192,11 @@ private fun LazyListScope.mineList(m: RequestsModel, nav: Nav) {
 private fun LazyListScope.queueList(m: RequestsModel, nav: Nav) {
     val l = m.queue.data; if (l == null) { item { if (m.queue.error != null) Failed(m.queue.error!!.say()) { m.queue.refresh() } else Loading() }; return }
     val wait = l.filter { it.str("status") == "pending" }; val check = l.filter { it.str("status") in setOf("needs_review", "failed", "approved") }; val run = l.filter { it.str("status") in setOf("searching", "grabbed", "downloading", "importing") }; val done = l.filter { it.str("status") == "available" && !it.b("dismissed") }
-    if (l.isEmpty() || wait.isEmpty() && check.isEmpty() && run.isEmpty() && done.isEmpty()) item { Empty(Lu.CheckCheck, "Nothing waits for you", "New requests from people on this server show up here.") }
+    if (l.isEmpty() || wait.isEmpty() && check.isEmpty() && run.isEmpty() && done.isEmpty()) item { Empty(Lu.CheckCheck, "Nothing to decide") }
     if (wait.isNotEmpty()) { item { val scope = rememberCoroutineScope(); SectionTitle("To decide") { CountText("${wait.size}"); if (wait.size > 1) TextBtn("Approve all") { scope.launch { try { Api.post("/admin/book-requests/approve", jo("ids" to wait.map { it.int("id") }.take(100))); Bus.send(Event.Requests); Toasts.show("Approved ${wait.size} requests") } catch (e: Exception) { Toasts.show(e.say()) } } } } }; items(wait, { "p${it.int("id")}" }) { r -> var decide by remember { mutableStateOf<Boolean?>(null) }; RequestCard(r, m, by = true, extra = { r.s("note")?.let { Text("“$it”", Modifier.padding(top = 8.dp), style = T.small, color = pal.text2) }; Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { QuietBtn("Reject", Modifier.weight(1f), Lu.X, on = pal.danger) { decide = false }; PrimaryBtn("Approve", Modifier.weight(1f), Lu.Check, height = 48.dp) { decide = true } } }) { nav.open(requestScreen(r.int("id"), r)) }; decide?.let { DecideSheet(r, it) { decide = null } } } }
-    if (check.isNotEmpty()) { item { SectionTitle("Needs a hand") { CountText("${check.size}") } }; items(check, { "c${it.int("id")}" }) { r -> RequestCard(r, m, by = true, extra = { if (r.str("status") != "needs_review") TextBtn("Find a release", icon = Lu.Search) { nav.open(releasesScreen(r)) } else TextBtn("Review the import", icon = Lu.ShieldCheck) { nav.open(importScreen(r)) } }) { nav.open(requestScreen(r.int("id"), r)) } } }
-    if (run.isNotEmpty()) { item { SectionTitle("On the way") { CountText("${run.size}") } }; items(run, { "w${it.int("id")}" }) { r -> RequestCard(r, m, by = true) { nav.open(requestScreen(r.int("id"), r)) } } }
+    if (check.isNotEmpty()) { item { SectionTitle("Needs attention") { CountText("${check.size}") } }; items(check, { "c${it.int("id")}" }) { r -> RequestCard(r, m, by = true, extra = { if (r.str("status") != "needs_review") TextBtn("Find a release", icon = Lu.Search) { nav.open(releasesScreen(r)) } else TextBtn("Review the import", icon = Lu.ShieldCheck) { nav.open(importScreen(r)) } }) { nav.open(requestScreen(r.int("id"), r)) } } }
+    if (run.isNotEmpty()) { item { SectionTitle("In progress") { CountText("${run.size}") } }; items(run, { "w${it.int("id")}" }) { r -> RequestCard(r, m, by = true) { nav.open(requestScreen(r.int("id"), r)) } } }
     if (done.isNotEmpty()) { item { val scope = rememberCoroutineScope(); SectionTitle("Done today") { CountText("${done.size}"); TextBtn("Hide all") { scope.launch { try { Api.post("/book-requests/dismiss", jo("ids" to done.map { it.int("id") }.take(100))); Bus.send(Event.Requests) } catch (e: Exception) { Toasts.show(e.say()) } } } } }; items(done, { "d${it.int("id")}" }) { r -> Row(Modifier.fillMaxWidth().clickable { nav.open(requestScreen(r.int("id"), r)) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { RemoteCover(r.s("coverUrl"), r.str("title"), null, Modifier.size(44.dp, 65.dp)); Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Text(r.str("title"), style = T.rowBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${if (r.int("userId") == Session.userId) "You" else r.str("requesterName")} · ${localDay(r.s("updatedAt"))?.relative().orEmpty()}", style = T.small, color = pal.text2); Text("✓ Filed" + (r.s("targetLibraryName")?.let { " in $it" } ?: ""), style = T.small, color = pal.good) }; r.i("matchedBookId")?.let { id -> OutlineBtn("Open") { nav.open(bookScreen(id, null)) } } } } }
-    item { Footnote("Approving tells the requester and anyone following the request. Finished requests leave this list after a day.") }
 }
 
 @Composable
@@ -211,6 +204,6 @@ fun DecideSheet(r: J, yes: Boolean, onClose: () -> Unit) {
     val scope = rememberCoroutineScope(); var note by remember { mutableStateOf("") }; var library by remember { mutableStateOf(r.i("targetLibraryId")) }; var libs by remember { mutableStateOf<List<J>>(emptyList()) }; var busy by remember { mutableStateOf(false) }; var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { if (yes) libs = runCatching { Books.libraries() }.getOrDefault(emptyList()) }
     Sheet(onClose, if (yes) "Approve" else "Reject", r.str("title"), left = { c -> TextBtn("Cancel", onClick = c) }, right = { c -> SheetAction(if (yes) "Approve" else "Reject", true, busy) { busy = true; scope.launch { try { Api.post("/admin/book-requests/${r.int("id")}/${if (yes) "approve" else "reject"}", joSet("decisionNote" to note.trim().ifEmpty { null }, "targetLibraryId" to if (yes) library else null)); Bus.send(Event.Requests); c() } catch (e: Exception) { problem = e.say() } finally { busy = false } } } }) {
-        if (yes) Card { DropdownRow("Library", listOf<Pair<Int?, String>>(null to "Default") + libs.map { it.int("id") to it.str("name") }, library) { library = it } }; GroupLabel("Note"); TextArea(note, { note = it.take(1000) }, "Optional. The requester sees it", lines = 3); problem?.let { Gap(); Notice(it, Lu.CircleAlert) }
+        if (yes) Rows { DropdownRow("Library", listOf<Pair<Int?, String>>(null to "Default") + libs.map { it.int("id") to it.str("name") }, library) { library = it } }; SectionTitle("Note"); TextArea(note, { note = it.take(1000) }, "Optional. The requester sees it", lines = 3); problem?.let { Gap(); Notice(it, Lu.CircleAlert) }
     }
 }

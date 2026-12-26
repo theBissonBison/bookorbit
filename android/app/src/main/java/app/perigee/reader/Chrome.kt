@@ -84,7 +84,7 @@ fun Palette.onPage(bg: Color, fg: Color, dark: Boolean): Palette {
     fun up(t: Float) = lerpColor(bg, lift, t)
     return copy(
         dark = dark, accent = if (dark == this.dark) accent else if (dark) lerpColor(accent, Color.White, .4f) else lerpColor(accent, Color.Black, .3f), onAccent = if (dark) Color.Black else Color.White,
-        top = bg, middle = bg, bottom = bg, card = up(if (dark) .055f else .045f), text = lerpColor(fg, lift, if (dark) .35f else .25f), text2 = lerpColor(fg, bg, .3f), line = up(.13f), segment = up(.11f), quiet = up(if (dark) .1f else .07f), quietOn = lerpColor(up(.12f), accent, if (dark) .26f else .3f), onQuiet = if (dark) lerpColor(accent, Color.White, .6f) else Color(0xFF201A10), round = up(.12f), field = up(.08f),
+        top = bg, middle = bg, bottom = bg, card = up(if (dark) .055f else .045f), text = lerpColor(fg, lift, if (dark) .35f else .25f), text2 = lerpColor(fg, bg, .3f), line = up(.13f), quiet = up(if (dark) .1f else .07f), quietOn = lerpColor(up(.12f), accent, if (dark) .26f else .3f), onQuiet = if (dark) lerpColor(accent, Color.White, .6f) else Color(0xFF201A10), round = up(.12f), field = up(.08f),
     )
 }
 
@@ -163,7 +163,7 @@ fun ReaderTop(title: String, sub: String?, onClose: () -> Unit, onTitle: () -> U
 /** The rounded card that floats above the lower edge. */
 @Composable
 fun FloatingPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp), Alignment.Center) {
-    Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)).background(pal.card).border(1.dp, pal.line, RoundedCornerShape(30.dp)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }.padding(14.dp), content = content)
+    Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(pal.card).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }.padding(14.dp), content = content)
 }
 
 /** Room for the options. Less when the phone is held sideways, so some of the page stays in view. */
@@ -187,7 +187,7 @@ fun SettingsPanel(tabs: List<PanelTab>, tab: String, onTab: (String) -> Unit, sc
 fun TabRow(tabs: List<PanelTab>, tab: String, onTab: (String) -> Unit) = Row(Modifier.fillMaxWidth()) {
     tabs.forEach { t ->
         val on = t.id == tab
-        Box(Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(if (on) pal.quietOn else Color.Transparent).clickable(role = Role.Tab) { onTab(t.id) }.semantics(true) { selected = on }.padding(vertical = 7.dp), Alignment.Center) {
+        Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) pal.quietOn else Color.Transparent).clickable(role = Role.Tab) { onTab(t.id) }.semantics(true) { selected = on }.padding(vertical = 7.dp), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) { Box { Ic(t.icon, null, if (on) pal.onQuiet else pal.text2, 20.dp); if (t.changed) Dot(pal.accent, 6.dp, Modifier.align(Alignment.TopEnd).graphicsLayer { translationX = 10f; translationY = -6f }) }; Text(t.name, Modifier.padding(top = 4.dp), style = T.tiny.copy(fontSize = if (tabs.size > 5) 10.5.sp else 11.5.sp, fontWeight = FontWeight.Medium), color = if (on) pal.onQuiet else pal.text2, maxLines = 1, softWrap = false) }
         }
     }

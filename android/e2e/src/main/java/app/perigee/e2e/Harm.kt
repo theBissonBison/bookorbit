@@ -62,7 +62,6 @@ abstract class Harm {
         /** Without a restart the app shows real books again. */
         fun recovers() {
             chaos("pass"); eventually("The app recovering by itself", 60) {
-                if (Phone.has("NEW ACHIEVEMENT")) Phone.congratulations()
                 // Too many steps back leave the app, as they should. That is not what this is about.
                 if (!Phone.inFront()) { Phone.open(); Thread.sleep(2500) }
                 soft("Close book", .1); if (!Phone.has("Downloads")) { Phone.back(); Thread.sleep(400) }; corner(1); Thread.sleep(700); while (Phone.has("Back")) { Phone.back(); Thread.sleep(300) }

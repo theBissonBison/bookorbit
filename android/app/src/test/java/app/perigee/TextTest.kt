@@ -2,7 +2,6 @@ package app.perigee
 
 import app.perigee.core.*
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -20,7 +19,6 @@ class TextTest {
     @Test fun percents() { assertEquals("0%", percent(0.0)); assertEquals("0.9%", percent(0.96)); assertEquals("42%", percent(42.9)); assertEquals("100%", percent(100.0)); assertEquals("33%", percent(32.9999999)) }
     @Test fun days() { val d = LocalDate.of(2026, 12, 25); assertEquals("Today", d.relative(d)); assertEquals("Yesterday", d.minusDays(1).relative(d)); assertEquals("Tuesday", d.minusDays(3).relative(d)) }
     @Test fun agoIsRounded() { val now = 1_800_000_000_000; assertEquals("just now", ago(now - 20_000, now)); assertEquals("1 minute ago", ago(now - 70_000, now)); assertEquals("3 hours ago", ago(now - 3 * 3_600_000 - 5, now)); assertEquals("2 days ago", ago(now - 2 * 86_400_000L, now)) }
-    @Test fun greetings() { assertEquals("Good morning", greeting(LocalDateTime.of(2026, 1, 1, 8, 0))); assertEquals("Good evening", greeting(LocalDateTime.of(2026, 1, 1, 2, 0))) }
     @Test fun names() { assertEquals("AC", initials("Agatha Mary Christie")); assertEquals("?", initials(" ")); assertEquals("English", languageName("en")); assertEquals(44, middle("a".repeat(80) + ".epub").length + 1) }
     @Test fun moments() { assertEquals(java.time.Instant.parse("2026-12-25T10:00:00Z"), instant("2026-12-25T12:00:00+02:00")); assertEquals(null, instant("soon")); assertEquals(LocalDate.of(2026, 12, 25), localDay("2026-12-25")) }
 }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,14 +20,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -76,7 +73,6 @@ import app.perigee.ui.LocalNav
 import app.perigee.ui.Lu
 import app.perigee.ui.Screen
 import app.perigee.ui.kit.*
-import app.perigee.ui.theme.LocalPalette
 import app.perigee.ui.theme.T
 import app.perigee.ui.theme.isDark
 import app.perigee.ui.theme.pal
@@ -235,7 +231,7 @@ private fun DocumentSheet(m: PagesModel, first: String, focus: Boolean, onClose:
         TextTabs(listOfNotNull(Triple("pages", "Pages", null), if (m.pdf != null) Triple("contents", "Contents", null) else null, if (m.pdf != null) Triple("search", "Search", null) else null), tab) { tab = it }
         when (tab) {
             "pages" -> PageGrid(m, focus, close)
-            "contents" -> { val list by produceState<List<Outline>?>(null) { value = runCatching { m.pdf!!.work { outline } }.getOrDefault(emptyList()) }; val l = list; if (l == null) Loading() else if (l.isEmpty()) Empty(Lu.List, "No contents", "This PDF does not include a document outline.") else { val now = l.indexOfLast { it.page <= m.page }; LazyColumn(contentPadding = PaddingValues(16.dp)) { itemsIndexed(l) { i, o -> Row(Modifier.fillMaxWidth().clickable { m.jump(o.page); close() }.padding(start = (6 + o.depth * 16).dp, end = 4.dp, top = 14.dp, bottom = 14.dp)) { Text(o.title, Modifier.weight(1f), style = T.row, color = if (i == now) pal.accent else pal.text); Text("${o.page + 1}", color = pal.text2) }; Line(0.dp) } } } }
+            "contents" -> { val list by produceState<List<Outline>?>(null) { value = runCatching { m.pdf!!.work { outline } }.getOrDefault(emptyList()) }; val l = list; if (l == null) Loading() else if (l.isEmpty()) Empty(Lu.List, "This PDF has no contents") else { val now = l.indexOfLast { it.page <= m.page }; LazyColumn(contentPadding = PaddingValues(16.dp)) { itemsIndexed(l) { i, o -> Row(Modifier.fillMaxWidth().clickable { m.jump(o.page); close() }.padding(start = (6 + o.depth * 16).dp, end = 4.dp, top = 14.dp, bottom = 14.dp)) { Text(o.title, Modifier.weight(1f), style = T.row, color = if (i == now) pal.accent else pal.text); Text("${o.page + 1}", color = pal.text2) }; Line(0.dp) } } } }
             else -> {
                 var q by remember { mutableStateOf(m.query) }; val case = Prefs.searchCase.now(); val whole = Prefs.searchWords.now(); LaunchedEffect(q, case, whole) { if (q != m.query || m.found.isEmpty()) m.find(q, case, whole) }
                 Column(Modifier.padding(horizontal = 16.dp)) {
@@ -258,13 +254,13 @@ private fun PdfPanel(m: PagesModel, p: ReaderPrefs, onClose: () -> Unit) {
                 val z = p.s("zoomMode"); val now = if (z == "custom") (p.n("customScale") ?: 1.0).toFloat() else m.mover.percent
                 fun to(v: Float) { p.set("customScale", Math.round(v.coerceIn(.25f, 4f) * 20) / 20.0); p.set("zoomMode", "custom") }
                 Stepper("${(now * 100).roundToInt()}%", "Zoom", canDown = now > .26f, canUp = now < 3.99f, onDown = { to(now - .1f) }, onUp = { to(now + .1f) })
-                Text("FIT", style = T.group, color = pal.text2); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(Triple("auto", "Auto", Lu.Sparkle), Triple("fit-page", "Page", Lu.FileText), Triple("fit-width", "Width", Lu.MoveHorizontal), Triple("custom", "Custom", Lu.SlidersHorizontal)).forEach { (id, n, i) -> Column(Modifier.weight(1f).outlined(z == id).pick(z == id, n) { if (id == "custom") to(now) else p.set("zoomMode", id) }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) { Ic(i, null, if (z == id) pal.accent else pal.text2, 21.dp); Text(n, Modifier.padding(top = 5.dp), style = T.tiny) } } }
+                Text("Fit", style = T.label, color = pal.text2); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(Triple("auto", "Auto", Lu.Contrast), Triple("fit-page", "Page", Lu.FileText), Triple("fit-width", "Width", Lu.MoveHorizontal), Triple("custom", "Custom", Lu.SlidersHorizontal)).forEach { (id, n, i) -> Column(Modifier.weight(1f).outlined(z == id).pick(z == id, n) { if (id == "custom") to(now) else p.set("zoomMode", id) }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) { Ic(i, null, if (z == id) pal.accent else pal.text2, 21.dp); Text(n, Modifier.padding(top = 5.dp), style = T.tiny) } } }
                 Segmented(listOf(Seg(false, "Full page"), Seg(true, "Cropped")), Prefs.pdfCrop.now(), quiet = true) { Prefs.pdfCrop.value = it }; Text("Margins apply to all PDFs on this phone.", style = T.small, color = pal.text2)
             }
             "theme" -> { val s = m.store; val small by produceState<ImageBitmap?>(null, s, m.page) { value = s?.let { runCatching { it.page(m.page, 240).asImageBitmap() }.getOrNull() } }; Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { LOOKS.forEach { (id, n) -> LookCard(id, n, 48.dp, page = small) } }; DimRow(Prefs.pdfDim) }
             "layout" -> {
                 Segmented(listOf(Seg("page", "Page"), Seg("vertical", "Vertical"), Seg("horizontal", "Horizontal")), p.s("scrollMode"), quiet = true) { p.set("scrollMode", it) }
-                Text("SPREAD", style = T.group, color = pal.text2); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SPREADS.forEach { (id, n) -> val on = p.s("spread") == id; Column(Modifier.weight(1f).outlined(on).pick(on, n) { p.set("spread", id) }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) { Ic(if (id == "none") Lu.Square else if (id == "auto") Lu.Sparkle else Lu.Columns2, null, if (on) pal.accent else pal.text2, 21.dp); Text(n, Modifier.padding(top = 5.dp), style = T.tiny) } } }
+                Text("Page spread", style = T.label, color = pal.text2); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SPREADS.forEach { (id, n) -> val on = p.s("spread") == id; Column(Modifier.weight(1f).outlined(on).pick(on, n) { p.set("spread", id) }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) { Ic(if (id == "none") Lu.Square else if (id == "auto") Lu.Sparkle else Lu.Columns2, null, if (on) pal.accent else pal.text2, 21.dp); Text(n, Modifier.padding(top = 5.dp), style = T.tiny) } } }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Rotation", Modifier.weight(1f)); RoundBtn(Lu.RotateCcw, "Turn left", 42.dp) { m.turnBy(-90) }; Text("${m.turned}°", Modifier.width(62.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = T.rowBold); RoundBtn(Lu.RotateCw, "Turn right", 42.dp) { m.turnBy(90) } }
                 Text("Rotation always applies to this document alone.", style = T.small, color = pal.text2)
             }

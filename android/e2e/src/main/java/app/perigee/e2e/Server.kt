@@ -60,6 +60,6 @@ fun <T : Any> eventually(what: String, seconds: Int = 15, look: () -> T?): T {
     while (true) {
         try { look()?.let { if (it != false) return it } } catch (e: Throwable) { last = e }
         if (System.currentTimeMillis() > until) throw AssertionError("$what did not happen within $seconds s" + (last?.let { ": ${it.message}" } ?: "") + "\nOn screen: ${Phone.names()}")
-        Phone.congratulations(); Thread.sleep(250)
+        Thread.sleep(250)
     }
 }

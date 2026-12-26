@@ -3,10 +3,8 @@ package app.perigee.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,24 +15,16 @@ import androidx.compose.foundation.layout.size
 import app.perigee.ui.kit.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,19 +74,16 @@ private fun UploadsPage(m: UploadsModel) {
         if (m.reading > 0) item { Loading("Reading ${count(m.reading, "file")}") }
         if (m.caps.data == null && m.caps.error != null) item { Failed(m.caps.error!!.say()) { m.caps.refresh() } }
         else if (all.isEmpty() && m.files.isEmpty() && m.reading == 0) item { Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Drawing(); Text("Add books from your files", Modifier.padding(top = 26.dp), style = T.page); Text("Pick EPUB, PDF, comic or audiobook files. You'll see each book before anything is sent.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = pal.text2, textAlign = TextAlign.Center); PrimaryBtn("Choose files", Modifier.fillMaxWidth().padding(top = 14.dp), Lu.FolderOpen, enabled = m.caps.data != null, onClick = choose)
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) { m.caps.data?.let { Text("Up to ${bytes(it.long("maxFileSizeBytes"))} each  •", color = pal.text2, style = T.small) }; Box { TextBtn("Formats", icon = Lu.Info) { kinds = true }; Formats(m, kinds) { kinds = false } } }
+            Ic(Lu.Upload, null, pal.text2, 28.dp); Text("Add books from your files", Modifier.padding(top = 12.dp), style = T.rowBold); Text("You'll see each book before anything is sent.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = pal.text2, textAlign = TextAlign.Center); PrimaryBtn("Choose files", Modifier.fillMaxWidth().padding(top = 14.dp), Lu.FolderOpen, enabled = m.caps.data != null, onClick = choose)
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) { m.caps.data?.let { Text("Up to ${bytes(it.long("maxFileSizeBytes"))} each ·", color = pal.text2, style = T.small) }; Box { TextBtn("Formats", icon = Lu.Info) { kinds = true }; Formats(m, kinds) { kinds = false } } }
         } }
         if (m.files.isNotEmpty() && !m.review) item { Card(Modifier.clickable { m.review = true }, PaddingValues(16.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Text("${count(m.files.size, "book")} ready to send", Modifier.weight(1f), style = T.rowBold); Text("Review", color = pal.accent, style = T.button) } }; Gap() }
         if (open.isNotEmpty()) item { val size = open.sumOf { it.size }; val sent = open.sumOf { it.sent }; val f = if (size > 0) sent.toFloat() / size else 0f; Net.metered.nowState()
-            Card(pad = PaddingValues(16.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Ring(f, 56.dp, width = 5.dp) { Text("${(f * 100).toInt()}%", style = T.tiny) }; Column(Modifier.weight(1f).padding(horizontal = 16.dp)) { Text(if (Uploads.waitingForWifi) "Waiting for Wi-Fi" else "Sending ${count(open.size, "book")}", style = T.rowBold); Text("${bytes(sent)} of ${bytes(size)}", color = pal.text2); Row(verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Check, null, pal.good, 14.dp); Text("  Keeps going if you leave the app", style = T.small, color = pal.text2) } }; RoundMenuBtn("Upload actions", listOf(block(if (Uploads.waitingForWifi) Item("Send now", Lu.ArrowUp, desc = "Uses mobile data") { Uploads.sendNow() } else null, Item("Cancel all", Lu.X, danger = true) { Uploads.cancelAll() }))) } }; Gap(14.dp) }
+            Body { Row(verticalAlignment = Alignment.CenterVertically) { Ring(f, 56.dp, width = 5.dp) { Text("${(f * 100).toInt()}%", style = T.tiny) }; Column(Modifier.weight(1f).padding(horizontal = 16.dp)) { Text(if (Uploads.waitingForWifi) "Waiting for Wi-Fi" else "Sending ${count(open.size, "book")}", style = T.rowBold); Text("${bytes(sent)} of ${bytes(size)}", color = pal.text2); Row(verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Check, null, pal.good, 14.dp); Text("  Goes on when you leave the app", style = T.small, color = pal.text2) } }; RoundMenuBtn("Upload actions", listOf(block(if (Uploads.waitingForWifi) Item("Send now", Lu.ArrowUp, desc = "Uses mobile data") { Uploads.sendNow() } else null, Item("Cancel all", Lu.X, danger = true) { Uploads.cancelAll() }))) } }; Gap(14.dp) }
         items(all.sortedByDescending { it.id }, { it.id }) { UploadRow(it) { b -> nav.open(bookScreen(b, null)) } }
     }
     if (m.review && m.files.isNotEmpty()) Review(m)
 }
-
-@Composable
-private fun Drawing() { val a = pal.accent; val b = pal.quietOn; val c = pal.text2; Canvas(Modifier.size(168.dp, 120.dp)) { val w = size.width; val h = size.height; listOf(Triple(.08f, .34f, b), Triple(.64f, .28f, b), Triple(.34f, .1f, a)).forEach { (x, y, k) -> drawRoundRect(k, Offset(w * x, h * y), Size(w * .3f, h * .86f - h * y), CornerRadius(14f)); drawRect(c.copy(alpha = .4f), Offset(w * (x + .05f), h * y), Size(5f, h * .86f - h * y)) }; val up = androidx.compose.ui.graphics.Color.Black.copy(alpha = .7f); drawLine(up, Offset(w * .505f, h * .66f), Offset(w * .505f, h * .3f), 9f, StrokeCap.Round); drawLine(up, Offset(w * .505f, h * .3f), Offset(w * .45f, h * .4f), 9f, StrokeCap.Round); drawLine(up, Offset(w * .505f, h * .3f), Offset(w * .56f, h * .4f), 9f, StrokeCap.Round); drawLine(c, Offset(0f, h * .9f), Offset(w, h * .9f), 5f, StrokeCap.Round) } }
 
 @Composable
 private fun Formats(m: UploadsModel, open: Boolean, onClose: () -> Unit) { val f = m.caps.data?.sl("supportedFormats").orEmpty(); val rows = listOf("Ebooks" to f.filter { it !in AUDIO && it !in COMICS && it != "pdf" && it != "djvu" }, "Documents" to f.filter { it == "pdf" || it == "djvu" }, "Comics" to f.filter { it in COMICS }, "Audiobooks" to f.filter { it in AUDIO }).filter { it.second.isNotEmpty() }; Menu(open, listOf(Block(rows.map { (n, l) -> Item(n, desc = l.joinToString(", ") { it.uppercase() }) }, "Your server takes")), 270, onClose) }
@@ -110,7 +97,7 @@ private fun UploadRow(u: Up, onOpen: (Int) -> Unit) = Row(Modifier.fillMaxWidth(
         if (u.state == "sending") Bar(u.fraction, Modifier.padding(top = 7.dp))
         Text(when (u.state) { "queued" -> if (Uploads.waitingForWifi) "Waiting for Wi-Fi" else "Waiting"; "sending" -> "${(u.fraction * 100).toInt()}%"; "processing" -> "Adding to your library"; "paused" -> "Paused at ${(u.fraction * 100).toInt()}%"; "done" -> if (u.target.str("kind") == "book_dock") "Held for review on the web" else "Added to ${u.targetName ?: "your library"}"; else -> u.error ?: "The upload failed" }, Modifier.padding(top = 4.dp), style = T.small, color = when (u.state) { "queued" -> if (Uploads.waitingForWifi) pal.warn else pal.text2; "failed" -> pal.danger; "done" -> pal.good; else -> pal.text2 })
     }
-    when (u.state) { "done" -> if (u.book != null) TextBtn("Open book") { onOpen(u.book) } else Ic(Lu.CircleCheck, "Done", pal.good); "failed" -> TextBtn("Try again") { Uploads.retry(u.id) }; "paused" -> IconBtn(Lu.Play, "Continue", size = 20.dp) { Uploads.resume(u.id) }; "sending", "queued" -> IconBtn(Lu.Pause, "Pause", size = 20.dp) { Uploads.pause(u.id) }; else -> Blob(20.dp) }
+    when (u.state) { "done" -> if (u.book != null) TextBtn("Open book") { onOpen(u.book) } else Ic(Lu.CircleCheck, "Done", pal.good); "failed" -> TextBtn("Try again") { Uploads.retry(u.id) }; "paused" -> IconBtn(Lu.Play, "Continue", size = 20.dp) { Uploads.resume(u.id) }; "sending", "queued" -> IconBtn(Lu.Pause, "Pause", size = 20.dp) { Uploads.pause(u.id) }; else -> Busy(20.dp) }
     if (u.state != "processing") RoundBtn(Lu.X, if (u.open) "Cancel ${u.name}" else "Clear ${u.name}", 36.dp, iconSize = 16.dp) { Uploads.cancel(listOf(u.id)) }
 }
 
@@ -122,10 +109,10 @@ private fun Review(m: UploadsModel) {
     val l = m.files; val size = l.sumOf { it.size }; var ask by remember { mutableStateOf(false) }; var main by remember { mutableStateOf(false) }
     fun targets(now: J?, set: (J) -> Unit): List<Item> = m.choices().map { (n, d, t) -> Item(n, desc = d, checked = now == t) { set(t) } }
     Sheet({ m.review = false }, m.book?.let { "Add to ${it.title}" } ?: "Add ${count(l.size, "book")}", "From your files", left = { c -> IconBtn(Lu.X, "Close", onClick = c) }, right = { TextBtn("Clear", color = pal.danger) { ask = true } }, tall = true, footer = { Column(Modifier.background(pal.card).padding(16.dp)) { Text("${bytes(size)} · keeps going if you leave the app", Modifier.padding(bottom = 10.dp), style = T.small, color = pal.text2); PrimaryBtn("Upload ${count(l.size, if (m.book != null) "file" else "book")}", Modifier.fillMaxWidth(), Lu.ArrowUp, enabled = l.all { m.target(it) != null }) { m.send() } } }) {
-        if (m.book == null) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("To", style = T.section); Text("${count(l.size, "book")} · ${bytes(size)}", style = T.small, color = pal.text2) }; val names = l.map { m.name(m.target(it)) }.distinct(); Box { TextBtn(if (names.size == 1) names[0] else "Several places", trailing = Lu.ChevronDown) { main = true }; Menu(main, listOf(Block(targets(m.all ?: l.map { m.target(it) }.distinct().singleOrNull()) { m.all = it; m.to.clear() }, "Send ${count(l.size, "book")} to")), 270) { main = false } } }
-        l.forEach { f -> Card(Modifier.padding(bottom = 10.dp)) { Row(Modifier.padding(start = 13.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { FileCover(f.cover?.path, f.title ?: f.name, f.author); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text(f.title ?: f.name.substringBeforeLast('.'), style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(f.author ?: "From the file name", style = T.small.copy(fontStyle = if (f.author == null) FontStyle.Italic else FontStyle.Normal), color = pal.text2, maxLines = 1); Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) { Tag(f.format.uppercase(), formatColour(f.format)); Text("  ${bytes(f.size)}" + if (m.to[f.uri] != null) " · to ${m.name(m.to[f.uri])}" else "", style = T.small, color = pal.text2) } }
+        if (m.book == null) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("To", style = T.rowBold); Text("${count(l.size, "book")} · ${bytes(size)}", style = T.small, color = pal.text2) }; val names = l.map { m.name(m.target(it)) }.distinct(); Box { TextBtn(if (names.size == 1) names[0] else "Several places", trailing = Lu.ChevronDown) { main = true }; Menu(main, listOf(Block(targets(m.all ?: l.map { m.target(it) }.distinct().singleOrNull()) { m.all = it; m.to.clear() }, "Send ${count(l.size, "book")} to")), 270) { main = false } } }
+        l.forEach { f -> Rows { Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { FileCover(f.cover?.path, f.title ?: f.name, f.author); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text(f.title ?: f.name.substringBeforeLast('.'), style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(f.author ?: "From the file name", style = T.small, color = pal.text2, maxLines = 1); Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) { Tag(f.format.uppercase(), formatColour(f.format)); Text("  ${bytes(f.size)}" + if (m.to[f.uri] != null) " · to ${m.name(m.to[f.uri])}" else "", style = T.small, color = pal.text2) } }
             RoundMenuBtn("Actions for ${f.name}", listOfNotNull(if (m.book == null) Block(targets(m.target(f)) { m.to[f.uri] = it }, "Send to") else null, block(Item("Don't upload", Lu.X, danger = true) { m.files = m.files - f }))) } } }
-        if (m.book == null) Footnote("Suggested from each file's format and where that kind went last time. Titles and covers come from the files; the server fills in the rest.")
+        if (m.book == null) Gap(0.dp)
     }
     if (ask) Confirm("Leave these out?", "Nothing has been sent yet.", "Clear", onClose = { ask = false }) { m.files = emptyList(); m.review = false }
 }

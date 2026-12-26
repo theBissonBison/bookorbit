@@ -65,14 +65,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -92,17 +90,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import app.perigee.ui.Lu
 import app.perigee.ui.theme.T
 import app.perigee.ui.theme.fit
 import app.perigee.ui.theme.pal
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
-val CardShape = RoundedCornerShape(20.dp)
+val CardShape = RoundedCornerShape(12.dp)
 val Pill = CircleShape
 
 @Composable
@@ -126,7 +122,7 @@ fun PrimaryBtn(text: String, modifier: Modifier = Modifier, icon: ImageVector? =
         Arrangement.Center, Alignment.CenterVertically,
     ) {
         val c = if (enabled) on else pal.text2.copy(alpha = .55f)
-        if (busy) { Blob(22.dp, c); Spacer(Modifier.width(10.dp)) } else if (icon != null) { Ic(icon, null, c, if (sub != null) 26.dp else 20.dp); Spacer(Modifier.width(if (sub != null) 14.dp else 9.dp)) }
+        if (busy) { Busy(22.dp, c); Spacer(Modifier.width(10.dp)) } else if (icon != null) { Ic(icon, null, c, if (sub != null) 26.dp else 20.dp); Spacer(Modifier.width(if (sub != null) 14.dp else 9.dp)) }
         Column(horizontalAlignment = if (sub != null) Alignment.Start else Alignment.CenterHorizontally) {
             Text(text, style = T.button, color = c, maxLines = 2, textAlign = TextAlign.Center)
             if (sub != null) Text(sub, style = T.small, color = c.copy(alpha = .8f), maxLines = 1)
@@ -153,28 +149,19 @@ fun TextBtn(text: String, modifier: Modifier = Modifier, icon: ImageVector? = nu
         if (trailing != null) { Spacer(Modifier.width(3.dp)); Ic(trailing, null, c, 16.dp) }
     }
 
-/** A thin line that fades to the right, beside a heading. */
+/** The one kind of heading. [trailing] stands at the right edge. */
 @Composable
-fun RowScope.FadeLine() = Box(Modifier.weight(1f).padding(horizontal = 12.dp).height(1.dp).background(Brush.horizontalGradient(listOf(pal.accent.copy(alpha = .55f), pal.line.copy(alpha = .1f)))))
-
-/** Heading, a line that takes the room that is left, and something at the right edge. */
-@Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (RowScope.() -> Unit)? = null) {
-    val line = Brush.horizontalGradient(listOf(pal.accent.copy(alpha = .55f), pal.line.copy(alpha = .1f)))
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (RowScope.() -> Unit)? = null) =
     androidx.compose.ui.layout.Layout({
         Text(text, Modifier.semantics { heading() }, style = T.section, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.height(1.dp).background(line))
         Row(verticalAlignment = Alignment.CenterVertically) { trailing?.invoke(this) }
-    }, modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp).heightIn(min = 32.dp)) { m, c ->
+    }, modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp).heightIn(min = 32.dp)) { m, c ->
         val gap = 12.dp.roundToPx(); val loose = c.copy(minWidth = 0, minHeight = 0)
-        val end = m[2].measure(loose.copy(maxWidth = c.maxWidth * 3 / 5))
+        val end = m[1].measure(loose.copy(maxWidth = c.maxWidth * 3 / 5))
         val title = m[0].measure(loose.copy(maxWidth = (c.maxWidth - end.width - if (end.width > 0) gap else 0).coerceAtLeast(0)))
-        val w = (c.maxWidth - title.width - end.width - gap * 2).coerceAtLeast(0)
-        val rule = m[1].measure(androidx.compose.ui.unit.Constraints.fixedWidth(w))
         val h = maxOf(title.height, end.height, c.minHeight)
-        layout(c.maxWidth, h) { title.placeRelative(0, (h - title.height) / 2); if (w > gap) rule.placeRelative(title.width + gap, (h - rule.height) / 2); end.placeRelative(c.maxWidth - end.width, (h - end.height) / 2) }
+        layout(c.maxWidth, h) { title.placeRelative(0, (h - title.height) / 2); end.placeRelative(c.maxWidth - end.width, (h - end.height) / 2) }
     }
-}
 
 /** "18 this month ›" */
 @Composable
@@ -187,25 +174,30 @@ fun CountLink(text: String, onClick: () -> Unit) =
 @Composable
 fun CountText(text: String) = Text(text, style = T.small, color = pal.text2)
 
+/** For what can surprise: money, privacy, deleting. A name that needs explaining needs a better name. */
 @Composable
-fun GroupLabel(text: String, modifier: Modifier = Modifier, trailing: @Composable (RowScope.() -> Unit)? = null) =
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), Modifier.semantics { heading() }, style = T.group, color = pal.text2)
-        FadeLine()
-        trailing?.invoke(this)
-    }
+fun Footnote(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(top = 8.dp), style = T.small, color = pal.text2)
 
+/** Reaches [by] past both sides, so that a tap lights the whole width of a row while its words line up with the heading. */
+fun Modifier.bleed(by: Dp = 16.dp): Modifier = this.layout { m, c -> val out = by.roundToPx(); val p = m.measure(c.offset(horizontal = out * 2)); layout((p.width - out * 2).coerceAtLeast(0), p.height) { p.place(-out, 0) } }
+
+/** Rows on the page itself. Thin lines keep them apart. */
 @Composable
-fun Footnote(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = T.small, color = pal.text2)
+fun Rows(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.bleed().fillMaxWidth(), content = content)
 
+/** Controls, text or a picture on the page itself. */
+@Composable
+fun Body(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(vertical = 4.dp), content = content)
+
+/** A box is for one thing that opens or acts as a whole. */
 @Composable
 fun Card(modifier: Modifier = Modifier, pad: PaddingValues = PaddingValues(0.dp), fill: Color = pal.card, shape: Shape = CardShape, content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.fillMaxWidth().clip(shape).background(fill).border(1.dp, pal.line, shape).padding(pad), content = content)
+    Column(modifier.fillMaxWidth().clip(shape).background(fill).padding(pad), content = content)
 
 @Composable
-fun Line(start: Dp = 16.dp) = Box(Modifier.padding(start = start).fillMaxWidth().height(1.dp).background(pal.line.copy(alpha = .7f)))
+fun Line(start: Dp = 16.dp) = Box(Modifier.padding(start = start, end = minOf(start, 16.dp)).fillMaxWidth().height(1.dp).background(pal.line))
 
-/** One row of a settings card. Everything a row can hold is optional. */
+/** One row of a list. Everything a row can hold is optional. */
 @Composable
 fun CardRow(
     title: String, desc: String? = null, icon: ImageVector? = null, value: String? = null, enabled: Boolean = true, descColor: Color? = null, titleColor: Color? = null,
@@ -249,18 +241,17 @@ fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(
 
 data class Seg<T>(val value: T, val label: String, val icon: ImageVector? = null, val count: Int? = null)
 
-/** Pills that touch each other. Gold switches what a page shows; quiet is for options inside reader settings. */
+/** One of a few. The accent switches what a page shows, [quiet] is for an option among others. */
 @Composable
 fun <T> Segmented(options: List<Seg<T>>, value: T, modifier: Modifier = Modifier, quiet: Boolean = false, height: Dp = 44.dp, weights: Boolean = true, onChange: (T) -> Unit) =
-    Row(modifier.then(if (weights) Modifier.fillMaxWidth() else Modifier).height(IntrinsicSize.Min), Arrangement.spacedBy(3.dp)) {
-        options.forEachIndexed { i, o ->
+    Row(modifier.then(if (weights) Modifier.fillMaxWidth() else Modifier).height(IntrinsicSize.Min).clip(RoundedCornerShape(10.dp)).background(pal.quiet).padding(3.dp)) {
+        options.forEach { o ->
             val on = o.value == value
-            val first = i == 0; val last = i == options.lastIndex
-            val shape = if (on) RoundedCornerShape(50) else RoundedCornerShape(if (first) 22.dp else 7.dp, if (last) 22.dp else 7.dp, if (last) 22.dp else 7.dp, if (first) 22.dp else 7.dp)
-            val fill = when { on && quiet -> pal.quietOn; on -> pal.accent; quiet -> pal.quiet; else -> pal.segment }
+            val shape = RoundedCornerShape(8.dp)
+            val fill = when { on && quiet -> pal.quietOn; on -> pal.accent; else -> Color.Transparent }
             val ink = when { on && quiet -> pal.onQuiet; on -> pal.onAccent; else -> pal.text }
             Row(
-                (if (weights) Modifier.weight(1f + (o.label.length / 26f)) else Modifier).fillMaxHeight().defaultMinSize(minHeight = height).clip(shape).background(fill)
+                (if (weights) Modifier.weight(1f + (o.label.length / 26f)) else Modifier).fillMaxHeight().defaultMinSize(minHeight = height - 6.dp).clip(shape).background(fill)
                     .clickable(role = Role.Tab) { onChange(o.value) }.semantics { selected = on }.padding(horizontal = 8.dp, vertical = 6.dp),
                 Arrangement.Center, Alignment.CenterVertically,
             ) {
@@ -273,9 +264,9 @@ fun <T> Segmented(options: List<Seg<T>>, value: T, modifier: Modifier = Modifier
 /** A label that opens choices or switches a filter. */
 @Composable
 fun Chip(text: String, on: Boolean = false, icon: ImageVector? = null, trailing: ImageVector? = null, enabled: Boolean = true, round: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = if (round) RoundedCornerShape(50) else RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(8.dp)
     Row(
-        modifier.defaultMinSize(minHeight = 38.dp).clip(shape).background(if (on) pal.quietOn else if (round) pal.quiet else Color.Transparent).border(1.dp, if (on && round) pal.accent.copy(alpha = .5f) else pal.line, shape)
+        modifier.defaultMinSize(minHeight = 38.dp).clip(shape).background(if (on) pal.quietOn else if (round) pal.quiet else Color.Transparent).then(if (on || round) Modifier else Modifier.border(1.dp, pal.line, shape))
             .clickable(enabled, role = Role.Button, onClick = onClick).semantics { selected = on }.padding(horizontal = 13.dp, vertical = 7.dp),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
@@ -290,13 +281,13 @@ fun Chip(text: String, on: Boolean = false, icon: ImageVector? = null, trailing:
 @Composable
 fun Chips(modifier: Modifier = Modifier, gap: Dp = 9.dp, content: @Composable FlowRowScope.() -> Unit) = FlowRow(modifier, Arrangement.spacedBy(gap), Arrangement.spacedBy(gap), content = content)
 
-/** A small label with a colour of its own: a file format, a state. */
+/** A small label: a file format, a state. */
 @Composable
 fun Tag(text: String, color: Color = pal.text2, icon: ImageVector? = null, filled: Boolean = true, modifier: Modifier = Modifier) {
     val tone = pal.fit(color); val ink = if (pal.dark) lerpColor(tone, Color.White, .22f) else lerpColor(tone, Color.Black, .3f)
-    Row(modifier.clip(Pill).background(if (filled) tone.copy(alpha = .16f) else Color.Transparent).border(1.dp, tone.copy(alpha = .5f), Pill).padding(horizontal = 9.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(RoundedCornerShape(5.dp)).then(if (filled) Modifier.background(tone.copy(alpha = .16f)) else Modifier).padding(horizontal = if (filled) 7.dp else 0.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Ic(icon, null, ink, 13.dp); Spacer(Modifier.width(4.dp)) }
-        Text(text, style = T.tiny.copy(fontWeight = FontWeight.SemiBold, letterSpacing = .4.sp), color = ink, maxLines = 1)
+        Text(text, style = T.tiny.copy(fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1)
     }
 }
 
@@ -305,7 +296,7 @@ fun Tag(text: String, color: Color = pal.text2, icon: ImageVector? = null, fille
 fun PickCard(on: Boolean, title: String, desc: String? = null, modifier: Modifier = Modifier, check: Boolean = true, side: Boolean = false, drawing: @Composable BoxScope.() -> Unit) =
     Box(modifier) {
         val shape = RoundedCornerShape(14.dp)
-        val body = Modifier.fillMaxWidth().clip(shape).background(if (on) pal.quietOn.copy(alpha = .55f) else pal.quiet.copy(alpha = .6f)).border(if (on) 2.dp else 1.dp, if (on) pal.accent else pal.line.copy(alpha = .6f), shape).padding(9.dp)
+        val body = Modifier.fillMaxWidth().clip(shape).border(if (on) 2.dp else 1.dp, if (on) pal.accent else pal.line, shape).padding(9.dp)
         if (side) Row(body.heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(54.dp), Alignment.Center, content = drawing)
             Column(Modifier.padding(start = 9.dp)) { Text(title, style = T.rowBold.copy(fontSize = 15.sp)); if (desc != null) Text(desc, style = T.small, color = pal.text2) }
@@ -340,7 +331,7 @@ fun Track(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier
 /** Name at the left, track, value at the right. */
 @Composable
 fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, text: String, step: Float = 0f, desc: String? = null, modifier: Modifier = Modifier, onDone: () -> Unit = {}, onChange: (Float) -> Unit) =
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)) {
+    Column(modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.width(98.dp), style = T.body)
             Track((value - range.start) / (range.endInclusive - range.start), {
@@ -354,7 +345,7 @@ fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float
 
 @Composable
 fun Stepper(value: String, label: String? = null, modifier: Modifier = Modifier, minus: ImageVector = Lu.Minus, plus: ImageVector = Lu.Plus, canDown: Boolean = true, canUp: Boolean = true, big: Boolean = false, onDown: () -> Unit, onUp: () -> Unit) =
-    Row(modifier.fillMaxWidth().clip(Pill).background(pal.quiet).defaultMinSize(minHeight = 54.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.quiet).defaultMinSize(minHeight = 54.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         IconBtn(minus, "Less", canDown, size = 20.dp, modifier = Modifier.padding(start = 8.dp), onClick = onDown)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, style = if (big) T.figure else T.row.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp))
@@ -371,7 +362,7 @@ fun <T> Presets(options: List<Pair<T, String>>, value: T?, perRow: Int, modifier
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
                 row.forEach { (v, name) ->
                     val on = v == value
-                    Box(Modifier.weight(1f).defaultMinSize(minHeight = 42.dp).clip(if (on) RoundedCornerShape(50) else RoundedCornerShape(12.dp)).background(if (on) (if (quiet) pal.quietOn else pal.accent) else pal.quiet).clickable(role = Role.Button) { onPick(v) }.semantics { selected = on }, Alignment.Center) {
+                    Box(Modifier.weight(1f).defaultMinSize(minHeight = 42.dp).clip(RoundedCornerShape(10.dp)).background(if (on) (if (quiet) pal.quietOn else pal.accent) else pal.quiet).clickable(role = Role.Button) { onPick(v) }.semantics { selected = on }, Alignment.Center) {
                         Text(name, style = T.button.copy(fontSize = 14.sp), color = if (on) (if (quiet) pal.onQuiet else pal.onAccent) else pal.text)
                     }
                 }
@@ -401,7 +392,7 @@ fun SearchBox(value: String, onChange: (String) -> Unit, hint: String, modifier:
     val focus = remember { FocusRequester() }
     if (autoFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(
-        modifier.fillMaxWidth().height(56.dp).clip(Pill).background(if (outlined) Color.Transparent else pal.field).then(if (outlined || focused) Modifier.border(1.dp, if (focused) pal.accent else lerpColor(pal.line, pal.accent, .4f), Pill) else Modifier)
+        modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(if (outlined) Color.Transparent else pal.field).then(if (outlined || focused) Modifier.border(1.dp, if (focused) pal.accent else lerpColor(pal.line, pal.accent, .4f), RoundedCornerShape(12.dp)) else Modifier)
             .pointerInput(Unit) { detectTapGestures { runCatching { focus.requestFocus() } } }.padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -434,29 +425,19 @@ fun LabeledInput(label: String, value: String, onChange: (String) -> Unit, hint:
         }
     }
 
-/** The gold shape that keeps changing while something loads. */
+/** Something loads. */
 @Composable
-fun Blob(size: Dp = 46.dp, color: Color = pal.accent) {
-    val move = rememberInfiniteTransition(label = "blob")
-    val t by move.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart), label = "t")
+fun Busy(size: Dp = 34.dp, color: Color = pal.accent) {
+    val turn by rememberInfiniteTransition(label = "busy").animateFloat(0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Restart), label = "turn")
     Canvas(Modifier.size(size).semantics { contentDescription = "Loading" }) {
-        val path = Path(); val r = this.size.minDimension / 2; val a = t * 2 * PI
-        val lobes = 3 + ((t * 4).toInt() % 4)
-        val depth = (.16 * (0.5 - 0.5 * cos((t * 4 % 1) * 2 * PI))).toFloat()
-        for (i in 0..72) {
-            val th = i / 72.0 * 2 * PI
-            val k = r * (.84f + depth * sin(lobes * th + a).toFloat())
-            val p = Offset(center.x + k * cos(th + a).toFloat(), center.y + k * sin(th + a).toFloat())
-            if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
-        }
-        path.close()
-        drawPath(path, color)
+        val w = this.size.minDimension * .1f; val s = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawArc(color, turn, 250f, false, Offset(w / 2, w / 2), Size(this.size.width - w, this.size.height - w), style = s)
     }
 }
 
 @Composable
 fun Loading(text: String? = null, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().padding(36.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-    Blob()
+    Busy()
     if (text != null) Text(text, Modifier.padding(top = 16.dp), color = pal.text2, textAlign = TextAlign.Center)
 }
 
@@ -464,8 +445,8 @@ fun Loading(text: String? = null, modifier: Modifier = Modifier) = Column(modifi
 @Composable
 fun Empty(icon: ImageVector, title: String, text: String? = null, modifier: Modifier = Modifier, action: String? = null, actionIcon: ImageVector? = null, onAction: () -> Unit = {}) =
     Column(modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Ic(icon, null, pal.text2, 34.dp)
-        Text(title, Modifier.padding(top = 14.dp), style = T.rowBold, textAlign = TextAlign.Center)
+        Ic(icon, null, pal.text2, 28.dp)
+        Text(title, Modifier.padding(top = 12.dp), style = T.rowBold, textAlign = TextAlign.Center)
         if (text != null) Text(text, Modifier.padding(top = 6.dp), color = pal.text2, textAlign = TextAlign.Center)
         if (action != null) PrimaryBtn(action, Modifier.padding(top = 18.dp), actionIcon, onClick = onAction)
     }
@@ -477,7 +458,7 @@ fun Failed(message: String, modifier: Modifier = Modifier, onRetry: () -> Unit) 
 @Composable
 fun Notice(text: String, icon: ImageVector = Lu.Info, modifier: Modifier = Modifier, action: String? = null, actionIcon: ImageVector? = null, onAction: () -> Unit = {}, onClose: (() -> Unit)? = null) =
     Card(modifier) {
-        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Ic(icon, null, pal.text2, 19.dp)
             Text(text, Modifier.weight(1f).padding(horizontal = 11.dp, vertical = 4.dp), style = T.body)
             if (action != null) TextBtn(action, icon = actionIcon, onClick = onAction)

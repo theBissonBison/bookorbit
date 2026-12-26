@@ -9,7 +9,6 @@ import org.junit.runners.MethodSorters
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class MoreTest : Base() {
     private fun playing() = Phone.shell("dumpsys media_session").substringAfter(Phone.app, "").contains(Regex("state=PLAYING|state=3"))
-    private fun allBooks() { tab("Library"); Thread.sleep(600); while (Phone.has("Back")) { Phone.tap("Back"); Thread.sleep(500) }; if (!Phone.has("Filter")) { val top = Phone.nodes().first { it.text.isNotEmpty() && it.box.top < 300 && it.box.left < 400 }; Phone.tapAt(top.box.centerX(), top.box.centerY()); Phone.tap("All books") }; Phone.need("Filter", 8.0); Thread.sleep(800) }
     private fun unread(vararg t: String) = Server.send("POST", "/books/bulk-set-status", JSONObject("""{"bookIds":[${t.joinToString { Server.id(it).toString() }}],"status":"unread"}"""))
 
     @Test fun a_longPressMenu() {
@@ -31,7 +30,7 @@ class MoreTest : Base() {
         Phone.tap("Chapters"); Phone.tap("Chapter 4"); Phone.gone("Search chapters"); val s = Phone.need("Place in the chapter").box; Phone.tapAt(s.right - 6, s.centerY()); eventually("The next book from the queue", 40) { Phone.has("The Lighthouse Atlas") && playing() }; Phone.tap("Pause")
     }
     @Test fun e_theSleepTimerStopsAtTheEndOfTheChapter() {
-        openPage("The Lighthouse Atlas"); Base.sound(); Phone.need("player-time", 20.0); Phone.tap("Chapters"); Phone.tap("Chapter 6"); Phone.gone("Search chapters"); eventually("Sound") { playing() }; Phone.tap("Sleep timer"); Phone.tap("End of chapter"); Phone.gone("DURATION")
+        openPage("The Lighthouse Atlas"); Base.sound(); Phone.need("player-time", 20.0); Phone.tap("Chapters"); Phone.tap("Chapter 6"); Phone.gone("Search chapters"); eventually("Sound") { playing() }; Phone.tap("Sleep timer"); Phone.tap("End of chapter"); Phone.gone("Duration")
         eventually("Silence at the end of the chapter", 60) { !playing() }; check(Phone.need("player-chapter").text in listOf("Chapter 6", "Chapter 7")) { "Stopped at ${Phone.need("player-chapter").text}" }
     }
     @Test fun f_privateReview() {
@@ -48,7 +47,7 @@ class MoreTest : Base() {
     @Test fun i_booksOpenedAreSavedWhenWanted() {
         tab("More"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.reach("Download over mobile data"); Phone.tap("Download over mobile data"); Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up(.2)
         read("River Road"); show(); Phone.tap("Close book"); Phone.stop(); Phone.open(); home(); openPage("River Road"); Phone.need("Downloaded", 30.0)
-        tab("More"); Phone.find("Settings", 2.0); if (!Phone.has("PERSONALISATION")) { Phone.reach("Settings"); Phone.tap("Settings") }; Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up(); Phone.reach("Download over mobile data"); Phone.tap("Download over mobile data")
+        tab("More"); Phone.find("Settings", 2.0); if (!Phone.has("Personalisation")) { Phone.reach("Settings"); Phone.tap("Settings") }; Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up(); Phone.reach("Download over mobile data"); Phone.tap("Download over mobile data")
     }
     @Test fun j_theHomeScreenIcons() { val s = Phone.shell("dumpsys shortcut").substringAfter("Package: ${Phone.app} ", "").substringBefore("Package: "); check(s.contains("ShortcutInfo")) { "No launcher shortcuts were made" } }
     @Test fun k_theWidgetIsOffered() = check(Phone.shell("dumpsys appwidget").contains(Phone.app)) { "The widget is not known to the phone" }

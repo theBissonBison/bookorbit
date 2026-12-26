@@ -1,7 +1,7 @@
 # Function audit
 
 Every function of the build spec (screens, buttons, menus, server calls) was compared with the app, and then tried. This file says how each one was checked, and
-what was not. Last run: December 25, 2026, version 1.2.0.
+what was not. Last run: December 26, 2026, version 1.3.0.
 
 ## How
 
@@ -39,10 +39,10 @@ what was not. Last run: December 25, 2026, version 1.2.0.
 | | Notes, look-up in Dictionary, Wikipedia and Wiktionary, your own dictionary, vocabulary | Auto |
 | | Page curl, night theme, automatic page turn, print page numbers | Hand |
 | | mobi, azw, kepub | No: the same engine and path as azw3 and epub |
-| Find Your Page | From a photo of a page | Auto |
+| Finding the page | From a photo of it | Auto |
 | Reading aloud | Server voices, moving on, a book's own narration | Auto |
 | | Marking styles, voice list, timer, voices of the phone | Hand |
-| Reading help | Explain, Story recap, Ask the Book, Constellations with a guide from the server, star map | Hand |
+| Reading help | Explain, Story recap, questions, characters and places with a guide from the server, their map | Hand |
 | PDF | Pages, search, zoom, layouts, contents, djvu | Auto, Hand |
 | Comics | cbz, cb7, paged, webtoon, filters | Auto, Hand |
 | | cbr | No: no tool to make a test file. The server unpacks it like cb7 |
@@ -52,7 +52,7 @@ what was not. Last run: December 25, 2026, version 1.2.0.
 | Offline | Downloads, automatic downloads, reading, changes made without a connection, places reset elsewhere | Auto |
 | Uploads | A file shared from another app, several files, waiting for Wi-Fi, going on after a restart | Auto, Hand |
 | Requests | Search, send, choose a release, download, review, magnet link, approving someone else's | Auto, Hand |
-| Activity | Insights, achievements, celebration, Year in Review, history, notebook | Auto (opens with content), Hand |
+| Activity | Reading, achievements, new ones, Year in Review, history, notebook | Auto (opens with content), Hand |
 | Settings | Every page | Auto (opens), Hand |
 | Nord | Only colours of the palette | Unit, Auto |
 | Privacy | Nothing is sent to anyone but the server, also while scanning | Auto |
@@ -61,6 +61,10 @@ what was not. Last run: December 25, 2026, version 1.2.0.
 ## Compatibility
 
 Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well.
+
+Version 1.3.0: 91 of 91 tests on both. In an earlier run on Android 16 the system's own drawing code ended the app once
+(`AnimatorManager::pushStaging` in `libhwui`), a fault that
+[newer versions of Android correct](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/f3a0ee5c848da0f8cb57b42991e21ec2dad3b2d4). The same test then ran 14 times without it.
 
 | | Android 16 | Android 17 |
 |---|---|---|
@@ -102,6 +106,20 @@ The list is long, so only the ones a reader would have noticed:
 - After signing out, the pages of the account stayed in memory, and the next one saw them for a moment.
 - Covers without a title under them had no name for a screen reader.
 - A reading session added by hand without a percentage was shown as "at 0%", and tapping it would have gone there.
+
+## Found by using it
+
+The app was used for a while as a reader would, on a library that looks like a real one. Version 1.3.0 fixes what came up. `FoundByUseTest` keeps the first five fixed.
+
+| What happened | Now |
+|---|---|
+| For a book that is both an ebook and an audiobook, Home always said "Continue reading". After listening to 43% it opened the ebook on its first page | It goes on the way the book was used last, here or on another device |
+| While a voice was reading, "back" in its options closed the book | "Back" closes the options |
+| The filter listed "English" twice, because some books say "en" and others "English" | One choice that finds both |
+| Holding the largest cover on Home did nothing | It opens the same menu as every other cover |
+| Dozens of full-screen pages, one for each achievement, after signing in with an existing reading history | One line at the bottom. The bell does not count them again |
+| The player's menu was see-through, and its words mixed with those on the cover | It has a ground of its own |
+| Large text cut off labels on a book's page | They get as much room as they need |
 
 ## Speed
 
@@ -151,8 +169,9 @@ The groups are described in [README.md](README.md#destructive-tests). They found
 | Provoked by | What happened | Now |
 |---|---|---|
 | An answer that names something twice, or without a number | The app closed. The spoiled answer was kept, so it closed again at each start | Rows always have a key of their own. If the app stops twice right after opening, it drops its saved answers |
+| Home with nothing but books that have no number | The app closed | Home leaves out the large cover |
 | Dates, hours, months and outcomes that do not exist, empty statistics | The app closed | Shown as far as they make sense |
-| Lists with 6,000 entries in every answer | It froze for more than five seconds | Large answers are taken apart one at a time, books are made from them in the background, and long rows draw only what shows. Absurd answers are refused with a message. In 1.1.0 the work done ahead first ran out of memory here. It now holds one book at a time and refuses large answers sooner, and answers are compared beside the screen |
+| Lists with 6,000 entries in every answer | It froze for more than five seconds | Large answers are taken apart one at a time, books are made from them in the background, and long rows draw only what shows. Absurd answers are refused with a message. In 1.1.0 the work done ahead first ran out of memory here. It now holds one book at a time and refuses large answers sooner, and answers are compared beside the screen. The new list of achievements in 1.3.0 first drew all of them and ran out of memory. It now draws what shows |
 | Answers above two megabytes | They were saved, but could not be read back offline | They are not saved. Spoiled answers no longer replace good saved ones |
 | One wrong 401 from the server or a proxy | "Your key no longer works", and a new sign-in | The key is checked again first, and the message goes away by itself |
 | A file of pure noise with the name of an ebook | An empty page, and the noise was kept | It says that the file is damaged, and fetches it again |

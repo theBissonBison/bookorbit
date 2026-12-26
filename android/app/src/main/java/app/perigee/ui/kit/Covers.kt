@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,10 +55,8 @@ import app.perigee.data.Book
 import app.perigee.data.Covers
 import app.perigee.data.Kind
 import app.perigee.data.Status
-import app.perigee.data.formatColour
 import app.perigee.ui.Lu
 import app.perigee.ui.theme.T
-import app.perigee.ui.theme.fit
 import app.perigee.ui.theme.pal
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -177,22 +174,25 @@ fun Cover(book: Book, modifier: Modifier = Modifier, badges: Boolean = true, pic
     }
 }
 
+/** Everything a cover says stands along its lower edge, because titles are at the top. The format is named only when it is not an ordinary ebook. */
 @Composable
 private fun BoxScope.Badges(book: Book, picking: Boolean) {
-    val ground = Color(0xB3121212)
-    val f = book.primary
-    if (Prefs.badgeStatus.now() && book.status != null && book.status != Status.Unread) Box(Modifier.align(Alignment.TopStart).padding(4.dp).size(21.dp).background(ground, Pill), Alignment.Center) { Ic(statusIcon(book.status), book.status.label, if (book.status == Status.Read) pal.fit(Color(0xFF6FD67B)) else Color.White, 14.dp) }
-    if (!picking) {
-        val audio = Prefs.badgeAudio.now() && book.hasAudio; val format = Prefs.badgeFormat.now() && f?.format != null
-        if (audio || format) Row(Modifier.align(Alignment.TopEnd).padding(4.dp).background(ground, Pill).padding(horizontal = 6.dp, vertical = 2.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
-            if (audio) Ic(Lu.Headphones, "Audiobook", pal.fit(formatColour(if (f?.kind == Kind.Audio) f.format else "m4b")), 11.dp)
-            if (format) Text(f?.format.orEmpty().uppercase(), style = T.tiny.copy(fontSize = 9.5.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold), color = Color.White)
+    val style = T.tiny.copy(fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
+    @Composable fun Badge(content: @Composable () -> Unit) = Row(Modifier.background(Color(0xCC121212), RoundedCornerShape(5.dp)).heightIn(min = 19.dp).padding(horizontal = 5.dp, vertical = 2.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { content() }
+    val f = book.primary?.format
+    val status = book.status?.takeIf { Prefs.badgeStatus.now() && it != Status.Unread }; val rating = book.rating.takeIf { Prefs.badgeRating.now() }
+    val audio = Prefs.badgeAudio.now() && book.hasAudio; val format = f?.takeIf { Prefs.badgeFormat.now() && it != "epub" && it != "kepub" && !(audio && book.primary?.kind == Kind.Audio) }
+    val no = if (book.stack > 1) "${book.stack} books" else if (Prefs.badgeSeries.now()) book.seriesNo?.let { "#$it" } else null
+    Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(4.dp), Arrangement.SpaceBetween, Alignment.Bottom) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (status != null) Badge { Ic(statusIcon(status), status.label, Color.White, 12.dp) }
+            if (rating != null) Badge { Ic(Lu.Star, "Rating", Color.White, 10.dp); Text(trim(rating), style = style, color = Color.White) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (!picking && (audio || format != null)) Badge { if (audio) Ic(Lu.Headphones, "Audiobook", Color.White, 12.dp); if (format != null) Text(format.uppercase(), style = style, color = Color.White) }
+            if (no != null) Badge { Text(no, style = style, color = Color.White) } else if (book.editions > 1) Badge { Ic(Lu.Layers2, "Editions", Color.White, 11.dp); Text("${book.editions}", style = style, color = Color.White) }
         }
     }
-    if (Prefs.badgeRating.now() && book.rating != null) Row(Modifier.align(Alignment.BottomStart).padding(5.dp).background(ground, Pill).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Star, "Rating", pal.fit(Color(0xFFF5B94A)), 11.dp); Text(trim(book.rating), Modifier.padding(start = 3.dp), style = T.tiny.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = Color.White) }
-    val no = if (book.stack > 1) "${book.stack} books" else if (Prefs.badgeSeries.now()) book.seriesNo?.let { "#$it" } else null
-    if (no != null) Text(no, Modifier.align(Alignment.BottomEnd).padding(5.dp).background(ground, Pill).padding(horizontal = 6.dp, vertical = 2.dp), style = T.tiny.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = Color.White)
-    else if (book.editions > 1) Row(Modifier.align(Alignment.BottomEnd).padding(5.dp).background(ground, Pill).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Layers2, "Editions", Color.White, 11.dp); Text("${book.editions}", Modifier.padding(start = 3.dp), style = T.tiny.copy(fontSize = 10.sp), color = Color.White) }
     if (Prefs.badgeProgress.now() && book.started) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((book.progress!! / 100).toFloat().coerceIn(.02f, 1f)).height(3.dp).background(pal.accent))
 }
 
@@ -228,32 +228,32 @@ fun GridCell(book: Book, titles: Boolean, authors: Boolean, picked: Boolean? = n
 /** One line about a book: "EPUB · 1% read". */
 fun bookLine(b: Book): String = listOfNotNull(b.format?.uppercase(), b.progress?.takeIf { it > 0 }?.let { "${percent(it)} read" }).joinToString(" · ")
 
+/** A book in a list. */
 @Composable
 fun BookRowCard(book: Book, title: androidx.compose.ui.text.AnnotatedString? = null, line: String? = bookLine(book), note: androidx.compose.ui.text.AnnotatedString? = null, weak: Boolean = false, series: Boolean = false, picked: Boolean? = null, onLong: (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null, onClick: () -> Unit) =
-    Card(Modifier.then(if (picked == true) Modifier.border(2.dp, pal.accent, CardShape) else Modifier)) {
-        Row(Modifier.fillMaxWidth().press(book.title, onLong, onClick).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+    Rows(Modifier) {
+        Row(Modifier.fillMaxWidth().background(if (picked == true) pal.selectedRow else Color.Transparent).press(book.title, onLong, onClick).padding(16.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
             if (picked != null) Box(Modifier.padding(end = 12.dp).size(24.dp).background(if (picked) pal.accent else Color.Transparent, Pill).border(1.5.dp, if (picked) pal.accent else pal.text2, Pill), Alignment.Center) { if (picked) Ic(Lu.Check, "Selected", pal.onAccent, 15.dp) }
-            Thumb(book, 48.dp)
+            Thumb(book, 46.dp)
             Column(Modifier.weight(1f).padding(start = 14.dp), Arrangement.spacedBy(2.dp)) {
                 if (title != null) Text(title, style = T.rowBold, maxLines = 3, overflow = TextOverflow.Ellipsis) else Text(book.title, style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(book.author, style = T.small.copy(fontSize = 14.sp), color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (series && book.series != null) Text(book.series + (book.seriesNo?.let { " #$it" } ?: ""), style = T.small, color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!line.isNullOrEmpty()) Text(line, style = T.small.copy(fontWeight = FontWeight.Medium), color = pal.text2)
+                if (!line.isNullOrEmpty()) Text(line, style = T.small, color = pal.text2)
                 if (note != null) Text(note, style = T.small, color = pal.text2, maxLines = 2)
-                if (weak) Text("Close match", style = T.small.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), color = pal.text2)
+                if (weak) Text("Close match", style = T.small, color = pal.text2)
             }
             trailing?.invoke()
         }
+        Line(76.dp)
     }
 
-/** An author's picture, or initials on a colour made from the name with a faint person behind. */
+/** An author's picture, or the initials. */
 @Composable
 fun AuthorPicture(id: Int, name: String, has: Boolean, modifier: Modifier = Modifier) {
     var failed by remember(id) { mutableStateOf(!has) }
-    val hue = ((name.hashCode() % 360) + 360) % 360
-    val a = Color.hsv(hue.toFloat(), .42f, if (pal.dark) .42f else .7f); val b = Color.hsv((hue + 35) % 360f, .5f, if (pal.dark) .26f else .55f)
-    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(a, b))), Alignment.Center) {
-        if (failed) { Ic(Lu.UserRound, null, Color.White.copy(alpha = .13f), 84.dp); Text(initials(name), style = T.figure, color = Color.White) }
+    Box(modifier.clip(CardShape).background(pal.quiet), Alignment.Center) {
+        if (failed) Text(initials(name), style = T.figure, color = pal.text2)
         else AsyncImage(Covers.author(id), name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { failed = true })
     }
 }
@@ -261,7 +261,7 @@ fun AuthorPicture(id: Int, name: String, has: Boolean, modifier: Modifier = Modi
 @Composable
 fun Avatar(name: String, size: Dp, url: String? = null) {
     var failed by remember(url) { mutableStateOf(url == null) }
-    Box(Modifier.size(size).clip(Pill).background(Brush.linearGradient(listOf(pal.fit(Color(0xFF5B8CFF)), pal.fit(Color(0xFFE05BD0))))), Alignment.Center) {
-        if (failed) Text(name.take(1).uppercase(), style = T.figure.copy(fontSize = (size.value * .4f).sp), color = Color.White) else AsyncImage(url, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { failed = true })
+    Box(Modifier.size(size).clip(Pill).background(pal.accent), Alignment.Center) {
+        if (failed) Text(name.take(1).uppercase(), style = T.figure.copy(fontSize = (size.value * .4f).sp), color = pal.onAccent) else AsyncImage(url, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { failed = true })
     }
 }

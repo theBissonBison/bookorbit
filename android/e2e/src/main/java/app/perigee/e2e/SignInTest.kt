@@ -29,7 +29,7 @@ class SignInTest {
         Phone.tap("•"); Phone.type(made("x".repeat(43))); Phone.enter(); Phone.need("not valid", 15.0)
     }
     @Test fun d_theKeyAloneIsEnough() {
-        fresh(); Base.signIn(); Phone.need("Good", 15.0); Base.noTrouble()
+        fresh(); Base.signIn(); Phone.need("Home screen settings", 15.0); Base.noTrouble()
         Phone.stop(); Phone.open(); Phone.need("Downloads", 20.0); check(!Phone.has("Server address")) { "The app forgot the key" }
     }
     @Test fun e_signingOutAsksFirst() {

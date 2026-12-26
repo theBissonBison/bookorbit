@@ -12,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -97,15 +96,15 @@ suspend fun loadSessions(book: Int): List<J> {
 /** The history of reading and listening to one book. Shown on its own page and inside the reader and the player. */
 @Composable
 fun TimelineContent(sessions: List<J>, live: LiveSitting?, progress: Double?, onGo: (Double) -> Unit, onDelete: ((J) -> Unit)? = null, moments: @Composable (() -> Unit)? = null) {
-    if (sessions.isEmpty() && live == null) { Empty(Lu.Route, "No reading yet", "Every time you read or listen, on any device, shows up here. That includes Kobo and KOReader."); return }
+    if (sessions.isEmpty() && live == null) { Empty(Lu.Route, "No reading yet"); return }
     val sorted = remember(sessions) { sessions.sortedByDescending { it.str("startedAt") } }
     val first = sorted.lastOrNull()?.let { localDay(it.s("startedAt")) } ?: LocalDate.now()
     val total = sorted.sumOf { it.long("durationSeconds") } + (live?.seconds ?: 0)
     val now = live?.to ?: progress ?: sorted.firstOrNull()?.d("endProgress") ?: 0.0
     Column(Modifier.fillMaxWidth()) {
-        Card(pad = PaddingValues(16.dp)) {
-            Row { Text("THIS READ · SINCE ${first.monthDay().uppercase()}", Modifier.weight(1f), style = T.group, color = pal.text2); Text(count(sorted.size + if (live != null) 1 else 0, "session"), style = T.small, color = pal.text2) }
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) { for ((f, l) in listOf(spanSeconds(total) to "this read", percent(now) to "through the book", "${sorted.size + if (live != null) 1 else 0}" to "sessions")) Column(Modifier.weight(1f)) { Text(f, style = T.figure.copy(fontSize = 22.sp)); Text(l, style = T.small, color = pal.text2) } }
+        Body {
+            Text("Since ${first.monthDay()}", style = T.label, color = pal.text2)
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) { for ((f, l) in listOf(spanSeconds(total) to "in all", percent(now) to "of the book", "${sorted.size + if (live != null) 1 else 0}" to "sessions")) Column(Modifier.weight(1f)) { Text(f, style = T.figure.copy(fontSize = 22.sp)); Text(l, style = T.small, color = pal.text2) } }
             DayChart(sorted, live, first)
             val by = sorted.groupBy { it.s("source") }.mapValues { e -> e.value.sumOf { it.long("durationSeconds") } }.toMutableMap().also { m -> if (live != null) m["android"] = (m["android"] ?: 0) + live.seconds }
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(pal.text2, RoundedCornerShape(2.dp))); Text("  Read ${spanSeconds(total)}", style = T.small); Spacer(Modifier.width(16.dp)); Box(Modifier.size(14.dp, 3.dp).background(pal.accent, Pill)); Text("  Progress", style = T.small) }
@@ -119,7 +118,7 @@ fun TimelineContent(sessions: List<J>, live: LiveSitting?, progress: Double?, on
             val rows = sorted.filter { localDay(it.s("startedAt")) == day }
             val here = if (day == LocalDate.now()) live else null
             SectionTitle(day.relative()) { CountText(listOf(if (day.relative() == day.monthDay()) "" else day.weekdayShort(), spanSeconds(rows.sumOf { it.long("durationSeconds") } + (here?.seconds ?: 0)), count(rows.size + if (here != null) 1 else 0, "session")).filter { it.isNotEmpty() }.joinToString(" · ")) }
-            if (here != null) Step("Now", { Pulse() }, if (here.listening) "Listening now" else "Reading now", percent(here.to), here.place, "Android app • ${spanSeconds(here.seconds)} • ${percent(here.from)} → ${percent(here.to)}", here.from, here.to, rows.isNotEmpty()) { }
+            if (here != null) Step("Now", { Pulse() }, if (here.listening) "Listening now" else "Reading now", percent(here.to), here.place, "Android app · ${spanSeconds(here.seconds)} · ${percent(here.from)} → ${percent(here.to)}", here.from, here.to, rows.isNotEmpty()) { }
             rows.forEachIndexed { i, s ->
                 val from = (s.d("endProgress") ?: 0.0) - (s.d("progressDelta") ?: 0.0)
                 val to = s.d("endProgress") ?: from
@@ -127,11 +126,11 @@ fun TimelineContent(sessions: List<J>, live: LiveSitting?, progress: Double?, on
                 val verb = when (s.str("sessionType")) { "listen" -> "Listened"; "tts" -> "Read aloud"; else -> "Read" }
                 milestones[s.int("id")]?.forEach { (icon, text) -> Row(Modifier.padding(start = 84.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) { Ic(icon, null, pal.accent, 17.dp); Text(text, Modifier.padding(start = 9.dp), color = pal.accent, fontWeight = FontWeight.Medium); Text("  ${deviceName(s.s("source"))}", style = T.small, color = pal.text2) } }
                 Step(instant(s.s("startedAt"))?.time().orEmpty(), { Box(Modifier.size(28.dp).background(pal.quiet, Pill).border(1.dp, pal.line, Pill), Alignment.Center) { Ic(if (listening) Lu.Headphones else Lu.BookOpen, null, pal.text2, 14.dp) } }, "$verb ${spanSeconds(s.long("durationSeconds"))}", if (s.d("endProgress") == null) "" else if (kotlin.math.abs(to - from) < .05) "at ${percent(to)}" else percent(to), null,
-                    listOfNotNull(deviceName(s.s("source")), if (s.d("endProgress") == null) null else "${percent(from.coerceAtLeast(0.0))} → ${percent(to)}").joinToString(" • "), from, to, i < rows.lastIndex, known = s.d("endProgress") != null, onDelete = onDelete?.let { { it(s) } }) { if (s.d("endProgress") != null) onGo(to) }
+                    listOfNotNull(deviceName(s.s("source")), if (s.d("endProgress") == null) null else "${percent(from.coerceAtLeast(0.0))} → ${percent(to)}").joinToString(" · "), from, to, i < rows.lastIndex, known = s.d("endProgress") != null, onDelete = onDelete?.let { { it(s) } }) { if (s.d("endProgress") != null) onGo(to) }
                 rows.getOrNull(i + 1)?.let { next -> val gap = (instant(s.s("startedAt"))?.epochSecond ?: 0) - (instant(next.s("endedAt"))?.epochSecond ?: 0); if (gap > 600) Row(Modifier.padding(start = 98.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Hourglass, null, pal.text2, 13.dp); Text("  " + span(gap * 1000), style = T.small, color = pal.text2) } }
             }
         }
-        Text("Sessions are recorded on every device you read or listen on, including Kobo and KOReader. Tap one to go back to it.", Modifier.padding(vertical = 14.dp), style = T.small, color = pal.text2)
+        Gap()
     }
 }
 
@@ -240,13 +239,13 @@ private fun AddSession(book: Int, onClose: () -> Unit) {
             scope.launch { try { Api.post("/books/$book/sessions", joSet("startedAt" to at.toString(), "durationMinutes" to length.toInt(), "endProgress" to pct)); Bus.send(Event.Progress(book)); c() } catch (t: Exception) { Toasts.show(t.say()) } finally { busy = false } }
         }
     }) {
-        GroupLabel("When")
-        Card { DateRow("Day", day) { day = it }; Line(); CardRow("Started at", icon = Lu.Clock) { NumberBox(hour, { hour = it }, 2); Text(" : ", style = T.rowBold); NumberBox(minute, { minute = it }, 2) } }
-        GroupLabel("How long")
-        Card(pad = PaddingValues(vertical = 8.dp)) { SliderRow("Length", length, 1f..240f, span((length * 60_000).toLong()), 1f) { length = it } }
-        GroupLabel("How far, if you know")
-        Card { CardRow("Per cent reached") { NumberBox(reached, { reached = it }, 5); Text(" %") } }
-        if (at != null && at.isAfter(java.time.Instant.now())) Footnote("That moment is still to come.")
+        SectionTitle("When")
+        Rows { DateRow("Day", day) { day = it }; Line(); CardRow("Started at", icon = Lu.Clock) { NumberBox(hour, { hour = it }, 2); Text(" : ", style = T.rowBold); NumberBox(minute, { minute = it }, 2) } }
+        SectionTitle("How long")
+        Body { SliderRow("Length", length, 1f..240f, span((length * 60_000).toLong()), 1f) { length = it } }
+        SectionTitle("How far")
+        Rows { CardRow("Per cent, if you know") { NumberBox(reached, { reached = it }, 5); Text(" %") } }
+        if (at != null && at.isAfter(java.time.Instant.now())) Footnote("This time is in the future.")
     }
 }
 

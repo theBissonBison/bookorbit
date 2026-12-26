@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,7 +43,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,14 +53,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -96,7 +91,6 @@ import app.perigee.ui.Lu
 import app.perigee.ui.Screen
 import app.perigee.ui.kit.*
 import app.perigee.ui.theme.LocalPalette
-import app.perigee.ui.theme.PerigeeTheme
 import app.perigee.ui.theme.T
 import app.perigee.ui.theme.isDark
 import app.perigee.ui.theme.pal
@@ -209,7 +203,7 @@ private fun EbookPage(m: EbookModel) {
                         val stored = Downloads.all.nowState()[m.book.id]
                         MenuBtn(Lu.EllipsisVertical, "Reader menu", listOf(
                             block(Item(if (marked) "Remove bookmark" else "Add bookmark", if (marked) Lu.BookmarkMinus else Lu.BookmarkPlus, enabled = m.ready) { m.toggleBookmark() }),
-                            block(Item("Search in book", Lu.Search) { sheet = "search" }, Item("Find Your Page", Lu.ScanText) { find = true }, Item("Constellations", Lu.Star) { stars = true }, Item("Notes and highlights", Lu.Highlighter) { sheet = "notebook" }, Item("Bookmarks", Lu.Bookmark) { sheet = "bookmarks" }, Item("Timeline", Lu.Route) { sheet = "timeline" }, if (helpOn()) Item("Story recap", Lu.ScrollText) { help = "recap" to null } else null),
+                            block(Item("Search in book", Lu.Search) { sheet = "search" }, Item("Find page by photo", Lu.ScanText) { find = true }, Item("Characters and places", Lu.Users) { stars = true }, Item("Notes and highlights", Lu.Highlighter) { sheet = "notebook" }, Item("Bookmarks", Lu.Bookmark) { sheet = "bookmarks" }, Item("Timeline", Lu.Route) { sheet = "timeline" }, if (helpOn()) Item("Story recap", Lu.ScrollText) { help = "recap" to null } else null),
                             block(Item("Auto page turn", Lu.Timer, if (auto != null) "Every $auto seconds" else null) { autoSheet = true }),
                             block(if (stored != null) Item(if (stored.stored) "Remove download" else "Cancel download", Lu.Trash2) { Downloads.remove(listOf(m.book.id)) } else Item("Download", Lu.Download) { Downloads.add(listOf(m.book), setOf(m.source.id)) }),
                         ))
@@ -249,14 +243,14 @@ private fun EbookPage(m: EbookModel) {
         Stepper("$v seconds", "for each page", big = true, canDown = v > 5, canUp = v < 180, onDown = { Prefs.autoTurnSeconds.value = v - 5 }, onUp = { Prefs.autoTurnSeconds.value = v + 5 })
         Gap(); Presets(listOf(15, 30, 45, 60, 90, 120).map { it to "${it}s" }, v, 3) { Prefs.autoTurnSeconds.value = it }
         if (speed != null) TextBtn("Use my reading speed, about ${speed}s a page") { Prefs.autoTurnSeconds.value = speed }
-        Footnote("Pages turn while the controls are hidden. Touch the page to start its time again.")
+        Footnote("Pages turn while the controls are hidden.")
         Gap(16.dp)
         PrimaryBtn(if (auto == null) "Start" else "Stop", Modifier.fillMaxWidth(), if (auto == null) Lu.Play else Lu.Pause) { auto = if (auto == null) v else null; m.controls = false; autoSheet = false }
     }
 }
 
 @Composable
-private fun Banner(text: String, action: String, onAction: () -> Unit, onDismiss: (() -> Unit)?) = Row(Modifier.fillMaxWidth().padding(10.dp).shadow(6.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(pal.card).border(1.dp, pal.line, RoundedCornerShape(18.dp)).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Banner(text: String, action: String, onAction: () -> Unit, onDismiss: (() -> Unit)?) = Row(Modifier.fillMaxWidth().padding(10.dp).shadow(6.dp, CardShape).clip(CardShape).background(pal.card).border(1.dp, pal.line, CardShape).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(text, Modifier.weight(1f).padding(vertical = 12.dp), style = T.small); TextBtn(action, onClick = onAction); if (onDismiss != null) IconBtn(Lu.X, "Dismiss", size = 17.dp, onClick = onDismiss)
 }
 
@@ -294,7 +288,7 @@ private fun BoxScope.Popup(top: Float, bottom: Float, content: @Composable Colum
     val screen = LocalConfiguration.current.screenHeightDp
     val low = with(density) { h.toDp().value }
     val y = when { top - low - 14 > 34 -> top - low - 14; bottom + low + 50 < screen -> bottom + 32; else -> (screen - low) / 2 }
-    Column(Modifier.align(Alignment.TopCenter).offset { IntOffset(0, with(density) { y.dp.roundToPx() }) }.widthIn(max = 372.dp).padding(horizontal = 12.dp).onSizeChanged { h = it.height }.shadow(12.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(lerpColor(pal.card, pal.text, .05f)).border(1.dp, pal.line, RoundedCornerShape(22.dp)).padding(8.dp).testTag("selection-bar"), content = content)
+    Column(Modifier.align(Alignment.TopCenter).offset { IntOffset(0, with(density) { y.dp.roundToPx() }) }.widthIn(max = 372.dp).padding(horizontal = 12.dp).onSizeChanged { h = it.height }.shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(lerpColor(pal.card, pal.text, .05f)).border(1.dp, pal.line, RoundedCornerShape(16.dp)).padding(8.dp).testTag("selection-bar"), content = content)
 }
 
 @Composable
@@ -352,8 +346,8 @@ private fun NoteSheet(m: EbookModel, s: Selected?, h: Highlight?, onClose: () ->
     Sheet({ onClose(); m.deselect() }, if (h?.note == null) "Add note" else "Edit note", left = { c -> TextBtn("Cancel", onClick = c) }, right = { c ->
         SheetAction("Save", text.trim() != h?.note.orEmpty()) { if (h != null) m.recolour(h, note = text.trim().ifEmpty { null }) else if (s != null) m.highlight(s, HIGHLIGHTS[0].second, Prefs.annotationStyle.value, text.trim()); c() }
     }) {
-        GroupLabel("Selected text"); Card(pad = PaddingValues(14.dp)) { Text(s?.text ?: h?.text.orEmpty(), style = T.body.copy(fontFamily = FontFamily.Serif), maxLines = 7, overflow = TextOverflow.Ellipsis) }
-        GroupLabel("Note"); TextArea(text, { text = it }, "Add a note", lines = 5, autoFocus = true)
+        SectionTitle("Selected text"); Body { Text(s?.text ?: h?.text.orEmpty(), style = T.body.copy(fontFamily = FontFamily.Serif), maxLines = 7, overflow = TextOverflow.Ellipsis) }
+        SectionTitle("Note"); TextArea(text, { text = it }, "Add a note", lines = 5, autoFocus = true)
     }
 }
 
@@ -390,7 +384,7 @@ private fun ColumnScope.EpubOptions(m: EbookModel, p: ReaderPrefs, tab: String) 
             val size = p.n("fontSize")?.toInt() ?: 16
             // The arrow sits next to the number. Beside the buttons it would push "+" away from the finger.
             Box(Modifier.fillMaxWidth()) { Stepper("$size", "Text size", canDown = size > 6, canUp = size < 32, onDown = { p.set("fontSize", size - 1) }, onUp = { p.set("fontSize", size + 1) }); Box(Modifier.align(Alignment.Center).offset(x = 62.dp)) { Undo("fontSize") } }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("FONT", style = T.group, color = pal.text2); Undo("fontFamily"); TextBtn("All fonts", trailing = Lu.ChevronRight) { fonts = true } }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("Font", style = T.label, color = pal.text2); Undo("fontFamily"); TextBtn("All fonts", trailing = Lu.ChevronRight) { fonts = true } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("" to FontFamily.Serif, "serif" to FontFamily.Serif, "sans-serif" to FontFamily.SansSerif, "monospace" to FontFamily.Monospace).forEach { (id, f) -> val on = p.s("fontFamily") == id; Column(Modifier.weight(1f).outlined(on).background(pal.quiet.copy(alpha = .5f), RoundedCornerShape(14.dp)).pick(on, fontName(m, id)) { p.set("fontFamily", id.ifEmpty { null }) }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text("Aa", style = TextStyle(fontSize = 22.sp, fontFamily = f, color = pal.text)); Text(fontName(m, id), style = T.tiny, maxLines = 1, softWrap = false) } } }
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Styling", Modifier.weight(.7f)); Undo("overrideBookFormatting"); Segmented(listOf(Seg(true, "My settings"), Seg(false, "Publisher's")), p.b("overrideBookFormatting"), Modifier.weight(2f), quiet = true) { p.set("overrideBookFormatting", it) } }
             if (fonts) FontSheet(m, p) { fonts = false }
@@ -471,10 +465,9 @@ private fun PageOptions(p: ReaderPrefs, real: (String) -> String) {
 @Composable
 fun FontSheet(m: EbookModel?, p: ReaderPrefs, families: List<Pair<String, String>> = m?.families().orEmpty(), onClose: () -> Unit) = Sheet(onClose, "Font") {
     val now = p.s("fontFamily")
-    GroupLabel("Family")
-    Card { listOf("", "serif", "sans-serif", "monospace").forEachIndexed { i, id -> if (i > 0) Line(); CheckRow(fontName(m, id), id == now) { p.set("fontFamily", id.ifEmpty { null }) } } }
-    for ((title, start) in listOf("Your fonts" to "__userfont_", "From the server" to "__serverfont_")) families.filter { it.first.startsWith(start) }.takeIf { it.isNotEmpty() }?.let { list -> GroupLabel(title); Card { list.forEachIndexed { i, (id, n) -> if (i > 0) Line(); CheckRow(n, id == now) { p.set("fontFamily", id) } } } }
-    Footnote("Fonts you upload in the web app show up here.")
+    SectionTitle("Family")
+    Rows { listOf("", "serif", "sans-serif", "monospace").forEachIndexed { i, id -> if (i > 0) Line(); CheckRow(fontName(m, id), id == now) { p.set("fontFamily", id.ifEmpty { null }) } } }
+    for ((title, start) in listOf("Your fonts" to "__userfont_", "From the server" to "__serverfont_")) families.filter { it.first.startsWith(start) }.takeIf { it.isNotEmpty() }?.let { list -> SectionTitle(title); Rows { list.forEachIndexed { i, (id, n) -> if (i > 0) Line(); CheckRow(n, id == now) { p.set("fontFamily", id) } } } }
 }
 
 /** A page that curls over. The turn itself happens at once underneath, and a picture of the old page rolls away. */

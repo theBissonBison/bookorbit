@@ -1,7 +1,6 @@
 package app.perigee.ui.screens
 
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,14 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -73,7 +68,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.perigee.audio.Player
 import app.perigee.audio.Queue
-import app.perigee.audio.Queued
 import app.perigee.audio.Sleep
 import app.perigee.core.*
 import app.perigee.data.Book
@@ -127,7 +121,7 @@ fun PlayerScreen(close: () -> Unit) {
     } }
 }
 
-/** The cover in its own shape, with a soft glow behind it. */
+/** The cover in its own shape. */
 @Composable
 private fun Art(b: Book) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     val nav = LocalNav.current; val text = b.files.firstOrNull { it.overlay }
@@ -139,8 +133,8 @@ private fun Art(b: Book) = Column(Modifier.fillMaxSize(), horizontalAlignment = 
 @Composable
 private fun Stage(b: Book) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
     var ratio by remember(b.id) { mutableFloatStateOf(if (b.square || b.hasAudio && !b.hasCover) 1f else 2f / 3f) }
-    val r = ratio.coerceIn(.5f, 1.6f); val w = minOf(maxWidth * .84f, maxHeight * .94f * r, 400.dp * maxOf(r, .8f)); val glow = pal.accent
-    Box(Modifier.width(w).height(w / r).drawBehind { val c = Offset(size.width / 2, size.height / 2); val far = maxOf(size.width, size.height) * .82f; drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = .34f), glow.copy(alpha = .12f), Color.Transparent), c, far), far, c) }.clip(RoundedCornerShape(16.dp)).background(pal.card)) { CoverArt(b, Modifier.fillMaxSize(), large = true) { ratio = it } }
+    val r = ratio.coerceIn(.5f, 1.6f); val w = minOf(maxWidth * .84f, maxHeight * .94f * r, 400.dp * maxOf(r, .8f))
+    Box(Modifier.width(w).height(w / r).clip(CardShape).background(pal.card)) { CoverArt(b, Modifier.fillMaxSize(), large = true) { ratio = it } }
 }
 
 @Composable
@@ -149,18 +143,16 @@ private fun Titles(b: Book) = Column(Modifier.fillMaxWidth().padding(top = 8.dp)
     Text(Player.error ?: Player.current?.title.orEmpty(), Modifier.padding(top = 5.dp).testTag("player-chapter"), style = T.small, color = if (Player.error != null) pal.warn else pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-/** The played part is a line that waves while the book plays. */
 @Composable
 private fun Progress() {
     val whole = Prefs.barWholeBook.now(); val c = Player.current; val from = if (whole || c == null) 0L else c.start; val length = (if (whole || c == null) Player.total else c.length).coerceAtLeast(1)
     var drag by remember { mutableStateOf<Float?>(null) }; val at = drag?.let { (it * length).toLong() } ?: (Player.position - from).coerceIn(0, length); val v = at.toFloat() / length
-    val wave = if (Player.playing) rememberInfiniteTransition(label = "wave").animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "wave").value else 0f
     val ink = pal.accent; val back = pal.quietOn; val fromNow by rememberUpdatedState(from); val lengthNow by rememberUpdatedState(length)
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Canvas(Modifier.fillMaxWidth().height(40.dp).semantics { contentDescription = "Place in the ${if (whole) "book" else "chapter"}"; progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(v, 0f..1f); setProgress { Player.seek(fromNow + (it * lengthNow).toLong()); true } }
             .pointerInput(Unit) { detectTapGestures { Player.seek(fromNow + (it.x / size.width * lengthNow).toLong()) } }.pointerInput(Unit) { detectHorizontalDragGestures(onDragEnd = { drag?.let { Player.seek(fromNow + (it * lengthNow).toLong()) }; drag = null }, onDragCancel = { drag = null }) { p, _ -> p.consume(); drag = (p.position.x / size.width).coerceIn(0f, 1f) } }) {
-            val y = size.height / 2; val x = size.width * v; val h = if (Player.playing && drag == null) 3.5.dp.toPx() else 0f; val path = Path(); path.moveTo(0f, y); var i = 0f; while (i < x) { path.lineTo(i, y + sin(i / 26f + wave) * h); i += 4f }; path.lineTo(x, y + sin(x / 26f + wave) * h)
-            drawLine(back, Offset(x, y), Offset(size.width, y), 4.dp.toPx(), StrokeCap.Round); drawPath(path, ink, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round)); drawCircle(ink, if (drag != null) 10.dp.toPx() else 7.dp.toPx(), Offset(x, y))
+            val y = size.height / 2; val x = size.width * v
+            drawLine(back, Offset(x, y), Offset(size.width, y), 4.dp.toPx(), StrokeCap.Round); drawLine(ink, Offset(0f, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round); drawCircle(ink, if (drag != null) 10.dp.toPx() else 7.dp.toPx(), Offset(x, y))
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(clock(at), Modifier.testTag("player-time"), style = T.small, color = pal.text2); Text("-${clock(((length - at) / Player.speed).toLong())}", style = T.small, color = pal.text2) }
     }
@@ -173,7 +165,7 @@ private fun Skip(seconds: Int, back: Boolean) = Box(Modifier.size(58.dp).clip(Pi
 private fun Controls() = Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         IconBtn(Lu.SkipBack, "Previous chapter", size = 27.dp) { Player.previousChapter() }; Skip(Prefs.skipBack.now(), true)
-        Box(Modifier.size(82.dp).clip(Pill).background(pal.accent).testTag("play-pause").clickable(onClickLabel = if (Player.playing) "Pause" else "Play") { Player.toggle() }, Alignment.Center) { if (Player.loading) Blob(34.dp, pal.onAccent) else Ic(if (Player.playing) Lu.Pause else Lu.Play, if (Player.playing) "Pause" else "Play", pal.onAccent, 38.dp) }
+        Box(Modifier.size(82.dp).clip(Pill).background(pal.accent).testTag("play-pause").clickable(onClickLabel = if (Player.playing) "Pause" else "Play") { Player.toggle() }, Alignment.Center) { if (Player.loading) Busy(34.dp, pal.onAccent) else Ic(if (Player.playing) Lu.Pause else Lu.Play, if (Player.playing) "Pause" else "Play", pal.onAccent, 38.dp) }
         Skip(Prefs.skipForward.now(), false); IconBtn(Lu.SkipForward, "Next chapter", Player.chapter < Player.chapters.lastIndex, size = 27.dp) { Player.nextChapter() }
     }
     if (Player.chapters.isNotEmpty()) Text("${Player.chapter + 1} of ${Player.chapters.size}", Modifier.padding(top = 6.dp), style = T.small, color = pal.text2)
@@ -216,9 +208,9 @@ fun UpcomingCard(modifier: Modifier = Modifier) { val b = Player.upcoming ?: ret
 fun MiniPlayer(modifier: Modifier = Modifier, open: () -> Unit) {
     if (Player.upcoming != null) { UpcomingCard(modifier); return }
     val b = Player.book ?: return; val c = coverColour(b); val fill = if (c == null) lerpColor(pal.card, pal.accent, .12f) else if (pal.dark) lerpColor(c.deep(true), Color.Black, .15f) else c.deep(false)
-    Row(modifier.fillMaxWidth().shadow(9.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(fill).testTag("mini-player").clickable(onClickLabel = "Open player", onClick = open).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().shadow(6.dp, CardShape).clip(CardShape).background(fill).testTag("mini-player").clickable(onClickLabel = "Open player", onClick = open).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Thumb(b, 42.dp); Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Text(b.title, style = T.rowBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(Player.line, style = T.small, color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        if (Player.loading) Box(Modifier.size(48.dp), Alignment.Center) { Blob(24.dp) } else IconBtn(if (Player.playing) Lu.Pause else Lu.Play, if (Player.playing) "Pause" else "Play") { Player.toggle() }; IconBtn(Lu.X, "Close player", size = 20.dp) { Player.close() }
+        if (Player.loading) Box(Modifier.size(48.dp), Alignment.Center) { Busy(24.dp) } else IconBtn(if (Player.playing) Lu.Pause else Lu.Play, if (Player.playing) "Pause" else "Play") { Player.toggle() }; IconBtn(Lu.X, "Close player", size = 20.dp) { Player.close() }
     }
 }
 
@@ -248,12 +240,12 @@ private fun SleepSheet(onClose: () -> Unit) {
     Sheet(onClose, when (page) { "custom" -> "Custom timer"; "choose" -> "Choose chapter"; else -> "Sleep timer" }, left = if (page == "main") null else ({ IconBtn(Lu.ArrowLeft, "Back") { page = "main" } }), tall = page == "choose", scroll = page != "choose") { close ->
         when (page) {
             "main" -> {
-                if (Player.sleep != null) { Card(pad = PaddingValues(18.dp)) { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Text(clock(Player.sleepLeft), style = T.bookTitle.copy(fontSize = 34.sp)); Text((Player.sleep as? Sleep.Place)?.let { "Until the end of a chapter" } ?: "left", color = pal.text2); Gap(); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { QuietBtn(if (Player.sleep is Sleep.Place) "One more chapter" else "Add 15 minutes", Modifier.weight(1f)) { Player.sleepMore() }; OutlineBtn("Turn off", Modifier.weight(1f)) { Player.sleepOff() } } } } }
-                GroupLabel("Duration"); Card { listOf(15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "1 hour").forEach { (n, t) -> CardRow(t, onClick = { Player.sleepIn(n); close() }); Line() }; LinkRow("Custom", value = span(Prefs.sleepCustom.now() * 60_000L)) { page = "custom" } }
-                if (Player.chapters.isNotEmpty()) { GroupLabel("Chapters"); Card { for (n in 1..3) Player.chapters.getOrNull(Player.chapter + n - 1)?.let { c -> CardRow(if (n == 1) "End of chapter" else "End of $n chapters", at(c.end), onClick = { Player.sleepAtChapterEnd(n); close() }); Line() }; LinkRow("Choose chapter") { page = "choose" } } }
+                if (Player.sleep != null) { Body { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Text(clock(Player.sleepLeft), style = T.figure.copy(fontSize = 34.sp, lineHeight = 42.sp)); Text((Player.sleep as? Sleep.Place)?.let { "Until the end of a chapter" } ?: "left", color = pal.text2); Gap(); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { QuietBtn(if (Player.sleep is Sleep.Place) "One more chapter" else "Add 15 minutes", Modifier.weight(1f)) { Player.sleepMore() }; OutlineBtn("Turn off", Modifier.weight(1f)) { Player.sleepOff() } } } } }
+                SectionTitle("Duration"); Rows { listOf(15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "1 hour").forEach { (n, t) -> CardRow(t, onClick = { Player.sleepIn(n); close() }); Line() }; LinkRow("Custom", value = span(Prefs.sleepCustom.now() * 60_000L)) { page = "custom" } }
+                if (Player.chapters.isNotEmpty()) { SectionTitle("Chapters"); Rows { for (n in 1..3) Player.chapters.getOrNull(Player.chapter + n - 1)?.let { c -> CardRow(if (n == 1) "End of chapter" else "End of $n chapters", at(c.end), onClick = { Player.sleepAtChapterEnd(n); close() }); Line() }; LinkRow("Choose chapter") { page = "choose" } } }
             }
-            "custom" -> { val v = Prefs.sleepCustom.now(); Text(span(v * 60_000L).ifEmpty { "0 min" }, Modifier.fillMaxWidth().padding(16.dp), style = T.bookTitle.copy(fontSize = 38.sp), textAlign = TextAlign.Center); SliderRow("Hours", (v / 60).toFloat(), 0f..11f, "${v / 60}", 1f) { Prefs.sleepCustom.value = it.roundToInt() * 60 + v % 60 }; SliderRow("Minutes", (v % 60).toFloat(), 0f..59f, "${v % 60}", 1f) { Prefs.sleepCustom.value = v / 60 * 60 + it.roundToInt() }; Gap(18.dp); PrimaryBtn("Start timer", Modifier.fillMaxWidth(), Lu.Moon, enabled = v > 0) { Player.sleepIn(v); close() } }
-            else -> LazyColumn { itemsIndexed(Player.chapters) { i, c -> if (i >= Player.chapter) { CardRow(c.title, at(c.end), onClick = { Player.sleepAt(c.end, i - Player.chapter + 1); close() }); Line() } } }
+            "custom" -> { val v = Prefs.sleepCustom.now(); Text(span(v * 60_000L).ifEmpty { "0 min" }, Modifier.fillMaxWidth().padding(16.dp), style = T.figure.copy(fontSize = 38.sp, lineHeight = 46.sp), textAlign = TextAlign.Center); SliderRow("Hours", (v / 60).toFloat(), 0f..11f, "${v / 60}", 1f) { Prefs.sleepCustom.value = it.roundToInt() * 60 + v % 60 }; SliderRow("Minutes", (v % 60).toFloat(), 0f..59f, "${v % 60}", 1f) { Prefs.sleepCustom.value = v / 60 * 60 + it.roundToInt() }; Gap(18.dp); PrimaryBtn("Start timer", Modifier.fillMaxWidth(), Lu.Moon, enabled = v > 0) { Player.sleepIn(v); close() } }
+            else -> LazyColumn { itemsIndexed(Player.chapters) { i, c -> if (i >= Player.chapter) Rows { CardRow(c.title, at(c.end), onClick = { Player.sleepAt(c.end, i - Player.chapter + 1); close() }); Line() } } }
         }
     }
 }
@@ -265,7 +257,7 @@ private fun BookmarksSheet(b: Book, onClose: () -> Unit) {
     LaunchedEffect(Unit) { Bus.events.collect { if (it == Event.Marks) turn++ } }
     Sheet(onClose, "Bookmarks", tall = true, left = { IconBtn(Lu.Plus, "Bookmark this moment", tint = pal.accent) { Player.bookmark(); turn++ } }) { close ->
         val l = list; if (l == null) Loading() else if (l.isEmpty()) Empty(Lu.Bookmark, "No bookmarks", "Tap + to save your current spot.")
-        l.orEmpty().forEach { m -> CardRow(m.title, listOfNotNull(m.seconds?.let { clock((it * 1000).toLong()) }, m.note).joinToString(" · "), Lu.Bookmark, onClick = { m.seconds?.let { Player.seek((it * 1000).toLong()) }; close() }) { RoundMenuBtn("Bookmark actions", listOf(block(Item("Rename", Lu.Pencil) { edit = m to false }, Item(if (m.note == null) "Add note" else "Edit note", Lu.NotebookPen) { edit = m to true }), block(Item("Delete", Lu.Trash2, danger = true) { list = l!! - m; Marks.deleteBookmark(b.id, m.id, true) }))) }; Line() }
+        l.orEmpty().forEach { m -> Rows { CardRow(m.title, listOfNotNull(m.seconds?.let { clock((it * 1000).toLong()) }, m.note).joinToString(" · "), Lu.Bookmark, onClick = { m.seconds?.let { Player.seek((it * 1000).toLong()) }; close() }) { RoundMenuBtn("Bookmark actions", listOf(block(Item("Rename", Lu.Pencil) { edit = m to false }, Item(if (m.note == null) "Add note" else "Edit note", Lu.NotebookPen) { edit = m to true }), block(Item("Delete", Lu.Trash2, danger = true) { list = l!! - m; Marks.deleteBookmark(b.id, m.id, true) }))) }; Line() } }
     }
     edit?.let { (m, note) -> AskText(if (note) "Note" else "Rename bookmark", if (note) m.note.orEmpty() else m.title, if (note) "Add a note" else "Name", onClose = { edit = null }, long = note) { t -> if (note) Marks.editBookmark(b.id, m.id, null, t, true) else Marks.editBookmark(b.id, m.id, t, null, true); list = list?.map { if (it.id == m.id) (if (note) it.copy(note = t) else it.copy(title = t)) else it } } }
 }
@@ -274,10 +266,10 @@ private fun BookmarksSheet(b: Book, onClose: () -> Unit) {
 private fun QueueSheet(onClose: () -> Unit) {
     val items = Queue.items.nowState(); val nav = LocalNav.current
     Sheet(onClose, "Up Next", left = if (items.isNotEmpty()) ({ TextBtn("Clear", color = pal.danger) { Queue.set(emptyList()) } }) else null, tall = items.size > 3) { close ->
-        GroupLabel("Queue") { if (items.isNotEmpty()) CountText(count(items.size, "book")) }
-        if (items.isEmpty()) Card(pad = PaddingValues(16.dp)) { Text("Nothing queued", style = T.rowBold); Text("Choose Add to Up Next on an audiobook's page or in its menu in the library, and it plays when this one ends.", Modifier.padding(top = 4.dp), color = pal.text2) }
-        else Card { Reorder(items, { it.id }, { Queue.set(it) }) { q, handle -> Row(Modifier.fillMaxWidth().clickable { close(); nav.open(bookScreen(q.id, null)) }.padding(start = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) { Thumb(Book.light(q.id, q.title, listOf(q.author), q.version), 46.dp); Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Text(q.title, style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(q.author, style = T.small, color = pal.text2, maxLines = 1) }; IconBtn(Lu.X, "Remove ${q.title}", tint = pal.text2, size = 18.dp) { Queue.remove(q.id) }; handle() } } }
-        GroupLabel("Series"); Card { ToggleRow("Continue the series", Prefs.continueSeries.now(), "When a book ends and nothing is queued, the next audiobook in its series plays after a few seconds.") { Prefs.continueSeries.value = it } }
+        SectionTitle("Queue") { if (items.isNotEmpty()) CountText(count(items.size, "book")) }
+        if (items.isEmpty()) Body { Text("Nothing queued. Add an audiobook from its menu.", color = pal.text2) }
+        else Rows { Reorder(items, { it.id }, { Queue.set(it) }) { q, handle -> Row(Modifier.fillMaxWidth().clickable { close(); nav.open(bookScreen(q.id, null)) }.padding(start = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) { Thumb(Book.light(q.id, q.title, listOf(q.author), q.version), 46.dp); Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Text(q.title, style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(q.author, style = T.small, color = pal.text2, maxLines = 1) }; IconBtn(Lu.X, "Remove ${q.title}", tint = pal.text2, size = 18.dp) { Queue.remove(q.id) }; handle() } } }
+        SectionTitle("Series"); Rows { ToggleRow("Continue the series", Prefs.continueSeries.now(), "When nothing is queued") { Prefs.continueSeries.value = it } }
     }
 }
 
@@ -293,10 +285,9 @@ private fun HistorySheet(b: Book, onClose: () -> Unit) {
         problem?.let { Notice(it, Lu.CloudOff, action = "Try again", onAction = { turn++ }); Gap() }
         val live = Player.liveSession?.let { (_, start) -> val total = Player.total.coerceAtLeast(1); LiveSitting(start, Player.liveSeconds, Player.liveFrom, Player.position * 100.0 / total, Player.current?.title.orEmpty(), true) }
         TimelineContent(s.filter { it.str("sessionType") == "listen" && it.s("startedAt")?.let { i -> instant(i)?.toEpochMilli()?.div(1000) } != live?.startedAt?.div(1000) }, live, Player.position * 100.0 / Player.total.coerceAtLeast(1), { p -> Player.seek((p / 100 * Player.total).toLong()); close() }) {
-            if (moments.isNotEmpty()) { Gap(14.dp); Card { Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("ON THIS PHONE · ${count(moments.size, "moment").uppercase()}", style = T.group, color = pal.text2); Ic(if (open) Lu.ChevronUp else Lu.ChevronDown, if (open) "Fold" else "Unfold", pal.text2, 18.dp) }
+            if (moments.isNotEmpty()) { Gap(14.dp); Rows { Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("On this phone", style = T.rowBold); Ic(if (open) Lu.ChevronUp else Lu.ChevronDown, if (open) "Fold" else "Unfold", pal.text2, 18.dp) }
                 if (open) moments.take(25).forEach { m -> Line(); Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("${m.kind.replaceFirstChar(Char::uppercase)} ${millisTime(m.at)}", style = T.button); Text("${clock(m.position)} ${m.chapter.orEmpty()}", style = T.small, color = pal.text2, maxLines = 1) }; TextBtn("Go back", icon = Lu.Undo2) { Player.seek(m.position); close() } } } } }
         }
-        Footnote("Listening on this phone is recorded automatically. Tap a session to go back to it.")
     }
 }
 
@@ -304,11 +295,11 @@ private val SKIPS = listOf(5, 10, 15, 20, 30, 45, 60, 90).map { it to "$it secon
 
 @Composable
 fun PlayerSettings(onClose: () -> Unit) = Sheet(onClose, "Player settings", tall = true) {
-    GroupLabel("Listening"); Card { ToggleRow("Smart resume", Prefs.smartResume.now(), "Smart resume gently rewinds after longer pauses.") { Prefs.smartResume.value = it }; Line(); ToggleRow("Remember speed per book", Prefs.speedPerBook.now()) { Prefs.speedPerBook.value = it } }
-    GroupLabel("Up Next"); Card { ToggleRow("Continue the series", Prefs.continueSeries.now(), "When a book ends and nothing is queued, the next audiobook in its series plays after a few seconds.") { Prefs.continueSeries.value = it } }
-    GroupLabel("Progress bar"); Segmented(listOf(Seg(false, "Chapter"), Seg(true, "Whole book")), Prefs.barWholeBook.now()) { Prefs.barWholeBook.value = it; Player.face.changed() }; Footnote("Also on the notification, the lock screen and in the car.")
-    GroupLabel("Sleep timer"); Card { ToggleRow("Shake to extend", Prefs.shakeExtend.now()) { Prefs.shakeExtend.value = it }; Line(); DropdownRow("Rewind when it stops", listOf(0 to "Off", 30 to "30 seconds", 60 to "1 minute", 120 to "2 minutes", 300 to "5 minutes"), Prefs.sleepRewind.now()) { Prefs.sleepRewind.value = it } }; Footnote("Shake the phone while the timer runs, or just after it stops, for 15 more minutes or one more chapter. Rewind leaves the book a little before where the timer stopped it.")
-    GroupLabel("Voice boost"); Segmented(listOf(Seg("off", "Off"), Seg("balanced", "Balanced"), Seg("strong", "Strong")), Prefs.voiceBoost.now()) { Prefs.voiceBoost.value = it; Player.applyBoost() }; Footnote("Balances loud and quiet passages while making narration easier to hear.")
-    GroupLabel("Skip buttons"); Card { DropdownRow("Back", SKIPS, Prefs.skipBack.now()) { Prefs.skipBack.value = it }; Line(); DropdownRow("Forward", SKIPS, Prefs.skipForward.now()) { Prefs.skipForward.value = it } }
-    GroupLabel("Headphones and car"); Segmented(listOf(Seg(false, "Skip"), Seg(true, "Change chapter")), Prefs.headsetChapters.now()) { Prefs.headsetChapters.value = it }; Footnote("For the previous and next buttons on headphones, car stereos and steering wheels. Skip uses the skip button times.")
+    SectionTitle("Listening"); Rows { ToggleRow("Smart resume", Prefs.smartResume.now(), "Goes back a little after a long pause") { Prefs.smartResume.value = it }; Line(); ToggleRow("Remember speed per book", Prefs.speedPerBook.now()) { Prefs.speedPerBook.value = it } }
+    SectionTitle("Up Next"); Rows { ToggleRow("Continue the series", Prefs.continueSeries.now(), "When nothing is queued") { Prefs.continueSeries.value = it } }
+    SectionTitle("Progress bar"); Segmented(listOf(Seg(false, "Chapter"), Seg(true, "Whole book")), Prefs.barWholeBook.now()) { Prefs.barWholeBook.value = it; Player.face.changed() }
+    SectionTitle("Sleep timer"); Rows { ToggleRow("Shake to extend", Prefs.shakeExtend.now(), "By 15 minutes or one chapter") { Prefs.shakeExtend.value = it }; Line(); DropdownRow("Rewind when it stops", listOf(0 to "Off", 30 to "30 seconds", 60 to "1 minute", 120 to "2 minutes", 300 to "5 minutes"), Prefs.sleepRewind.now()) { Prefs.sleepRewind.value = it } }
+    SectionTitle("Voice boost"); Segmented(listOf(Seg("off", "Off"), Seg("balanced", "Balanced"), Seg("strong", "Strong")), Prefs.voiceBoost.now()) { Prefs.voiceBoost.value = it; Player.applyBoost() }
+    SectionTitle("Skip buttons"); Rows { DropdownRow("Back", SKIPS, Prefs.skipBack.now()) { Prefs.skipBack.value = it }; Line(); DropdownRow("Forward", SKIPS, Prefs.skipForward.now()) { Prefs.skipForward.value = it } }
+    SectionTitle("Previous and next on headphones and in the car"); Segmented(listOf(Seg(false, "Skip"), Seg(true, "Change chapter")), Prefs.headsetChapters.now()) { Prefs.headsetChapters.value = it }
 }
