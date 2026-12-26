@@ -29,6 +29,9 @@ abstract class Base {
 
         fun tab(name: String) { Phone.find(name, 6.0); val n = Phone.nodes().lastOrNull { it.text == name && it.box.centerY() > Phone.size().y * .8 } ?: Phone.need(name); Phone.tapAt(n.box.centerX(), n.box.centerY()) }
 
+        /** Plays the book whose page is open. The button says what it will do: start, or go on. */
+        fun sound() = (Phone.find("Resume", 1.5) ?: Phone.find("Continue listening", 1.0) ?: Phone.need("Listen")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }
+
         /** Finds a book by its name and opens its page. */
         fun openPage(title: String) {
             tab("Search"); Phone.fill("Books, authors and series", title, 12.0); Phone.enter()

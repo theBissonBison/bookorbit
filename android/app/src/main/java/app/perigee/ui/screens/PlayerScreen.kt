@@ -114,7 +114,7 @@ fun PlayerScreen(close: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Box(Modifier.width(98.dp)) { RoundBtn(Lu.ChevronDown, "Shrink player", 46.dp, iconSize = 25.dp, onClick = close) }
                 Text(if (Player.total > 0) "${span(((Player.total - Player.position) / Player.speed).toLong())} left" else "", style = T.button, color = pal.text2)
-                Row(Modifier.width(98.dp).height(46.dp).clip(Pill).background(pal.round)) { DownloadHalf(b, Modifier.weight(1f)); Box(Modifier.width(1.dp).height(46.dp).background(pal.line)); Box(Modifier.weight(1f), Alignment.Center) { MenuBtn(Lu.Ellipsis, "Player menu", listOf(block(Item("Add bookmark", Lu.BookmarkPlus) { addBookmark(b) }), block(Item("Up Next", Lu.ListMusic) { sheet = "queue" }, Item("Listening history", Lu.History) { sheet = "history" }, Item("Book page", Lu.Info) { close(); nav.open(bookScreen(b.id, b)) }), block(Item("Player settings", Lu.SlidersHorizontal) { sheet = "settings" }))) } }
+                Row(Modifier.width(98.dp).height(46.dp).clip(Pill).background(pal.round)) { DownloadHalf(b, Modifier.weight(1f)); Box(Modifier.width(1.dp).height(46.dp).background(pal.line)); Box(Modifier.weight(1f), Alignment.Center) { MenuBtn(Lu.Ellipsis, "Player menu", listOf(block(Item("Add bookmark", Lu.BookmarkPlus) { Player.bookmark() }), block(Item("Up Next", Lu.ListMusic) { sheet = "queue" }, Item("Listening history", Lu.History) { sheet = "history" }, Item("Book page", Lu.Info) { close(); nav.open(bookScreen(b.id, b)) }), block(Item("Player settings", Lu.SlidersHorizontal) { sheet = "settings" }))) } }
             }
             if (wide) Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(.8f).fillMaxHeight().padding(12.dp), Alignment.Center) { Art(b) }; Column(Modifier.weight(1.2f), horizontalAlignment = Alignment.CenterHorizontally) { Titles(b); Progress(); Controls(); Bottom { sheet = it } } }
             else { Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) { Art(b) }; Titles(b); Progress(); Controls(); Bottom { sheet = it }; Spacer(Modifier.height(8.dp)) }
@@ -202,11 +202,6 @@ private fun DownloadHalf(b: Book, modifier: Modifier) {
     Box(modifier.fillMaxHeight(), Alignment.Center) { when { d == null -> IconBtn(Lu.ArrowDownToLine, "Download", may) { Downloads.add(listOf(b)) }; d.stored -> MenuBtn(Lu.CircleCheck, "Downloaded", listOf(block(Item("Remove download", Lu.Trash2, bytes(d.size), danger = true) { Downloads.remove(listOf(b.id)) })), Color(0xFF5CC46A)); d.state == "failed" -> IconBtn(Lu.RotateCw, "Try the download again") { Downloads.retry(b.id) }; else -> Box(Modifier.size(44.dp).clickable(onClickLabel = "Cancel download") { Downloads.remove(listOf(b.id)) }, Alignment.Center) { Ring(d.fraction, 26.dp) { Box(Modifier.size(8.dp).background(pal.accent, RoundedCornerShape(2.dp))) } } } }
 }
 
-private fun addBookmark(b: Book) {
-    val made = Marks.bookmarkAudio(b.id, Player.position, "${Player.current?.title ?: b.title} - ${clock(Player.position - (Player.current?.start ?: 0))}", Player.current?.id)
-    Toasts.show("Bookmark added", "Undo") { Marks.deleteBookmark(b.id, made.id, true) }
-}
-
 /** What needs an answer: another device was further, or the next book starts in a moment. */
 @Composable
 private fun Messages() {
@@ -268,7 +263,7 @@ private fun BookmarksSheet(b: Book, onClose: () -> Unit) {
     var list by remember { mutableStateOf<List<Bookmark>?>(null) }; var turn by remember { mutableIntStateOf(0) }; var edit by remember { mutableStateOf<Pair<Bookmark, Boolean>?>(null) }
     LaunchedEffect(turn) { list = runCatching { Marks.bookmarks(b.id, true).sortedBy { it.seconds } }.getOrDefault(list ?: emptyList()) }
     LaunchedEffect(Unit) { Bus.events.collect { if (it == Event.Marks) turn++ } }
-    Sheet(onClose, "Bookmarks", tall = true, left = { IconBtn(Lu.Plus, "Bookmark this moment", tint = pal.accent) { addBookmark(b); turn++ } }) { close ->
+    Sheet(onClose, "Bookmarks", tall = true, left = { IconBtn(Lu.Plus, "Bookmark this moment", tint = pal.accent) { Player.bookmark(); turn++ } }) { close ->
         val l = list; if (l == null) Loading() else if (l.isEmpty()) Empty(Lu.Bookmark, "No bookmarks", "Tap + to save your current spot.")
         l.orEmpty().forEach { m -> CardRow(m.title, listOfNotNull(m.seconds?.let { clock((it * 1000).toLong()) }, m.note).joinToString(" · "), Lu.Bookmark, onClick = { m.seconds?.let { Player.seek((it * 1000).toLong()) }; close() }) { RoundMenuBtn("Bookmark actions", listOf(block(Item("Rename", Lu.Pencil) { edit = m to false }, Item(if (m.note == null) "Add note" else "Edit note", Lu.NotebookPen) { edit = m to true }), block(Item("Delete", Lu.Trash2, danger = true) { list = l!! - m; Marks.deleteBookmark(b.id, m.id, true) }))) }; Line() }
     }

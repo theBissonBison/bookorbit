@@ -19,6 +19,6 @@ class Journey {
         for (t in listOf("Library", "Downloads", "Search", "More")) { Base.tab(t); Thread.sleep(700); Phone.down(); Phone.up() }
         Base.openPage("Harbour Lights"); Phone.down(); Phone.down(); Phone.up(); Phone.up(); (Phone.find("Continue reading", 2.0) ?: Phone.need("Read")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; Phone.need("Close book", 30.0); Thread.sleep(2500)
         Base.hide(); repeat(3) { Base.forward(); Thread.sleep(500) }; Base.show(); Phone.tap("Reading options"); Thread.sleep(600); Phone.tap("Close options"); Phone.tap("Close book"); Thread.sleep(700)
-        Base.openPage("The Lighthouse Atlas"); (Phone.find("Continue listening", 2.0) ?: Phone.need("Listen")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; Phone.need("player-time", 20.0); Thread.sleep(2500); Phone.tap("Pause"); Phone.tap("Shrink player"); Thread.sleep(600)
+        Base.openPage("The Lighthouse Atlas"); Base.sound(); Phone.need("player-time", 20.0); Thread.sleep(2500); Phone.tap("Pause"); Phone.tap("Shrink player"); Thread.sleep(600)
     }
 }

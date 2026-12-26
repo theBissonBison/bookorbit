@@ -26,7 +26,7 @@ class ReadyTest : Harm() {
     }
     @Test fun c_theAudiobookGoesOnWithoutAConnection() {
         heard(sound); fresh(); val id = Server.id(sound); eventually("The sound being fetched", 40) { seen().any { "/audiobooks/$id/assets/" in it } }; Thread.sleep(5000)
-        chaos("reset", "spare" to "^$"); fromHome(sound); (Phone.find("Continue listening", 3.0) ?: Phone.need("Listen")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }
+        chaos("reset", "spare" to "^$"); fromHome(sound); Base.sound()
         eventually("Sound without a connection", 20) { playing() }; Thread.sleep(3000); check(playing()) { "It stopped after a moment" }; chaos("pass"); Phone.tap("Pause"); Phone.tap("Shrink player")
     }
     /** The server is slow to say that somebody read on elsewhere. The book does not wait for that, and still ends up in the right place. */

@@ -29,11 +29,13 @@ import app.perigee.core.objects
 import app.perigee.net.Api
 import app.perigee.net.Server
 import app.perigee.sync.Outbox
+import app.perigee.sync.PlaybackSync
 
 /** Where covers come from. The version in the address makes a changed cover load again. */
 object Covers {
     fun thumb(book: Book): String = "${Server.BASE}/books/${book.id}/thumbnail?t=${book.coverVersion.orEmpty()}"
     fun large(book: Book): String = "${Server.BASE}/books/${book.id}/cover?t=${book.coverVersion.orEmpty()}"
+    fun large(id: Int, version: String?): String = "${Server.BASE}/books/$id/cover?t=${version.orEmpty()}"
     fun thumb(id: Int, version: String?): String = "${Server.BASE}/books/$id/thumbnail?t=${version.orEmpty()}"
     fun author(id: Int): String = "${Server.BASE}/authors/$id/thumbnail"
     /** Pictures from book sites are fetched by the server, so the phone contacts nobody else. */
@@ -99,11 +101,16 @@ object Books {
         // Null when the server gave no clear answer. Only a clear answer may lead to a place being forgotten.
         val places = async { try { Api.obj("/reading-progress", "bookId" to id).a("items") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: java.io.IOException) { null } }
         val found = book.await()
+        // The place in an audiobook is kept on a route of its own, and the one above says nothing about it.
+        val sound = found.a("files").firstOrNull { kindOf(it.s("format")) == Kind.Audio }?.str("id")
+        var listened: J? = null
+        val asked = sound != null && try { listened = PlaybackSync.load(id); !Api.offline.value } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: java.io.IOException) { false }
         val answer = places.await(); val heard = answer != null && !Api.offline.value
-        val read = answer.orEmpty().filter { it.dbl("percentage") > 0 }.map { Reach(it.str("fileId"), it.dbl("percentage"), instant(it.s("updatedAt")) ?: Instant.EPOCH) }
+        val read = answer.orEmpty().filter { it.dbl("percentage") > 0 }.map { Reach(it.str("fileId"), it.dbl("percentage"), instant(it.s("updatedAt")) ?: Instant.EPOCH) } +
+            listOfNotNull(listened?.takeIf { it.dbl("percentage") > 0 }?.let { Reach(sound!!, it.dbl("percentage"), instant(it.s("capturedAt")) ?: Instant.EPOCH) })
         // Reading on this phone may be ahead of what the server has heard, and is all there is without a connection.
         // One that was sent and is gone from the server was reset on another device, so the phone forgets it too.
-        val (gone, kept) = here(found).partition { h -> heard && h.sent && read.none { it.file == h.file } }
+        val (gone, kept) = here(found).partition { h -> h.sent && if (h.sound) asked && listened == null else heard && read.none { it.file == h.file } }
         if (gone.isNotEmpty()) { app.perigee.reader.Places.forget(gone.mapNotNull { it.file.toIntOrNull() }); if (gone.any { it.sound }) withContext(Dispatchers.IO) { Db.put("audio:$id", "{}") } }
         val all = read + kept.filter { h -> read.none { it.file == h.file && it.at >= h.at } }
         mine(found, id).with("readingProgress" to all.maxByOrNull { it.at }?.percent, "fileProgress" to all.sortedBy { it.at }.associate { it.file to it.percent })

@@ -116,6 +116,8 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
         </provider>
 
+        <provider android:name=".system.CoverProvider" android:authorities="${applicationId}.covers" android:exported="false" android:grantUriPermissions="true" />
+
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive" />
 
         <!-- These two would be set up at every start. The app does it itself when they are needed, so that it opens sooner. -->

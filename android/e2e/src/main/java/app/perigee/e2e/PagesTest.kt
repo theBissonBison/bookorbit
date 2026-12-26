@@ -21,7 +21,7 @@ class PagesTest : Base() {
         tab("More"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.tap("Appearance"); Phone.tap("Dark"); Phone.tap("Finish"); Phone.reach("Nord"); Phone.tap("Nord"); Thread.sleep(900)
         val p = Phone.picture().copy(android.graphics.Bitmap.Config.ARGB_8888, false); val seen = HashMap<Int, Int>(); for (y in 200 until p.height - 200 step 9) for (x in 8 until p.width step 9) seen.merge(p.getPixel(x, y) and 0xFFFFFF, 1, Int::plus)
         val top = seen.entries.sortedByDescending { it.value }.take(4).map { "%06X".format(it.key) }
-        check(top.any { it in setOf("2E3440", "3B4252", "434C5E") }) { "The main colours are $top, not Polar Night" }
+        check(top.any { it in setOf("191D24", "242933", "2E3440") }) { "The main colours are $top, not Polar Night" }
     }
     @Test fun yearInReview() { tab("More"); Phone.reach("Activity"); Phone.tap("Activity"); Phone.reach("Year"); noTrouble() }
 }

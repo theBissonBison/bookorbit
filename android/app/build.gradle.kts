@@ -21,8 +21,8 @@ android {
         minSdk = 26
         // 37 brings a permission for the home network, which many servers are on. Raise this together with asking for it.
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // A build with the address filled in: ./gradlew assembleRelease -PserverUrl=https://books.example.com
         buildConfigField("String", "SERVER_URL", "\"${providers.gradleProperty("serverUrl").getOrElse("")}\"")

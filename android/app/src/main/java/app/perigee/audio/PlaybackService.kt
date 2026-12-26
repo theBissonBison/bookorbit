@@ -2,10 +2,9 @@ package app.perigee.audio
 
 import android.app.PendingIntent
 import android.content.Intent
-import android.net.Uri
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
@@ -13,50 +12,52 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import app.perigee.MainActivity
 import app.perigee.R
 import app.perigee.core.AppScope
 import app.perigee.core.Prefs
-import app.perigee.core.a
-import app.perigee.core.int
-import app.perigee.core.objects
-import app.perigee.data.AUDIO
 import app.perigee.data.Book
 import app.perigee.data.Books
-import app.perigee.data.Covers
-import app.perigee.data.Sort
-import app.perigee.data.rule
-import app.perigee.net.Api
 import app.perigee.net.Session
 import app.perigee.speech.Speech
-import app.perigee.work.Downloads
+import app.perigee.system.CoverProvider
 import app.perigee.work.Notes
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.guava.future
 
 /** Keeps playing with the screen off, shows the controls in the notification, and answers headphones and Android Auto. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
+    private var shown: List<Any> = emptyList()
 
     override fun onCreate() {
         super.onCreate()
         it = this
         val open = PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra("open", "player").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        shown = state()
         session = MediaLibrarySession.Builder(this, wanted, Library).setBitmapLoader(androidx.media3.session.CacheBitmapLoader(Pictures(this))).setSessionActivity(open).setMediaButtonPreferences(buttons()).build()
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).setChannelId(Notes.PLAYBACK).setChannelName(R.string.app_name).build().apply { setSmallIcon(R.drawable.ic_note) })
     }
 
-    private fun buttons(): List<CommandButton> = listOf(
-        CommandButton.Builder(backIcon()).setDisplayName("Back ${Prefs.skipBack.value} seconds").setPlayerCommand(Player.COMMAND_SEEK_BACK).setSlots(CommandButton.SLOT_BACK).build(),
-        CommandButton.Builder(forwardIcon()).setDisplayName("Forward ${Prefs.skipForward.value} seconds").setPlayerCommand(Player.COMMAND_SEEK_FORWARD).setSlots(CommandButton.SLOT_FORWARD).build(),
-    )
+    /** What the buttons depend on. */
+    private fun state(): List<Any> = listOf(Prefs.skipBack.value, Prefs.skipForward.value, wanted === app.perigee.audio.Player.face, app.perigee.audio.Player.chapters.size > 1)
+
+    /** Beside play: a small step back and forward. Outside of them the chapters. A car has room for exactly these: with one more, "next chapter" would hide behind a menu. */
+    private fun buttons(): List<CommandButton> = buildList {
+        add(CommandButton.Builder(backIcon()).setDisplayName("Back ${Prefs.skipBack.value} seconds").setPlayerCommand(Player.COMMAND_SEEK_BACK).setSlots(CommandButton.SLOT_BACK).build())
+        add(CommandButton.Builder(forwardIcon()).setDisplayName("Forward ${Prefs.skipForward.value} seconds").setPlayerCommand(Player.COMMAND_SEEK_FORWARD).setSlots(CommandButton.SLOT_FORWARD).build())
+        if (wanted !== app.perigee.audio.Player.face) return@buildList
+        if (app.perigee.audio.Player.chapters.size > 1) {
+            add(CommandButton.Builder(CommandButton.ICON_PREVIOUS).setDisplayName("Previous chapter").setSessionCommand(PREVIOUS).setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW).build())
+            add(CommandButton.Builder(CommandButton.ICON_NEXT).setDisplayName("Next chapter").setSessionCommand(NEXT).setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW).build())
+        }
+    }
     private fun backIcon() = when (Prefs.skipBack.value) { 5 -> CommandButton.ICON_SKIP_BACK_5; 10 -> CommandButton.ICON_SKIP_BACK_10; 15 -> CommandButton.ICON_SKIP_BACK_15; 30 -> CommandButton.ICON_SKIP_BACK_30; else -> CommandButton.ICON_SKIP_BACK }
     private fun forwardIcon() = when (Prefs.skipForward.value) { 5 -> CommandButton.ICON_SKIP_FORWARD_5; 10 -> CommandButton.ICON_SKIP_FORWARD_10; 15 -> CommandButton.ICON_SKIP_FORWARD_15; 30 -> CommandButton.ICON_SKIP_FORWARD_30; else -> CommandButton.ICON_SKIP_FORWARD }
 
@@ -74,66 +75,90 @@ class PlaybackService : MediaLibraryService() {
     companion object {
         private var it: PlaybackService? = null
         private var wanted: Player = app.perigee.audio.Player.face
+        private val PREVIOUS = SessionCommand("app.perigee.PREVIOUS_CHAPTER", Bundle.EMPTY)
+        private val NEXT = SessionCommand("app.perigee.NEXT_CHAPTER", Bundle.EMPTY)
+        /** The apps that asked for the lists, such as Android Auto. They may see the cover of what plays, too. */
+        private val guests = mutableSetOf<String>()
+        private fun showCover() { val s = it ?: return; val b = app.perigee.audio.Player.book ?: return; guests.forEach { g -> CoverProvider.allow(s, g, listOf(CoverProvider.uri(b))) } }
 
         /** The audiobook and the reading voice share one notification: whichever was started last owns it. */
         fun show(player: Player) {
             wanted = player
-            it?.session?.let { s -> if (s.player !== player) s.player = player; s.setMediaButtonPreferences(it!!.buttons()) }
+            it?.session?.let { s -> if (s.player !== player) s.player = player }
+            refresh()
         }
         fun hide() { if (Speech.active) show(Speech.face) }
-        fun refresh() { it?.session?.setMediaButtonPreferences(it!!.buttons()) }
+        /** Draws the buttons again when something about them changed. */
+        fun refresh() { val s = it ?: return; val now = s.state(); if (now != s.shown) { s.shown = now; s.session?.setMediaButtonPreferences(s.buttons()) } }
+        /** Another chapter or book: the lists in the car are asked for again. */
+        fun moved(books: Boolean) {
+            val s = it?.session ?: return
+            if (books) showCover()
+            s.notifyChildrenChanged(Shelf.CHAPTERS, app.perigee.audio.Player.chapters.size, null)
+            if (books) s.notifyChildrenChanged(Shelf.LISTEN, 20, null)
+        }
+        /** Says something on the car's screen, where the app's own messages can't be seen. */
+        fun tell(message: String) { it?.session?.sendError(SessionError(SessionError.ERROR_IO, message)) }
     }
 
-    /** The shelves shown in the car. */
     private object Library : MediaLibrarySession.Callback {
-        private fun folder(id: String, title: String) = MediaItem.Builder().setMediaId(id).setMediaMetadata(MediaMetadata.Builder().setTitle(title).setIsBrowsable(true).setIsPlayable(false).setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_AUDIO_BOOKS).build()).build()
-        private fun item(b: Book) = MediaItem.Builder().setMediaId("book:${b.id}").setMediaMetadata(
-            MediaMetadata.Builder().setTitle(b.title).setArtist(b.author).setArtworkUri(Uri.parse(Covers.large(b))).setIsBrowsable(false).setIsPlayable(true).setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK).build(),
-        ).build()
-
-        /** The first entries bring their cover along, because another app can't fetch it from the server. */
-        private suspend fun pictured(items: List<MediaItem>): List<MediaItem> = coroutineScope {
-            val pictures = it?.let(::Pictures) ?: return@coroutineScope items
-            items.mapIndexed { i, x -> async(Dispatchers.IO) { val art = x.mediaMetadata.artworkUri?.takeIf { i < 20 }?.let { u -> pictures.small(u.toString()) }; x.buildUpon().setMediaMetadata(x.mediaMetadata.buildUpon().setArtworkUri(null).apply { if (art != null) setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }.build()).build() } }.awaitAll()
+        /** The app's own buttons go to everyone who may steer the player: the notification, the headphones and the car. */
+        override fun onConnectAsync(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.ConnectionResult> {
+            val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+            if (controller.isTrusted) result.setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(PREVIOUS).add(NEXT).build())
+            return Futures.immediateFuture(result.build())
         }
 
-        override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(LibraryResult.ofItem(folder("root", "Perigee"), params))
+        override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+            val p = app.perigee.audio.Player
+            when (command) {
+                PREVIOUS -> p.previousChapter()
+                NEXT -> p.nextChapter()
+                else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        private fun signedOut() = SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED, "Open Perigee on your phone and sign in")
+        private fun list(browser: MediaSession.ControllerInfo, items: List<MediaItem>, page: Int, size: Int, params: LibraryParams?): LibraryResult<ImmutableList<MediaItem>> {
+            val from = (page.toLong() * size).coerceIn(0, items.size.toLong()).toInt(); val part = items.subList(from, (from + size.toLong()).coerceAtMost(items.size.toLong()).toInt())
+            it?.let { s -> CoverProvider.allow(s, browser.packageName, part.mapNotNull { i -> i.mediaMetadata.artworkUri?.takeIf { u -> u.scheme == "content" } }) }
+            return LibraryResult.ofItemList(part, params)
+        }
+
+        override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> {
+            if (guests.add(browser.packageName)) showCover()
+            return Futures.immediateFuture(LibraryResult.ofItem(Shelf.folder(Shelf.ROOT, "Perigee"), params))
+        }
 
         override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = AppScope.future {
-            val audio = listOf(rule("format", "includesAny", AUDIO.toList()))
-            val items = runCatching {
-                when (parentId) {
-                    "root" -> listOf(folder("continue", "Continue listening"), folder("phone", "On this phone"), folder("all", "All audiobooks"))
-                    "continue" -> Api.obj("/dashboard/scrollers/continue-listening", "limit" to 50).a("books").map(Book::of).map(::item)
-                    "phone" -> Downloads.all.value.values.filter { it.stored && it.audio }.map { item(it.book) }
-                    "all" -> Books.page("/books/query", Books.body(page, Sort("title", "asc"), audio, size = pageSize.coerceIn(1, 100))).items.map(::item)
-                    else -> emptyList()
-                }
-            }.getOrDefault(emptyList())
-            LibraryResult.ofItemList(ImmutableList.copyOf(pictured(items)), params)
+            if (Session.state.value != Session.State.In) LibraryResult.ofError(signedOut()) else list(browser, Shelf.children(parentId), page, pageSize, params)
         }
 
         override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> = AppScope.future {
-            mediaId.removePrefix("book:").toIntOrNull()?.let { runCatching { LibraryResult.ofItem(item(Book.of(Books.detail(it))), null) }.getOrNull() } ?: LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_BAD_VALUE)
+            mediaId.removePrefix("book:").toIntOrNull()?.let { id -> runCatching { LibraryResult.ofItem(Shelf.book(Book.of(Books.detail(id))), null) }.getOrNull() } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
         }
 
-        override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<LibraryResult<Void>> = AppScope.future { session.notifySearchResultChanged(browser, query, search(query).size, params); LibraryResult.ofVoid() }
-        override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = AppScope.future { LibraryResult.ofItemList(ImmutableList.copyOf(search(query).map(::item)), params) }
-        private suspend fun search(q: String): List<Book> = runCatching { Books.page("/books/query", Books.body(0, Sort("relevance", "desc"), listOf(rule("format", "includesAny", AUDIO.toList())), q, 30)).items }.getOrDefault(emptyList())
+        override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<LibraryResult<Void>> = AppScope.future { session.notifySearchResultChanged(browser, query, Shelf.search(query).size, params); LibraryResult.ofVoid() }
+        override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = AppScope.future { list(browser, Shelf.search(query).map { Shelf.book(it) }, page, pageSize, params) }
 
-        /** A book chosen in the car, or asked for by voice. Asking for nothing in particular goes on with the last one. */
+        /** A book or chapter chosen in the car, or a book asked for by voice. Asking for nothing in particular goes on with the last one. */
         override fun onAddMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, items: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> = AppScope.future {
             items.mapNotNull { i ->
-                if (i.mediaId.startsWith("book:")) i
-                else i.requestMetadata.searchQuery?.trim().orEmpty().let { q -> if (q.isNotEmpty()) search(q).firstOrNull()?.let(::item) else Prefs.lastPlayed.value.int("id").takeIf { it > 0 }?.let { MediaItem.Builder().setMediaId("book:$it").build() } }
+                val said = i.requestMetadata.searchQuery?.trim().orEmpty()
+                when {
+                    i.mediaId.startsWith("chapter:") -> i
+                    i.mediaId.startsWith("book:") -> i.mediaId.removePrefix("book:").toIntOrNull()?.takeIf { it > 0 }?.let { Shelf.row(it) }
+                    said.isNotEmpty() -> Shelf.search(said).firstOrNull()?.let { Shelf.book(it) } ?: null.also { tell("No audiobook found for “$said”") }
+                    else -> Shelf.last()?.let { Shelf.row(it) }
+                }
             }.toMutableList()
         }
 
-        /** "Play" from a headset after a restart goes on with the last book. */
-        override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            val id = Prefs.lastPlayed.value.int("id")
-            return if (id > 0 && Session.state.value == Session.State.In) Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(ImmutableList.of(MediaItem.Builder().setMediaId("book:$id").build()), 0, 0))
-            else Futures.immediateFailedFuture(UnsupportedOperationException())
+        /** "Play" from a car or a headset, however long ago the book was stopped. */
+        override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = AppScope.future {
+            val id = Shelf.last() ?: throw UnsupportedOperationException("Nothing to go on with")
+            MediaSession.MediaItemsWithStartPosition(ImmutableList.of(Shelf.row(id)), 0, 0)
         }
     }
 }

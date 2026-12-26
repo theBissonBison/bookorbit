@@ -52,6 +52,7 @@ import app.perigee.core.values
 import app.perigee.core.with
 import app.perigee.data.Book
 import app.perigee.data.Books
+import app.perigee.data.Marks
 import app.perigee.net.Api
 import app.perigee.net.FromCache
 import app.perigee.sync.Outbox
@@ -143,7 +144,7 @@ object Player {
         // when Home is there, or when somebody touches it.
         val id = last.int("id"); if (id <= 0) return
         opening = AppScope.launch {
-            runCatching { val k = withContext(FromCache()) { look(id) }; if (book == null) { asleep = true; show(k); position = placeIn(parseObj(withContext(Dispatchers.IO) { Db.get("audio:$id") })) ?: 0; speed = speedOf(id) } }
+            runCatching { val k = withContext(FromCache()) { look(id) }; if (book == null) { asleep = true; show(k); position = placeIn(parseObj(withContext(Dispatchers.IO) { Db.get("audio:$id") })) ?: 0; speed = speedOf(id); face.changed() } }
             withTimeoutOrNull(6000) { Start.shown.await() }; delay(1500); withTimeoutOrNull(8000) { Ahead.calm() }
             if (book == null || asleep && book?.id == id) runCatching { load(id, play = false, quiet = true) }
         }
@@ -172,6 +173,7 @@ object Player {
             if (e.errorCode in 3000..4999 && item != null && item.mediaId != mended && Sound.forget(item)) { mended = item.mediaId; val on = exo.playWhenReady; exo.prepare(); exo.playWhenReady = on; return }
             error = if (Api.offline.value || e.errorCode in 2000..2999) "Can't reach the server. Download the book to listen without a connection." else "This file can't be played"
             Toasts.show(error!!)
+            PlaybackService.tell(error!!)
             face.changed()
         }
         override fun onPositionDiscontinuity(a: androidx.media3.common.Player.PositionInfo, b: androidx.media3.common.Player.PositionInfo, reason: Int) { read(); face.changed() }
@@ -184,16 +186,32 @@ object Player {
     }
 
     /** Loads a book at the newest known place. */
-    fun open(id: Int, play: Boolean = true, at: Long? = null) {
+    fun open(id: Int, play: Boolean = true, at: Long? = null): Job {
         val before = opening
-        opening = AppScope.launch {
+        return AppScope.launch {
             before?.cancelAndJoin()
             try {
                 if (book?.id == id && !asleep) { if (at != null) seek(at, "jump"); if (play) resume() }
                 else load(id, play, at)
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.say(); loading = false; Toasts.show(e.say()) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.say(); loading = false; Toasts.show(e.say()); PlaybackService.tell(e.say()) }
+        }.also { opening = it }
+    }
+
+    private var choices = 0
+    private var choosing = false
+    private var playChosen = false
+    /** Chosen in the car or by voice. The book before stops at once, and "play" waits until the chosen one is there. */
+    fun choose(id: Int, chapter: Int? = null): Job {
+        val mine = ++choices
+        choosing = true; playChosen = false
+        if (book?.id != id) exo.pause()
+        return AppScope.launch {
+            try { open(id, play = false).join(); if (mine == choices && book?.id == id && chapter != null) chapters.getOrNull(chapter)?.let { pausedAt = 0; seek(it.start) } }
+            finally { if (mine == choices) { choosing = false; if (playChosen && book?.id == id) resume() } }
         }
     }
+    /** The chapters of a book that is not loaded. */
+    suspend fun chaptersOf(id: Int): List<Chapter> = look(id).chapters
 
     private suspend fun load(id: Int, play: Boolean, at: Long? = null, quiet: Boolean = false) {
         cancelUpcoming()
@@ -220,9 +238,11 @@ object Player {
         exo.prepare()
         exo.playWhenReady = false
         asleep = false
-        Prefs.lastPlayed.value = jo("id" to id)
-        pausedAt = 0
+        Prefs.lastPlayed.value = jo("id" to id); Prefs.lastHeard.value = id
+        // How long ago it was stopped counts for the smart resume, also when the app was closed since.
+        pausedAt = if (at != null || place <= 0) 0 else latest(mine, quick?.getOrNull() ?: before)?.let { instant(it.s("capturedAt")) }?.toEpochMilli() ?: 0
         face.changed()
+        PlaybackService.moved(books = true)
         if (play) { connect(); Downloads.opened(b); resume() }
         loading = false
         AppScope.launch {
@@ -275,8 +295,9 @@ object Player {
     fun toggle() = if (playing || exo.playWhenReady && loading) pause() else resume()
 
     fun resume() {
+        if (choosing) { playChosen = true; return }
         val b = book ?: return
-        if (asleep) return open(b.id)
+        if (asleep) { open(b.id); return }
         connect()
         PlaybackService.show(face)
         app.perigee.speech.Speech.pause()
@@ -294,7 +315,7 @@ object Player {
         Downloads.opened(b)
     }
 
-    fun pause() { exo.pause() }
+    fun pause() { playChosen = false; exo.pause() }
 
     private fun started() {
         pausedAt = 0
@@ -327,7 +348,7 @@ object Player {
             while (true) {
                 read()
                 watchSleep()
-                if (chapter != before) { before = chapter; save(); face.changed(); Widget.update(context) }
+                if (chapter != before) { before = chapter; save(); face.changed(); PlaybackService.moved(books = false); Widget.update(context) }
                 if (++n % 30 == 0) save()
                 if (n % 120 == 0) { count(); record() }
                 delay(500)
@@ -337,15 +358,17 @@ object Player {
 
     fun seek(to: Long, why: String? = "jump") {
         if (book == null) return
-        if (asleep) return open(book!!.id, false, to)
+        if (asleep) { open(book!!.id, false, to); return }
         val target = to.coerceIn(0, (total - 300).coerceAtLeast(0))
         if (why != null && abs(target - position) > 45_000) moment("Jumped")
         val (i, offset) = locate(target)
+        val before = chapter
         exo.seekTo(i, offset)
         position = target
         elsewhere = null
         save()
         face.changed()
+        if (chapter != before) PlaybackService.moved(books = false)
     }
     fun skip(seconds: Int) = seek(position + (seconds * 1000L), null)
     fun back() = skip(-Prefs.skipBack.value)
@@ -359,6 +382,14 @@ object Player {
         Prefs.lastSpeed.value = speed
         book?.let { if (Prefs.speedPerBook.value) Prefs.bookSpeeds.value = Prefs.bookSpeeds.value.with("${it.id}" to speed) }
         face.changed()
+    }
+
+    /** Keeps the current place. */
+    fun bookmark(): Boolean {
+        val b = book ?: return false
+        val made = Marks.bookmarkAudio(b.id, position, "${current?.title ?: b.title} - ${clock(position - (current?.start ?: 0))}", current?.id)
+        Toasts.show("Bookmark added", "Undo") { Marks.deleteBookmark(b.id, made.id, true) }
+        return true
     }
 
     private fun save() {

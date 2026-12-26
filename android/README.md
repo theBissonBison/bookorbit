@@ -79,6 +79,27 @@ service that accepts a fixed header instead, use **There is a login wall in fron
 Install the newer file over the old one. Books, settings and the sign-in stay. This only works when both files were signed with the same
 key, see [Signing](#signing).
 
+### In the car
+
+Android Auto hides apps that did not come from the Play Store until you allow them once:
+
+1. On the phone, open Settings and search for **Android Auto**. Scroll down to **Version** and tap it ten times. Agree to the developer settings.
+2. Tap the three dots at the top right, then **Developer settings**, and turn on **Unknown sources** near the bottom.
+3. Connect the phone to the car again. If Perigee is missing, turn it on under Android Auto's settings, **Customize launcher**.
+
+| In the car | What it does |
+|---|---|
+| **Listen** | Goes on with a book at the top, and starts a new one further down |
+| **Chapters** | The current chapter first, then the next ones, then the earlier ones |
+| **Library** | By author, by series, or all titles |
+| **Downloads** | Audiobooks on this phone, which play without a signal |
+| Play | Goes on with the last book, however long ago you stopped it |
+| Buttons beside play | Back and forward by the times set under Player settings, and the chapter before and after |
+| Voice | "Play The Salt Road on Perigee" |
+
+The previous and next buttons on a steering wheel skip by those same times. To change chapters with them instead, open the player, then the menu,
+**Player settings**, **Headphones and car**.
+
 ### If something does not work
 
 | What you see | What to do |
@@ -118,7 +139,7 @@ release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary ta
 | Reading help | Constellations with a star map, Ask the Book, Explain and Story recap. Nothing beyond the page you have reached |
 | PDFs and DjVu | Page, vertical and horizontal, spreads, zoom, margins cropped, search, outline, thumbnails |
 | Comics | cbz, cbr, cb7. Paged, scroll and webtoon, right to left, crop, filters, automatic scrolling |
-| Audiobooks | Chapters, speed, sleep timer, Up Next, series that continue, bookmarks, history, voice boost, headset and car buttons, Android Auto, widget |
+| Audiobooks | Chapters, speed, sleep timer, Up Next, series that continue, bookmarks, history, voice boost, headset and car buttons, [Android Auto](#in-the-car), widget |
 | Activity | Year, week and hours, calendar, 87 achievements, Year in Review, history of every read, notebook |
 | Requests | Find, request, approve, choose a release or a magnet link, follow the download, review what arrived |
 | Uploads | Several files with title and cover read on the phone, sent in pieces and resumed after a break |
@@ -126,7 +147,7 @@ release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary ta
 | Offline | Downloads by hand or automatically. Places, highlights, notes, ratings and status changes made offline are sent later |
 | Looks | 20 finishes including **Nord**, light and dark, wallpaper colours, seven app icons, nine drawn covers |
 
-Nord uses the official palette and nothing else: Polar Night backgrounds with Snow Storm text in the dark, the reverse in the light, Frost
+Nord uses the official palette: Polar Night, one step darker for more contrast, with Snow Storm text in the dark, the reverse in the light, Frost
 for everything that can be tapped, and Aurora for states. Choose it under Settings > Appearance > Finish.
 
 ## Building

@@ -84,22 +84,24 @@ val FINISHES = listOf(
     Finish("niello", "Niello", "jet", c(0xA0A0A7), c(0x09090B)),
     Finish("irongall", "Iron Gall", "foolscap", c(0x908289), c(0x090809)),
     Finish("obsidian", "Obsidian", "basalt", c(0x887D6F), c(0x080706)),
-    Finish("nord", "Nord", "polar night", c(0x88C0D0), c(0x2E3440)),
+    Finish("nord", "Nord", "polar night", c(0x88C0D0), c(0x191D24)),
 )
 fun finish(id: String) = FINISHES.firstOrNull { it.id == id } ?: FINISHES.first()
 
-/** The Nord colours, by their official names. The Nord finish uses nothing else. */
+/** The Nord colours, by their official names. The Nord finish uses nothing else, but for the two deeper shades of nord0 under everything in the dark. */
 object Nord {
     val n0 = c(0x2E3440); val n1 = c(0x3B4252); val n2 = c(0x434C5E); val n3 = c(0x4C566A)
+    /** nord0, with the same hue, further into the night. On nord0 itself cards and text stand out too little. */
+    val night = c(0x191D24); val dusk = c(0x242933)
     val n4 = c(0xD8DEE9); val n5 = c(0xE5E9F0); val n6 = c(0xECEFF4)
     val n7 = c(0x8FBCBB); val n8 = c(0x88C0D0); val n9 = c(0x81A1C1); val n10 = c(0x5E81AC)
     val n11 = c(0xBF616A); val n12 = c(0xD08770); val n13 = c(0xEBCB8B); val n14 = c(0xA3BE8C); val n15 = c(0xB48EAD)
 
     /** Polar Night backgrounds, Snow Storm text, Frost for what can be tapped, Aurora for states. */
     val dark = Palette(
-        dark = true, accent = n8, onAccent = n0, top = n1, middle = n0, bottom = n0, card = n1, sheet = n0,
-        selectedRow = n2, onSelectedRow = n6, segment = n2, quiet = n2, quietOn = n3, onQuiet = n6, line = n3, field = n1, round = n2,
-        text = n6, text2 = n4, warn = n13, danger = n11, good = n14, star = n13, pure = true,
+        dark = true, accent = n8, onAccent = n0, top = dusk, middle = night, bottom = night, card = dusk, sheet = night,
+        selectedRow = n1, onSelectedRow = n6, segment = n0, quiet = n0, quietOn = n2, onQuiet = n6, line = n1, field = n0, round = n0,
+        text = n6, text2 = n4, warn = n13, danger = lerp(n11, n6, .3f), good = n14, star = n13, pure = true,
     )
     /** Snow Storm backgrounds, Polar Night text. */
     val light = Palette(

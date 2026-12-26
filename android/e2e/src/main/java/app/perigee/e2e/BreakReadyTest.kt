@@ -11,7 +11,7 @@ class BreakReadyTest : Harm() {
     private fun app(command: String) = Phone.shell("run-as ${Phone.app} $command")
     private fun begun() { ReadyTest.started(comic, 20.0); ReadyTest.started(book, 30.0); ReadyTest.heard(sound) }
     private fun reads(title: String) { ReadyTest.open(title); eventually("$title opening", 45) { soft("Try again", .2); ReadyTest.number() != null || Phone.nodes().any { Regex("\\d+ / \\d+|\\d+ of \\d+").containsMatchIn(it.text) } }; Phone.back(); Thread.sleep(500); Phone.back(); Thread.sleep(400) }
-    private fun plays() { Base.openPage(sound); (Phone.find("Continue listening", 3.0) ?: Phone.need("Listen")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; eventually("Sound", 30) { ReadyTest.playing() }; Thread.sleep(1500); check(ReadyTest.playing()) { "The sound stopped: ${Phone.names()}" }; Phone.tap("Pause"); Phone.tap("Shrink player"); Phone.find("Close player", 3.0)?.let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; Thread.sleep(400); Phone.back(); Thread.sleep(400) }
+    private fun plays() { Base.openPage(sound); Base.sound(); eventually("Sound", 30) { ReadyTest.playing() }; Thread.sleep(1500); check(ReadyTest.playing()) { "The sound stopped: ${Phone.names()}" }; Phone.tap("Pause"); Phone.tap("Shrink player"); Phone.find("Close player", 3.0)?.let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; Thread.sleep(400); Phone.back(); Thread.sleep(400) }
     private fun all() { reads(book); reads(comic); plays() }
 
     @Test fun a_killedWhileGettingReady() {
@@ -25,7 +25,7 @@ class BreakReadyTest : Harm() {
         }
     }
     @Test fun c_emptiedWhileInUse() {
-        begun(); Thread.sleep(6000); Base.openPage(sound); (Phone.find("Continue listening", 3.0) ?: Phone.need("Listen")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; eventually("Sound", 25) { ReadyTest.playing() }
+        begun(); Thread.sleep(6000); Base.openPage(sound); Base.sound(); eventually("Sound", 25) { ReadyTest.playing() }
         survives("Everything kept deleted while it plays") { repeat(3) { app("rm -rf cache/sound cache/reading cache/pages cache/covers"); Thread.sleep(1200); Phone.tap("Next chapter"); Thread.sleep(1200) } }
         Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); all()
     }

@@ -1,7 +1,7 @@
 # Function audit
 
 Every function of the build spec (screens, buttons, menus, server calls) was compared with the app, and then tried. This file says how each one was checked, and
-what was not. Last run: December 25, 2026, version 1.1.1.
+what was not. Last run: December 25, 2026, version 1.2.0.
 
 ## How
 
@@ -47,7 +47,8 @@ what was not. Last run: December 25, 2026, version 1.1.1.
 | Comics | cbz, cb7, paged, webtoon, filters | Auto, Hand |
 | | cbr | No: no tool to make a test file. The server unpacks it like cb7 |
 | Audiobooks | Playing, chapters, speed, sleep timer, Up Next, books of several files, mini player, headset buttons, other apps in front | Auto |
-| | Browsing and playing from a car, cover in the notification | Auto, with a stand-in for the car |
+| | The car: tabs, covers, choosing a book or a chapter, voice, all four buttons, the list of chapters | Auto, with a stand-in for the car. By hand on the screen of Android Automotive 14. Not in a real car |
+| | "Play" in the car after the book was closed and the app was stopped, with and without a connection | Auto, 16 starts in a row. Sound came after 1 to 2 seconds |
 | Offline | Downloads, automatic downloads, reading, changes made without a connection, places reset elsewhere | Auto |
 | Uploads | A file shared from another app, several files, waiting for Wi-Fi, going on after a restart | Auto, Hand |
 | Requests | Search, send, choose a release, download, review, magnet link, approving someone else's | Auto, Hand |

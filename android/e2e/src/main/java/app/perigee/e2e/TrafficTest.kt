@@ -22,7 +22,7 @@ class TrafficTest : Base() {
         try {
             Phone.stop(); Phone.open(); home(); for (t in listOf("Library", "Search", "Downloads", "More", "Home")) { tab(t); Thread.sleep(1200) }
             read("The Drowned Bell"); hide(); repeat(4) { forward(); Thread.sleep(400) }; show(); Phone.tap("Close book")
-            openPage("Night Trains"); Phone.tap("Listen"); Phone.need("player-time", 20.0); Thread.sleep(2500); Phone.tap("Pause"); Phone.tap("Shrink player")
+            openPage("Night Trains"); Base.sound(); Phone.need("player-time", 20.0); Thread.sleep(2500); Phone.tap("Pause"); Phone.tap("Shrink player")
             // The photo reader is a library that would report its use if it could.
             tab("Search"); Phone.tap("Scan a book"); allowCamera(); Phone.find("Cover", 4.0)?.let { Phone.tap("Cover"); Thread.sleep(1500); Phone.tap("shutter"); Thread.sleep(6000) }; Phone.tap("Close")
             tab("More"); Phone.reach("Book requests"); Phone.tap("Book requests"); Phone.tap("Title"); Phone.type("Dracula"); Phone.enter(); Thread.sleep(6000)

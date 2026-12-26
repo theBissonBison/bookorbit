@@ -166,6 +166,8 @@ object Prefs {
     val skipForward by lazy { num("skipForward", 30) }
     val headsetChapters by lazy { flag("headsetChapters", false) }
     val lastPlayed by lazy { json("lastPlayed") }
+    /** Stays when the mini player is closed, so that "play" in the car still knows which book is meant. */
+    val lastHeard by lazy { num("lastHeard", 0) }
 
     // Transfers
     val downloadMobile by lazy { flag("downloadMobile", false) }
@@ -195,7 +197,7 @@ object Prefs {
 
     /** Signing out keeps recent searches and the Home layout, and nothing that belongs to the account. */
     fun clearAccount() {
-        listOf(voice, bookSpeeds, lastPlayed, libraryId, uploadTargets, webPlaceholder, homePinned, achievementsSeen).forEach { it.reset() }
+        listOf(voice, bookSpeeds, lastPlayed, lastHeard, libraryId, uploadTargets, webPlaceholder, homePinned, achievementsSeen).forEach { it.reset() }
     }
 
     fun raw(): SharedPreferences = store

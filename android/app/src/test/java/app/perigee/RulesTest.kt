@@ -46,11 +46,11 @@ class RulesTest {
         assertTrue(p.size <= 24 && p.all { it.length <= 12_000 } && p.sumOf { it.length } <= 26_000); assertTrue("The passage that was asked about is missing", p.any { "Ada hid the letter" in it }); assertTrue("The last page is missing", p.takeLast(3).any { "Paragraph 399" in it })
     }
     @Test fun nordUsesOnlyNord() {
-        val all = with(Nord) { listOf(n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15) }.toSet(); val d = Nord.dark
-        for (c in listOf(d.accent, d.onAccent, d.top, d.middle, d.bottom, d.card, d.sheet, d.selectedRow, d.segment, d.quiet, d.line, d.field, d.text, d.text2, d.warn, d.danger, d.good, d.star)) assertTrue("$c", c in all)
-        assertEquals(Nord.n0, d.middle); assertEquals(Nord.n8, d.accent); assertEquals(Nord.n6, d.text); assertEquals(Nord.n11, d.danger); assertEquals(Nord.n14, d.good); assertEquals(Nord.n13, d.warn)
+        val all = with(Nord) { listOf(n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, night, dusk) }.toSet(); val d = Nord.dark
+        for (c in listOf(d.accent, d.onAccent, d.top, d.middle, d.bottom, d.card, d.sheet, d.selectedRow, d.segment, d.quiet, d.line, d.field, d.text, d.text2, d.warn, d.good, d.star)) assertTrue("$c", c in all)
+        assertEquals(Nord.night, d.middle); assertEquals(Nord.n8, d.accent); assertEquals(Nord.n6, d.text); assertEquals(Nord.n14, d.good); assertEquals(Nord.n13, d.warn)
 val light = { c: androidx.compose.ui.graphics.Color -> listOf(c.red to .2126, c.green to .7152, c.blue to .0722).sumOf { (x, w) -> w * if (x <= .04045f) x / 12.92 else Math.pow((x + .055) / 1.055, 2.4) } }
         val clear = { a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color -> (maxOf(light(a), light(b)) + .05) / (minOf(light(a), light(b)) + .05) }
-        assertTrue(clear(d.text, d.card) > 7); assertTrue(clear(Nord.light.text, Nord.light.card) > 7); assertTrue(clear(d.onAccent, d.accent) > 4.5)
+        assertTrue("The page is too bright", clear(d.text, d.middle) > 14); assertTrue(clear(d.text, d.card) > 12); assertTrue(clear(d.text2, d.card) > 10); assertTrue(clear(d.accent, d.card) > 7); assertTrue("Red can not be read", clear(d.danger, d.card) > 4.5); assertTrue(clear(d.text, d.selectedRow) > 7); assertTrue(clear(Nord.light.text, Nord.light.card) > 7); assertTrue(clear(d.onAccent, d.accent) > 4.5)
     }
 }

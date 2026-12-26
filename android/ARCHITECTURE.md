@@ -85,11 +85,29 @@ such as file formats and rarities, become the Frost or Aurora colour of the same
 
 | Role | Dark | Light |
 |---|---|---|
-| Background, cards | nord0, nord1 | nord4 to nord6 |
-| Selected, lines | nord2, nord3 | nord4, nord5 |
+| Background, cards | nord0 made darker: `#191D24`, `#242933` | nord4 to nord6 |
+| Fields, selected, lines | nord0, nord1 | nord4, nord5 |
 | Text | nord6, nord4 | nord0, nord3 |
 | Links and buttons | nord8 | nord10 |
-| Error, warning, success | nord11, nord13, nord14 | nord11, nord12, nord14 (darker, to be readable) |
+| Error, warning, success | nord11 (lighter, to be readable), nord13, nord14 | nord11, nord12, nord14 (darker, to be readable) |
+
+The dark side starts one step below nord0. On nord0 itself, text on a card reached a contrast of 8.7 to 1 and a card hardly stood out from the page. Now it is
+12.7 to 1.
+
+## In the car
+
+Android Auto and Android Automotive draw the screens. The app only hands over lists, a player and pictures, all from `PlaybackService`.
+
+| Part | Where | Why it is so |
+|---|---|---|
+| Four tabs: Listen, Chapters, Library, Downloads | `audio/Shelf.kt` | A car shows four at most. Listen starts with the book heard last, and ends with books to start |
+| Four buttons around play: previous chapter, back, forward, next chapter | `PlaybackService.buttons` | A car has room for five. With a sixth, "next chapter" would move into a menu |
+| Chapters as the player's list | `BookFace.items` | The car shows them beside the player, and the bar covers one chapter |
+| The current chapter comes first in Chapters | `Shelf.chapters` | Nobody should scroll for it while driving |
+| Covers through `CoverProvider` | `system/CoverProvider.kt` | The car can't ask the server. Each address is opened only to the app that was given the list. Covers are made square with the whole cover in it, because a car cuts off the rest |
+| "Play" without a book | `Shelf.last` | The last book on this phone, also when its small player was closed, or else the newest one the server knows |
+
+A book chosen in the car silences the one before at once, and is shown as loading until it is there. Errors are sent to the car's screen as well.
 
 ## Server versions
 

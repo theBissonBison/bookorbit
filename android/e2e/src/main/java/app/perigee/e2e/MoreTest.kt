@@ -26,12 +26,12 @@ class MoreTest : Base() {
         Phone.tap("More"); Thread.sleep(300); Phone.tap("Grid"); Thread.sleep(500); Phone.find("List", .3)?.let { Phone.back() }; Thread.sleep(500); Phone.tap("More"); Thread.sleep(300); Phone.tap("Sort:"); Phone.tap("Date added"); Phone.tap("Descending"); Phone.back()
     }
     @Test fun d_upNextPlaysAfterwards() {
-        openPage("Night Trains"); Phone.tap("Listen"); Phone.need("player-time", 20.0); Phone.tap("Shrink player"); openPage("The Lighthouse Atlas"); Phone.tap("Book menu"); Thread.sleep(300); Phone.tap("Add to Up Next"); Thread.sleep(700)
+        openPage("Night Trains"); Base.sound(); Phone.need("player-time", 20.0); Phone.tap("Shrink player"); openPage("The Lighthouse Atlas"); Phone.tap("Book menu"); Thread.sleep(300); Phone.tap("Add to Up Next"); Thread.sleep(700)
         val mini = Phone.need("Close player").box; Phone.tapAt(Phone.size().x / 3, mini.centerY()); Phone.need("player-time"); Phone.tap("Player menu"); Thread.sleep(300); Phone.tap("Up Next"); Phone.need("The Lighthouse Atlas"); Phone.tap("Done"); Thread.sleep(500)
         Phone.tap("Chapters"); Phone.tap("Chapter 4"); Phone.gone("Search chapters"); val s = Phone.need("Place in the chapter").box; Phone.tapAt(s.right - 6, s.centerY()); eventually("The next book from the queue", 40) { Phone.has("The Lighthouse Atlas") && playing() }; Phone.tap("Pause")
     }
     @Test fun e_theSleepTimerStopsAtTheEndOfTheChapter() {
-        openPage("The Lighthouse Atlas"); Phone.tap("Listen"); Phone.need("player-time", 20.0); Phone.tap("Chapters"); Phone.tap("Chapter 6"); Phone.gone("Search chapters"); eventually("Sound") { playing() }; Phone.tap("Sleep timer"); Phone.tap("End of chapter"); Phone.gone("DURATION")
+        openPage("The Lighthouse Atlas"); Base.sound(); Phone.need("player-time", 20.0); Phone.tap("Chapters"); Phone.tap("Chapter 6"); Phone.gone("Search chapters"); eventually("Sound") { playing() }; Phone.tap("Sleep timer"); Phone.tap("End of chapter"); Phone.gone("DURATION")
         eventually("Silence at the end of the chapter", 60) { !playing() }; check(Phone.need("player-chapter").text in listOf("Chapter 6", "Chapter 7")) { "Stopped at ${Phone.need("player-chapter").text}" }
     }
     @Test fun f_privateReview() {
