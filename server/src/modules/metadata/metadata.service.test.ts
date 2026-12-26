@@ -3267,4 +3267,97 @@ describe('MetadataService', () => {
     await service.aggregateAudioDuration(99);
     expect(db.update).not.toHaveBeenCalled();
   });
+
+  describe('fillMissingTitles', () => {
+    const untitled = (over: object = {}) => ({
+      bookId: 7,
+      folderPath: '/books/x',
+      filePath: '/books/x/bookname.epub',
+      format: 'epub',
+      audioFileCount: 0,
+      ...over,
+    });
+
+    function untitledDb(rows: unknown[]) {
+      const where = vi.fn().mockResolvedValue(undefined);
+      const set = vi.fn().mockReturnValue({ where });
+      const chain: Record<string, unknown> = {};
+      for (const step of ['from', 'innerJoin']) chain[step] = vi.fn().mockReturnValue(chain);
+      chain.where = vi.fn().mockResolvedValue(rows);
+      return { db: { select: vi.fn().mockReturnValue(chain), update: vi.fn().mockReturnValue({ set }) }, set };
+    }
+    const score = () => ({ calculateAndSave: vi.fn(), calculateAndSaveMany: vi.fn().mockResolvedValue(undefined) });
+
+    it('names a book after its file and scores it again', async () => {
+      const { db, set } = untitledDb([untitled()]);
+      const scoreService = score();
+      vi.mocked(parseBookFilename).mockReturnValueOnce({ title: 'bookname', publishedYear: null });
+      await expect(makeService(db, undefined, { scoreService }).fillMissingTitles([7])).resolves.toBe(1);
+      expect(parseBookFilename).toHaveBeenLastCalledWith('/books/x/bookname.epub');
+      expect(set).toHaveBeenCalledWith(expect.objectContaining({ title: 'bookname' }));
+      expect(scoreService.calculateAndSaveMany).toHaveBeenCalledWith([7]);
+    });
+
+    it('takes the folder for an audiobook in many files', async () => {
+      const { db, set } = untitledDb([untitled({ folderPath: '/books/Emma', filePath: '/books/Emma/01.mp3', format: 'mp3', audioFileCount: 30 })]);
+      vi.mocked(parseBookFilename).mockReturnValueOnce({ title: 'Emma', publishedYear: null });
+      await makeService(db, undefined, { scoreService: score() }).fillMissingTitles();
+      expect(parseBookFilename).toHaveBeenLastCalledWith('Emma.folder');
+      expect(set).toHaveBeenCalledWith(expect.objectContaining({ title: 'Emma' }));
+    });
+
+    it('leaves a locked title alone', async () => {
+      const { db, set } = untitledDb([untitled()]);
+      const scoreService = score();
+      const bookMetadataLockService = {
+        isFieldLocked: vi.fn(),
+        filterAutomatedBookUpdate: vi.fn().mockResolvedValue({ dto: {}, skippedFields: ['title'] }),
+      };
+      await expect(makeService(db, undefined, { scoreService, bookMetadataLockService }).fillMissingTitles([7])).resolves.toBe(0);
+      expect(set).not.toHaveBeenCalled();
+      expect(scoreService.calculateAndSaveMany).not.toHaveBeenCalled();
+    });
+
+    it.each([null, '', 'Untitled'])('does not let a file that says %j take the title a book has', async (title) => {
+      const filterAutomatedBookUpdate = vi.fn().mockImplementation((_bookId: number, dto: unknown) => Promise.resolve({ dto, skippedFields: [] }));
+      mockExtractEpubMetadata.mockResolvedValueOnce({
+        title,
+        subtitle: null,
+        description: null,
+        isbn10: null,
+        isbn13: null,
+        publisher: null,
+        publishedYear: null,
+        language: null,
+        seriesName: null,
+        seriesIndex: null,
+        authors: [],
+        narrators: [],
+        genres: [],
+        tags: [],
+        rating: null,
+        pageCount: null,
+        googleBooksId: null,
+        goodreadsId: null,
+        amazonId: null,
+        hardcoverId: null,
+        hardcoverEditionId: null,
+        openLibraryId: null,
+        ranobedbId: null,
+        itunesId: null,
+        coverBuffer: null,
+      });
+      const { db } = untitledDb([]);
+      await makeService(db, undefined, { scoreService: score(), bookMetadataLockService: { isFieldLocked: vi.fn(), filterAutomatedBookUpdate } })
+        .extractAndSave(7, '/books/x/bookname.epub', 'epub')
+        .catch(() => undefined);
+      expect(filterAutomatedBookUpdate).toHaveBeenCalledWith(7, expect.objectContaining({ title: undefined }));
+    });
+
+    it('asks nothing for an empty list', async () => {
+      const { db } = untitledDb([]);
+      await expect(makeService(db).fillMissingTitles([])).resolves.toBe(0);
+      expect(db.select).not.toHaveBeenCalled();
+    });
+  });
 });
