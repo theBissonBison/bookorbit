@@ -477,6 +477,18 @@ export class UploadProcessorService {
         `[${event}] [fail] bookId=${bookId} format=${format} durationMs=${Date.now() - startedAt} errorClass=${errorClass} error="${errorMessage}" - metadata extraction failed`,
       );
     }
+    await this.nameAfterFile(bookId);
+  }
+
+  /** The last resort for a book without a title, also when its file could not be read. */
+  private async nameAfterFile(bookId: number): Promise<void> {
+    try {
+      await this.metadataService.fillMissingTitles([bookId]);
+    } catch (err) {
+      const errorClass = err instanceof Error ? err.name : 'Error';
+      const errorMessage = sanitizeLogValue(err instanceof Error ? err.message : String(err));
+      this.logger.warn(`[upload.missing_title] [fail] bookId=${bookId} errorClass=${errorClass} error="${errorMessage}" - book stays untitled`);
+    }
   }
 
   private async runNewBookImport(bookId: number, libraryId: number, absolutePath: string, format: string, volume?: FiledSeriesVolume): Promise<void> {
@@ -486,7 +498,7 @@ export class UploadProcessorService {
 
     if (METADATA_FORMATS.has(format)) {
       await this.runMetadataExtraction(bookId, absolutePath, format, 'upload.extract_metadata', startedAt, volume);
-    }
+    } else await this.nameAfterFile(bookId);
 
     if (!this.autoFetchOrchestrator) {
       this.logger.debug(
