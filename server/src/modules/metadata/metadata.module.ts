@@ -15,6 +15,7 @@ import { MetadataEventsService } from './metadata-events.service';
 import { IssueNamingRepository } from './issue-naming/issue-naming.repository';
 import { IssueNamingService } from './issue-naming/issue-naming.service';
 import { MetadataService } from './metadata.service';
+import { MissingTitleService } from './missing-title.service';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { MetadataService } from './metadata.service';
     IssueNamingRepository,
     IssueNamingService,
     MetadataService,
+    MissingTitleService,
     MetadataExtractionService,
     MetadataEventsService,
     ComicMetadataRepository,

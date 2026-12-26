@@ -2431,11 +2431,23 @@ export class ScannerService implements OnApplicationBootstrap {
 
     const relativePath = winner ? candidate.files.find((file) => file.absolutePath === winner.absolutePath)?.relPath : undefined;
     await this.readRegisteredMetadata(book, registeredFiles, winner, relativePath, libraryId, metadataPrecedence, regexContext);
+    if (book.created || registeredFiles.some(hasMetadataSourceChanged)) await this.nameAfterFile(book.id);
 
     const becameVisible = await this.scannerRepo.promoteProcessingBookToPresent(book.id);
     const fileSetChanged = mediaOverlayChanged || registeredFiles.some(hasMetadataSourceChanged);
     const coverBookIds = [...(fileSetChanged ? [book.id] : []), ...formerOwnerBookIds];
     return { bookId: book.id, ...counts, retainedFileIds, becameVisible, created: book.created, coverBookIds };
+  }
+
+  /** The last resort for a book without a title. Failing costs nothing but the name, so the scan goes on. */
+  private async nameAfterFile(bookId: number): Promise<void> {
+    try {
+      await this.metadataService.fillMissingTitles([bookId]);
+    } catch (error) {
+      this.logger.warn(
+        `[scanner.missing_title] [fail] bookId=${bookId} errorClass=${error instanceof Error ? error.name : 'Error'} error="${sanitizeLogValue(error instanceof Error ? error.message : String(error))}" - book stays untitled`,
+      );
+    }
   }
 
   private async readRegisteredMetadata(
