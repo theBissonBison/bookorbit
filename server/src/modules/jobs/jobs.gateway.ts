@@ -3,7 +3,7 @@ import { OnGatewayConnection, OnGatewayDisconnect, WebSocketGateway, WebSocketSe
 import type { JobsChangedEvent, JobType } from '@bookorbit/types';
 import { Server, Socket } from 'socket.io';
 
-import { apiKeyCredentialOf, type RequestUser } from '../../common/types/request-user';
+import type { RequestUser } from '../../common/types/request-user';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { rejectSocketConnection, trackSocketHandshake } from '../../common/utils/ws-auth.utils';
 import { wsCorsOrigin } from '../../common/utils/ws-cors.utils';
@@ -41,9 +41,8 @@ interface Pending {
  * carry no job data: what a viewer may see comes from the list route.
  *
  * A status change can move every queued job's place in its type, so it goes to everyone who sees
- * the type. Progress goes only to those who see the job: everyone-viewers and its owner. Signed-in
- * sessions only; an API key is refused, as on the routes. Rooms are read at connect, so
- * reconnecting picks up changed permissions.
+ * the type. Progress goes only to those who see the job: everyone-viewers and its owner. Rooms are
+ * read at connect, so reconnecting picks up changed permissions.
  */
 @WebSocketGateway({ namespace: '/jobs', cors: { origin: wsCorsOrigin() } })
 export class JobsGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy {
@@ -119,7 +118,6 @@ export class JobsGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   private async authenticate(client: Socket): Promise<RequestUser | null> {
     try {
       const user = await this.authenticator.authenticateSocket(client);
-      if (apiKeyCredentialOf(user)) throw new ForbiddenException('API keys cannot follow jobs');
       const rooms = this.rooms(user);
       if (rooms.length === 0) throw new ForbiddenException('Missing permission to see jobs');
       (client.data as Record<string, unknown>).user = user;

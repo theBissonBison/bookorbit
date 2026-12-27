@@ -11,7 +11,6 @@ import {
   type StoryGuidesSummary,
 } from '@bookorbit/types';
 
-import { InteractiveOnly } from '../../common/decorators/api-key-policy.decorator';
 import { Auditable } from '../../common/decorators/auditable.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
@@ -26,7 +25,6 @@ import { StoryGuidesService } from './story-guides.service';
  */
 @Controller('admin/ai/features/story-guides')
 @RequirePermission(Permission.ManageAppSettings)
-@InteractiveOnly()
 export class StoryGuidesAdminController {
   constructor(
     private readonly service: StoryGuidesService,

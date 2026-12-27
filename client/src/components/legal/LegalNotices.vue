@@ -1,15 +1,22 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { ExternalLink, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
+import { formatDate } from '@/i18n/formatters'
 import { useLegalNotices } from './useLegalNotices'
 
 const { t } = useI18n()
 const { open, closeLegalNotices, handleOpenChange } = useLegalNotices()
 
 const PROJECT_URL = 'https://github.com/bookorbit/bookorbit'
-const LICENSE_URL = `${PROJECT_URL}/blob/main/LICENSE`
-const ADDITIONAL_TERMS_URL = `${PROJECT_URL}/blob/main/ADDITIONAL_TERMS.md`
+/** ADDITIONAL_TERMS.md asks a modified version for its own source and the date it was changed. */
+const SOURCE_URL = 'https://github.com/theBissonBison/bookorbit'
+const MODIFIED_ON = new Date(2026, 11, 24)
+const LICENSE_URL = `${SOURCE_URL}/blob/main/LICENSE`
+const ADDITIONAL_TERMS_URL = `${SOURCE_URL}/blob/main/ADDITIONAL_TERMS.md`
+
+const modifiedOn = computed(() => t('components.legalNotices.modifiedOn', { date: formatDate(MODIFIED_ON, { dateStyle: 'long' }) }))
 </script>
 
 <template>
@@ -50,6 +57,11 @@ const ADDITIONAL_TERMS_URL = `${PROJECT_URL}/blob/main/ADDITIONAL_TERMS.md`
             <ExternalLink :size="14" aria-hidden="true" />
           </a>
 
+          <div class="space-y-1 rounded-lg border border-border bg-muted px-3 py-2.5 text-foreground">
+            <p class="font-medium">{{ t('components.legalNotices.modifiedVersion') }}</p>
+            <p>{{ modifiedOn }}</p>
+          </div>
+
           <div class="space-y-1 text-foreground">
             <p>{{ t('components.legalNotices.originalDevelopment') }}</p>
             <p>{{ t('components.legalNotices.copyright') }}</p>
@@ -60,7 +72,7 @@ const ADDITIONAL_TERMS_URL = `${PROJECT_URL}/blob/main/ADDITIONAL_TERMS.md`
 
           <div class="grid gap-2 sm:grid-cols-3">
             <a
-              :href="PROJECT_URL"
+              :href="SOURCE_URL"
               target="_blank"
               rel="noopener noreferrer"
               class="inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 font-medium text-foreground outline-hidden hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"

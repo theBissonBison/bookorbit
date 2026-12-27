@@ -4460,7 +4460,7 @@
         "usernameLabel": "Användarnamn",
         "usernamePlaceholder": "t.ex. koreader",
         "password": "Lösenord",
-        "passwordPlaceholder": "Minst 8 tecken",
+        "passwordPlaceholder": "Minst 6 tecken",
         "defaultSort": "Förvald sortering",
         "sortLabel": "Sortera",
         "creating": "Skapar...",
@@ -6777,7 +6777,7 @@
       "confirmPassword": "Bekräfta lösenord",
       "confirmNewPassword": "Bekräfta nytt lösenord",
       "currentPassword": "Nuvarande lösenord",
-      "passwordHint": "Min. 8 tecken med versaler, gemener och en siffra",
+      "passwordHint": "Minst 6 tecken",
       "showPassword": "Visa lösenord",
       "hidePassword": "Dölj lösenord",
       "capsLockOn": "Caps Lock är aktiverat"

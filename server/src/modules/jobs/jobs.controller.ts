@@ -1,7 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
 import { JOB_LIST_DEFAULT_LIMIT, JOBS_VIEW_PERMISSIONS, type JobActionResponse, type JobList, type JobsSummary } from '@bookorbit/types';
 
-import { InteractiveOnly } from '../../common/decorators/api-key-policy.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequireAnyPermission } from '../../common/decorators/require-any-permission.decorator';
 import type { RequestUser } from '../../common/types/request-user';
@@ -9,11 +8,10 @@ import { JobActionDto, JobListQueryDto } from './dto/jobs.dto';
 import { JobsService } from './jobs.service';
 
 /**
- * The Jobs area's list and actions, for signed-in sessions only in this release. Holding any of the
- * view permissions opens the routes; each type then decides which of its rows the viewer sees.
+ * The Jobs area's list and actions. Holding any of the view permissions opens the routes; each type
+ * then decides which of its rows the viewer sees.
  */
 @Controller('jobs')
-@InteractiveOnly()
 export class JobsController {
   constructor(private readonly jobs: JobsService) {}
 

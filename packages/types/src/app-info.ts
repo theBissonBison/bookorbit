@@ -23,6 +23,10 @@ export const SERVER_FEATURES = [
   "server-connection-identity",
   /** `GET /books/:id/annotations` and `/bookmarks` accept `readerFileId` and return positions for that file. */
   "reader-file-positions",
+  /** `GET /dictionary?word=&lang=` answers a `DictionaryResult`, so a client needs no dictionary service of its own. */
+  "dictionary",
+  /** `GET /dictionary` accepts `source`, and answers a `WikipediaSummary` for `source=wikipedia`. */
+  "dictionary-sources",
   /**
    * `POST .../grab` accepts `holdForReview`, release candidates carry `infoUrl`, and a held
    * review reports `heldOnRequest`, `releaseInfoUrl`, `edition` and `hasCover` with a cover route.

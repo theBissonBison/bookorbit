@@ -3559,7 +3559,7 @@
         "usernameLabel": "ユーザー名",
         "usernamePlaceholder": "例: koreader",
         "password": "パスワード",
-        "passwordPlaceholder": "最低8文字",
+        "passwordPlaceholder": "最低6文字",
         "defaultSort": "デフォルトの並べ替え",
         "sortLabel": "並べ替え",
         "creating": "作成中...",
@@ -5585,7 +5585,7 @@
       "confirmPassword": "パスワードの確認",
       "confirmNewPassword": "新しいパスワードを確認",
       "currentPassword": "現在のパスワード",
-      "passwordHint": "大文字、小文字、数字を含む最小8文字",
+      "passwordHint": "最低6文字",
       "showPassword": "パスワードを表示",
       "hidePassword": "パスワードを隠す",
       "capsLockOn": "Caps LockがONです"

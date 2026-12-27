@@ -6,7 +6,6 @@ import { Test } from '@nestjs/testing';
 import { STORY_GUIDE_FIX_DATA_MAX_BYTES, STORY_GUIDE_FIXES_PAGE_MAX } from '@bookorbit/types';
 
 import type { RequestUser } from '../../../common/types/request-user';
-import { AppAttestGuard } from '../../app-attest/app-attest.guard';
 import { StoryGuideFixesController } from './story-guide-fixes.controller';
 import { StoryGuideFixesService } from './story-guide-fixes.service';
 
@@ -33,10 +32,7 @@ describe('StoryGuideFixesController', () => {
         { provide: StoryGuideFixesService, useValue: service },
         { provide: APP_GUARD, useClass: StubAuthGuard },
       ],
-    })
-      .overrideGuard(AppAttestGuard)
-      .useValue({ canActivate: () => true })
-      .compile();
+    }).compile();
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

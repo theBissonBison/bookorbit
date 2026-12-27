@@ -45,7 +45,7 @@ import { BookMetadataLockService } from '../book-metadata-lock/book-metadata-loc
 import { ComicMetadataRepository } from './comic-metadata.repository';
 import { MetadataScoreService } from '../metadata-score/metadata-score.service';
 import { NarratorService } from '../narrator/narrator.service';
-import { bookSeries, authors, bookAuthors, bookGenres, bookMetadata, bookTags, genres, tags } from '../../db/schema';
+import { bookSeries, authors, bookAuthors, bookFiles, bookGenres, bookMetadata, books, bookTags, genres, tags } from '../../db/schema';
 import {
   type AudiobookChapter,
   type ComicMetadataFields,
@@ -59,6 +59,7 @@ import { probeAudioChapters, probeAudioFile, type AudioChapterProbe, type AudioF
 import type { FormatExtractOptions, ParsedBookData } from './extractors/format-extractor.interface';
 import { METADATA_AUDIO_FORMATS, MetadataExtractionService } from './metadata-extraction.service';
 import { openCoverImage, withoutPngText } from './lib/cover';
+import { isMissingTitle, PLACEHOLDER_TITLES, titleFromFile } from './lib/title-fallback';
 import { MetadataEventsService, METADATA_AUTHORS_REPLACED } from './metadata-events.service';
 import { BookCoverStore } from '../book-cover-store/book-cover-store.service';
 import type { BookCoverOrigin } from '../book-cover-store/book-cover-store.repository';
@@ -229,6 +230,7 @@ export class MetadataService {
         this.persistFixedLayout(bookId, absolutePath, data.isFixedLayout),
       ]);
 
+      if (isMissingTitle(data.title)) await this.nameAfterFile(bookId);
       await this.scoreService.calculateAndSave(bookId);
 
       this.logger.debug(
@@ -265,6 +267,7 @@ export class MetadataService {
         await this.persistFixedLayout(bookId, selected.absolutePath, base?.isFixedLayout);
       }
       if (fields.issue) await this.issueNaming?.noteStored(bookId, fields.issue);
+      if (isMissingTitle(data.title)) await this.nameAfterFile(bookId);
       await this.scoreService.calculateAndSave(bookId);
       this.logger.debug(
         `[metadata.extract_with_regex] [end] bookId=${bookId} durationMs=${Date.now() - startedAt} fileSourceFound=${selected !== undefined} - metadata extraction completed`,
@@ -275,6 +278,57 @@ export class MetadataService {
       );
       throw error;
     }
+  }
+
+  /** Failing to name a book costs nothing but the name, so it never fails the reading of a file. */
+  private async nameAfterFile(bookId: number): Promise<void> {
+    try {
+      await this.fillMissingTitles([bookId]);
+    } catch (error) {
+      this.logger.warn(
+        `[metadata.missing_title] [fail] bookId=${bookId} errorClass=${error instanceof Error ? error.name : 'Error'} error="${sanitizeLogValue(error instanceof Error ? error.message : String(error))}" - book stays untitled`,
+      );
+    }
+  }
+
+  /**
+   * Names books that have no title after their files. It comes last, once the file, a sidecar and the library's rules
+   * have had their say, and a locked title stays as it is. An online source may still replace it later.
+   * Resolves to the number of books it named. Without [bookIds] it looks at every book.
+   */
+  async fillMissingTitles(bookIds?: number[]): Promise<number> {
+    if (bookIds?.length === 0) return 0;
+    const untitled = await this.db
+      .select({
+        bookId: books.id,
+        folderPath: books.folderPath,
+        filePath: bookFiles.absolutePath,
+        format: bookFiles.format,
+        audioFileCount: sql<number>`(select count(*)::int from book_files f where f.book_id = ${books.id} and f.role = 'content' and ${inArray(sql`f.format`, [...METADATA_AUDIO_FORMATS])})`,
+      })
+      .from(bookMetadata)
+      .innerJoin(books, eq(books.id, bookMetadata.bookId))
+      .innerJoin(bookFiles, eq(bookFiles.id, books.primaryFileId))
+      .where(
+        and(
+          bookIds ? inArray(books.id, bookIds) : undefined,
+          or(isNull(bookMetadata.title), inArray(sql`lower(btrim(${bookMetadata.title}))`, ['', ...PLACEHOLDER_TITLES])),
+        ),
+      );
+    const named: number[] = [];
+    for (const book of untitled) {
+      const title = titleFromFile({ ...book, isAudio: book.format !== null && isAudioFormat(book.format) });
+      if (!title) continue;
+      const { dto } = await this.bookMetadataLockService.filterAutomatedBookUpdate(book.bookId, { title });
+      if (dto.title === undefined) continue;
+      await this.db.update(bookMetadata).set({ title: dto.title, updatedAt: new Date() }).where(eq(bookMetadata.bookId, book.bookId));
+      this.logger.debug(
+        `[metadata.missing_title] [end] bookId=${book.bookId} title="${sanitizeLogValue(title)}" - untitled book named after its file`,
+      );
+      named.push(book.bookId);
+    }
+    if (named.length > 0) await this.scoreService.calculateAndSaveMany(named);
+    return named.length;
   }
 
   /**
@@ -1330,7 +1384,8 @@ export class MetadataService {
 
   private async persistAudioMetadata(bookId: number, data: ParsedBookData, preserveAbsentRelations = false): Promise<void> {
     const { dto: filtered } = await this.bookMetadataLockService.filterAutomatedBookUpdate(bookId, {
-      title: data.title,
+      // A file that names no title says nothing about the one the book has.
+      title: isMissingTitle(data.title) ? undefined : data.title,
       subtitle: data.subtitle,
       description: data.description,
       publisher: normalizeMetadataText(data.publisher),
@@ -1429,7 +1484,8 @@ export class MetadataService {
 
   private async persistBookMetadata(bookId: number, data: ParsedBookData, format: string, preserveAbsentRelations = false): Promise<void> {
     const { dto: filtered } = await this.bookMetadataLockService.filterAutomatedBookUpdate(bookId, {
-      title: data.title,
+      // A file that names no title says nothing about the one the book has.
+      title: isMissingTitle(data.title) ? undefined : data.title,
       subtitle: data.subtitle,
       description: data.description,
       isbn10: data.isbn10 ? data.isbn10.replace(/[^0-9Xx]/g, '') : data.isbn10,

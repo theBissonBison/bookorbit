@@ -78,6 +78,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service';
 import { FileWriteService } from '../file-write/file-write.service';
 import { LibraryService } from '../library/library.service';
 import { UserService } from '../user/user.service';
+import { isMissingTitle } from '../metadata/lib/title-fallback';
 import { MetadataService } from '../metadata/metadata.service';
 import { type IncomingIssue, type IncomingSeriesVolume, issuePatternMetadata, RegexMetadataService } from '../metadata/regex/regex-metadata.service';
 import { MetadataScoreService } from '../metadata-score/metadata-score.service';
@@ -2027,7 +2028,19 @@ export class BookDockFinalizeService implements OnModuleInit, OnApplicationBoots
       );
     }
 
+    if (isMissingTitle(meta.title)) await this.nameAfterFile(bookId);
     await this.metadataScoreService.calculateAndSave(bookId);
+  }
+
+  /** The last resort for a book that neither its file nor a person gave a title. */
+  private async nameAfterFile(bookId: number): Promise<void> {
+    try {
+      await this.metadataService.fillMissingTitles([bookId]);
+    } catch (error) {
+      this.logger.warn(
+        `[book_dock.missing_title] [fail] bookId=${bookId} errorClass=${error instanceof Error ? error.name : 'Error'} error="${sanitizeLogValue(error instanceof Error ? error.message : String(error))}" - book stays untitled`,
+      );
+    }
   }
 
   private async hasNarrators(bookId: number): Promise<boolean> {
@@ -2180,6 +2193,7 @@ export class BookDockFinalizeService implements OnModuleInit, OnApplicationBoots
       );
     }
 
+    if (isMissingTitle(meta.title)) await this.nameAfterFile(bookId);
     await this.metadataScoreService.calculateAndSave(bookId);
   }
 

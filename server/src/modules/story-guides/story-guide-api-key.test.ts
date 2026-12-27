@@ -1,7 +1,7 @@
 import { MetadataScanner } from '@nestjs/core';
 import { METHOD_METADATA, MODULE_METADATA } from '@nestjs/common/constants';
 
-import { ALLOW_API_KEY_KEY, INTERACTIVE_ONLY_KEY } from '../../common/decorators/api-key-policy.decorator';
+import { INTERACTIVE_ONLY_KEY } from '../../common/decorators/api-key-policy.decorator';
 import { BookGenerationController } from '../book-generation/book-generation.controller';
 import { StoryEditsController } from '../story-edits/story-edits.controller';
 import { StoryGuidesModule } from './story-guides.module';
@@ -31,21 +31,13 @@ describe('story guide routes and API keys', () => {
   it.each([
     ['the story guides module', () => controllers],
     ['story edits', () => [StoryEditsController]],
-  ])('closes every route of %s to API keys, with no handler opening one again', (_name, controllersOf) => {
+    ['book generation', () => [BookGenerationController]],
+  ])('leaves every route of %s open to API keys', (_name, controllersOf) => {
     for (const controller of controllersOf()) {
-      expect(Reflect.getMetadata(INTERACTIVE_ONLY_KEY, controller), controller.name).toBe(true);
+      expect(Reflect.getMetadata(INTERACTIVE_ONLY_KEY, controller), controller.name).toBeUndefined();
       for (const { name, handler } of routesOf(controller)) {
-        expect(Reflect.getMetadata(ALLOW_API_KEY_KEY, handler), `${controller.name}.${name}`).toBeUndefined();
+        expect(Reflect.getMetadata(INTERACTIVE_ONLY_KEY, handler), `${controller.name}.${name}`).toBeUndefined();
       }
     }
-  });
-
-  it('closes book generation to API keys, but for the read-aloud queue and the batch result', () => {
-    expect(Reflect.getMetadata(INTERACTIVE_ONLY_KEY, BookGenerationController)).toBe(true);
-    const open = routesOf(BookGenerationController)
-      .filter(({ handler }) => Reflect.getMetadata(ALLOW_API_KEY_KEY, handler) === true)
-      .map(({ name }) => name)
-      .sort();
-    expect(open).toEqual(['queueReadAlouds', 'result']);
   });
 });

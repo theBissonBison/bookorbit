@@ -812,36 +812,22 @@ describe('StoryGuidesService.status for a queued job', () => {
 });
 
 describe('StoryGuidesService with an API key', () => {
-  const key = user({
-    isSuperuser: true,
-    credential: { kind: 'api_key', keyId: 5, keyName: 'k', audience: 'api', access: 'write', libraryIds: null, ownerIsSuperuser: true },
-  });
-
-  it('refuses every operation before it reaches a book, a job or a guide', async () => {
-    const { service, books, jobs, texts, fixes } = setup();
-    const choice = { fixes: 'delete', copies: 'all' } as const;
-    const calls = [
-      () => service.status(3, undefined, key),
-      () => service.build(3, undefined, 'build', key),
-      () => service.batchPreview([3], key),
-      () => service.queueBatchItem(3, 'job', key),
-      () => service.retry(3, undefined, key),
-      () => service.cancel(3, undefined, key),
-      () => service.remove(3, undefined, choice, key),
-      () => service.match(3, undefined, true, key),
-      () => service.content(11, [1], key),
-      () => service.removeAll(2, 'delete', key),
-    ];
-    for (const call of calls) await expect(call()).rejects.toMatchObject({ response: { errorCode: 'API_KEY_ROUTE_FORBIDDEN' } });
-    expect(books.verifyBookAccess).not.toHaveBeenCalled();
-    expect(texts.file).not.toHaveBeenCalled();
-    expect(jobs.request).not.toHaveBeenCalled();
-    expect(jobs.removeAll).not.toHaveBeenCalled();
-    expect(fixes.removeAll).not.toHaveBeenCalled();
-  });
-
-  it('still serves the same operations to a session', async () => {
-    const { service } = setup();
-    await expect(service.status(3, undefined, user())).resolves.toBeDefined();
+  it('checks the book as the key and answers it like a session', async () => {
+    const key = user({
+      isSuperuser: true,
+      credential: {
+        kind: 'api_key',
+        keyId: 5,
+        keyName: 'k',
+        audience: 'api',
+        fullAccess: true,
+        access: 'write',
+        libraryIds: null,
+        ownerIsSuperuser: true,
+      },
+    });
+    const { service, books } = setup();
+    await expect(service.status(3, undefined, key)).resolves.toBeDefined();
+    expect(books.verifyBookAccess).toHaveBeenCalledWith(3, key);
   });
 });

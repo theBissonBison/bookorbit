@@ -2230,7 +2230,7 @@
         "usernameLabel": "Brugernavn",
         "usernamePlaceholder": "f.eks. koreader",
         "password": "Adgangskode",
-        "passwordPlaceholder": "Min. 8 tegn",
+        "passwordPlaceholder": "Min. 6 tegn",
         "defaultSort": "Standard Sortering",
         "sortLabel": "Sortér",
         "creating": "Opretter...",
@@ -2948,7 +2948,7 @@
       "confirmPassword": "Bekræft adgangskode",
       "confirmNewPassword": "Bekræft ny adgangskode",
       "currentPassword": "Nuværende adgangskode",
-      "passwordHint": "Min. 8 tegn med store bogstaver, små bogstaver og et ciffer"
+      "passwordHint": "Min. 6 tegn"
     },
     "errors": {
       "generic": "Noget gik galt. Prøv venligst igen.",

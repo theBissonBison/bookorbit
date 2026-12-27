@@ -1,7 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Ip, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { AuditAction, AuditResource, BOOK_GENERATION_KINDS, Permission, type BookGenerationKind, type BookGenerationRun } from '@bookorbit/types';
 
-import { AllowApiKey, InteractiveOnly } from '../../common/decorators/api-key-policy.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ForbidPermission } from '../../common/decorators/forbid-permission.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
@@ -28,7 +27,6 @@ function present(run: BulkRunRow, kind: BookGenerationKind, titles?: Map<number,
 }
 
 @Controller('books/generation')
-@InteractiveOnly()
 @ForbidPermission(Permission.DemoRestricted)
 export class BookGenerationController {
   constructor(
@@ -39,7 +37,6 @@ export class BookGenerationController {
   ) {}
 
   @Post('read-aloud')
-  @AllowApiKey()
   @RequirePermission(Permission.LibraryGenerateReadAloud)
   @HttpCode(HttpStatus.ACCEPTED)
   async queueReadAlouds(@Body() dto: ReadAloudBatchDto, @CurrentUser() actor: RequestUser, @Ip() ip: string) {
@@ -97,7 +94,6 @@ export class BookGenerationController {
   }
 
   @Get(':runId')
-  @AllowApiKey()
   async result(@Param('runId', new ParseUUIDPipe({ version: '4' })) id: string, @CurrentUser() user: RequestUser) {
     const run = await this.runs.readable(id, user);
     const kind = BOOK_GENERATION_KINDS.find((entry) => entry === run.kind);

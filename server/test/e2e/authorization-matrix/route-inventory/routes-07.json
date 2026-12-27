@@ -23,7 +23,7 @@
     "isPublic": false,
     "allowDefault": false,
     "useGuards": [],
-    "apiKey": "interactive"
+    "apiKey": "full-access"
   },
   {
     "file": "server/src/modules/user/user.controller.ts",

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 
 import { CommonModule } from '../../common/common.module';
+import { ApiKeyModule } from '../api-key/api-key.module';
 import { AppAttestModule } from '../app-attest/app-attest.module';
 import { AuthModule } from '../auth/auth.module';
 import { BookAliasModule } from '../book-alias/book-alias.module';
@@ -20,6 +21,7 @@ import { WatchDownloadService } from './watch-download.service';
         signOptions: { algorithm: 'HS256' },
       }),
     }),
+    ApiKeyModule,
     AppAttestModule,
     AuthModule,
     BookAliasModule,

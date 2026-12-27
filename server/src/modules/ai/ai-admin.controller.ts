@@ -28,8 +28,8 @@ const PAID_REQUEST_THROTTLE = { default: { limit: 10, ttl: ONE_MINUTE_MS } };
 
 /**
  * The AI provider settings: connections with their keys, the slots features use, each feature's
- * switch and limits, the budget, and usage. A signed-in session only, since the connections hold
- * provider credentials.
+ * switch and limits, the budget, and usage. Closed to limited API keys, since the connections
+ * hold provider credentials.
  */
 @Controller('admin/ai')
 @RequirePermission(Permission.ManageAppSettings)

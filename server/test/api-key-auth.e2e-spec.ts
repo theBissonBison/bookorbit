@@ -131,7 +131,14 @@ describe('API key authentication (e2e)', () => {
       const created = await createKey(owner, { name: 'Backup script' });
 
       expect(created.token).toMatch(/^bok_[0-9A-Za-z]{49}$/);
-      expect(created.key).toMatchObject({ name: 'Backup script', access: 'read', admin: false, libraryIds: null, hint: created.token.slice(-4) });
+      expect(created.key).toMatchObject({
+        name: 'Backup script',
+        fullAccess: true,
+        admin: false,
+        libraryIds: null,
+        expiresAt: null,
+        hint: created.token.slice(-4),
+      });
 
       const [row] = await ctx.db.select().from(schema.apiKeys).where(eq(schema.apiKeys.id, created.key.id));
       expect(row.tokenHash).toBe(createHash('sha256').update(created.token).digest('hex'));
@@ -256,7 +263,35 @@ describe('API key authentication (e2e)', () => {
       expect(write.json()).toMatchObject({ errorCode: 'API_KEY_READ_ONLY' });
     });
 
-    it('keeps account and key management out of reach of any key', async () => {
+    it('lets a full access key do everything its owner can, as the owner changes', async () => {
+      const libraryId = await createLibrary();
+      const owner = await createUser({ permissions: [Permission.ApiKeys], libraries: [libraryId] });
+      const { token } = await createKey(owner, { name: 'Mobile app' });
+      const status = async (request: Parameters<typeof withKey>[1]) => (await withKey(token, request)).statusCode;
+
+      expect(await status({ method: 'POST', url: '/api/v1/collections', payload: { name: 'From a key', icon: 'FolderOpen' } })).toBe(201);
+      expect(await status({ method: 'PATCH', url: '/api/v1/users/me', payload: { name: 'Renamed by a key' } })).toBe(200);
+      expect(await status({ method: 'GET', url: '/api/v1/auth/sessions' })).toBe(200);
+      expect(await status({ method: 'POST', url: '/api/v1/api-keys', payload: { name: 'Child key' } })).toBe(201);
+
+      expect(await status({ method: 'GET', url: '/api/v1/audit-log' })).toBe(403);
+      await ctx.db.insert(schema.userPermissions).values({ userId: owner.id, permissionName: Permission.ViewAuditLog });
+      expect(await status({ method: 'GET', url: '/api/v1/audit-log' })).toBe(200);
+
+      const newPassword = 'simple';
+      const change = { method: 'POST', url: '/api/v1/auth/change-password', payload: { currentPassword: PASSWORD, newPassword } } as const;
+      expect(await status(change)).toBe(204);
+      expect(await status({ method: 'GET', url: '/api/v1/auth/me' })).toBe(200);
+      const login = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        payload: { username: owner.username, password: newPassword },
+        remoteAddress: nextAddress(),
+      });
+      expect(login.statusCode).toBe(200);
+    });
+
+    it('keeps account and key management out of reach of a limited key', async () => {
       const owner = await createUser({ permissions: [Permission.ApiKeys] });
       const { token } = await createKey(owner, { name: 'Writer', access: 'write' });
 
@@ -275,7 +310,7 @@ describe('API key authentication (e2e)', () => {
 
     it('acts with only the permissions the key was granted, and never more than its owner holds', async () => {
       const owner = await createUser({ permissions: [Permission.ApiKeys, Permission.ViewAuditLog] });
-      const plain = await createKey(owner, { name: 'Plain' });
+      const plain = await createKey(owner, { name: 'Plain', access: 'read' });
       const auditor = await createKey(owner, { name: 'Auditor', permissions: [Permission.ViewAuditLog] });
 
       expect((await withKey(plain.token, { method: 'GET', url: '/api/v1/audit-log' })).statusCode).toBe(403);
@@ -382,7 +417,7 @@ describe('API key authentication (e2e)', () => {
     it('gives administrator power only to a key that asks for it, and never with a library limit', async () => {
       const libraryId = await createLibrary();
       const admin = await createUser({ isSuperuser: true });
-      const plain = await createKey(admin, { name: 'Admin, plain' });
+      const plain = await createKey(admin, { name: 'Admin, plain', access: 'read' });
       const powerful = await createKey(admin, { name: 'Admin, full', admin: true, access: 'write' });
 
       expect((await withKey(plain.token, { method: 'GET', url: '/api/v1/auth/me' })).json()).toMatchObject({ isSuperuser: false });

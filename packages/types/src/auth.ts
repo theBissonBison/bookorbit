@@ -1,3 +1,6 @@
+/** The only rule for a new password, wherever one is set. */
+export const PASSWORD_MIN_LENGTH = 6;
+
 export const INVITATION_LIFETIMES_MINUTES = [15, 1440, 10080] as const;
 export type InvitationLifetimeMinutes = (typeof INVITATION_LIFETIMES_MINUTES)[number];
 
