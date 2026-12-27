@@ -70,8 +70,9 @@ corrected. After that opened ebooks and comics began to download by themselves t
 119 of 122 on Android 17. The rest were faults of the tests, which counted on no other book being stored, or tapped before the search had answered. Looking
 into them showed one small fault of the app: a book that came because it was opened stood last under "On this phone" by last read. With that corrected,
 the 66 tests that open, play, find or download a book ran again on both. Two more tests stumbled over what an earlier one had left behind. They were
-corrected and passed on both. The destructive groups last ran in full before the final corrections. What failed there is corrected and passed when
-repeated on Android 16.
+corrected and passed on both. The destructive groups ran in full on both with the released code, 76 tests each, and found
+no fault in the app. One test failed on both, because it counted on an opened audiobook not being on the phone. It now checks both cases and passes. On
+Android 16 the emulator went away in the test of odd screen sizes. That test and the four after it passed when repeated.
 
 Version 1.4.0: 103 of 105 tests on both. The other two showed faults that are corrected: a list did not go back to its first book after another
 order was chosen, and two buttons in the reading options had the same name. After that the 46 tests of the library, the reader and the new features

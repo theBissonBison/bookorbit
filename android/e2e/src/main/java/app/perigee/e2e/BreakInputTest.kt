@@ -71,10 +71,13 @@ class BreakInputTest : Harm() {
         org.junit.Assume.assumeTrue("Needs a build whose files can be reached", "app.perigee" !in Phone.shell("run-as ${Phone.app} ls cache"))
         fun playing() = Phone.shell("dumpsys media_session").substringAfter(Phone.app, "").contains(Regex("state=PLAYING|state=3"))
         fun until(what: String, there: () -> Boolean) { val end = android.os.SystemClock.uptimeMillis() + 20_000; while (!there()) { check(android.os.SystemClock.uptimeMillis() < end) { "$what never came" }; Thread.sleep(200) } }
+        // With its copy on the phone the book plays, whatever the server does.
+        Base.openPage("The Lighthouse Atlas"); Base.sound(); Phone.need("player-time", 20.0); until("Sound") { playing() }; until("Its download") { Phone.has("Downloaded") }; Phone.tap("Pause"); until("Silence") { !playing() }; Thread.sleep(1200); Phone.key(3); Thread.sleep(1500)
+        chaos("hang"); Phone.shell("run-as ${Phone.app} rm -rf cache/sound"); Phone.shell("am stop-app ${Phone.app}"); Thread.sleep(1500); Phone.shell("input keyevent 126"); until("Sound from the copy on the phone") { playing() && Phone.shell("dumpsys audio").contains(Regex("state:started")) }; Phone.shell("input keyevent 127")
         for (mode in listOf("hang", "status")) {
             chaos("pass"); Phone.stop(); Phone.open(); Phone.need("Downloads", 40.0); Base.openPage("The Lighthouse Atlas"); Base.sound(); Phone.need("player-time", 20.0); until("Sound") { playing() }
             Phone.tap("Pause"); until("Silence") { !playing() }; Thread.sleep(1200); Phone.key(3); Thread.sleep(1500)
-            chaos(mode); Phone.shell("run-as ${Phone.app} rm -rf cache/sound"); Phone.shell("am stop-app ${Phone.app}"); Thread.sleep(1500)
+            chaos(mode); Phone.shell("run-as ${Phone.app} rm -rf cache/sound files/books"); Phone.shell("am stop-app ${Phone.app}"); Thread.sleep(1500)
             check(Phone.shell("pidof ${Phone.app}").isBlank()) { "The app was still there" }
             Phone.shell("input keyevent 126"); Thread.sleep(1500); check("PlaybackService" in Phone.shell("dumpsys activity services ${Phone.app}")) { "The key did not reach the app" }
             Thread.sleep(40_000); crash()?.let { throw AssertionError("Ended with a book that can't be opened ($mode):\n$it") }; check(!playing()) { "It says it plays, but the server gives nothing ($mode)" }
