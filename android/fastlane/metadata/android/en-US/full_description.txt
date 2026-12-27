@@ -10,13 +10,15 @@ READ
 • Have a book read aloud
 
 LISTEN
-• Audiobooks with chapters, speed, bookmarks and a sleep timer
+• Audiobooks start within seconds, also on a weak connection
+• Chapters, speed, bookmarks and a sleep timer
 • Small steps back and forward, and by chapter
 • Android Auto: go on with your book, choose a chapter or start another one
 • Controls on the lock screen, in the notification and on your headphones
 
 WITHOUT A CONNECTION
-• Download books for the train or the plane
+• Books you open are downloaded by themselves on Wi-Fi
+• Download others yourself for the train or the plane
 • What you do offline is sent to your server later
 
 YOUR LIBRARY
