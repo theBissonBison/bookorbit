@@ -77,4 +77,15 @@ class WishesTest : Base() {
         for (n in listOf("Search in book", "Notes and highlights", "Bookmarks", "Timeline")) check(!Phone.has(n)) { "$n is still in the menu" }; Phone.save("reader-menu"); Phone.back(); Thread.sleep(500)
         contents("Contents"); for (n in listOf("Search", "Notebook", "Bookmarks", "Timeline")) check(Phone.has(n)) { "$n is missing behind the contents button" }; Phone.save("reader-contents"); for (n in listOf("Bookmarks", "Timeline", "Notebook", "Search")) { Phone.tap(n); Thread.sleep(700); noTrouble() }; Phone.tap("Done"); Phone.need("Close book", 5.0); Thread.sleep(500); Phone.tap("Close book"); Phone.need("book-title"); read("Field Notes on Tides"); show(); Phone.tap("Contents"); Phone.need("Pages"); Thread.sleep(500); noTrouble(); Phone.save("reader-pdf-contents")
     }
+    /** Whatever floats over a page keeps the taps that miss its buttons. */
+    @Test fun n_barsLetNothingThrough() {
+        allBooks(); val s = Phone.size(); val at = Phone.nodes().filter { it.id.startsWith("tab-") }.sortedBy { it.box.left }; check(at.size == 5) { "Tabs: ${at.map { it.id }}" }; val low = (at[0].box.bottom + s.y) / 2; check(low in at[0].box.bottom + 1 until s.y) { "No room below the tabs: ${at[0].box}, ${s.y}" }
+        val spots = (0..3).map { (at[it].box.right + at[it + 1].box.left) / 2 to at[it].box.centerY() } + (0..4).map { at[it].box.centerX() to low } + (at[0].box.left + 2 to at[0].box.top + 2)
+        for ((i, spot) in spots.withIndex()) {
+            allBooks(); Phone.tapAt(spot.first, spot.second); Thread.sleep(900); check(!Phone.has("book-title") && !Phone.has("Close book")) { "A tap at $spot opened the book behind the bar" }
+            val on = Phone.nodes().filter { it.id.startsWith("tab-") }.indexOfFirst { it.on }; val near = if (i < 4) listOf(i, i + 1) else if (i < 9) listOf(i - 4) else listOf(0); check(on in near) { "A tap at $spot opened tab $on, not one of $near" }
+        }
+        read("Harbour Lights"); show(); val title = Phone.need("reader-title").box; val page = page(); for (y in listOf(title.top - 4, title.bottom + 4)) { Phone.tapAt(title.centerX(), y); Thread.sleep(900); check(Phone.has("Close book")) { "A tap beside the title went to the page" } }; check(page() == page) { "The page turned" }
+        Phone.tapAt(s.x / 2, (s.y * .46).toInt()); check(Phone.gone("Close book", 5.0)) { "The controls do not hide any more" }
+    }
 }

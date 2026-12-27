@@ -517,6 +517,9 @@ fun TileToggle(title: String, state: String, icon: ImageVector, on: Boolean, mod
         if (onReset != null) Box(Modifier.size(28.dp).clip(Pill).clickable(onClickLabel = "Reset $title", onClick = onReset), Alignment.Center) { Ic(Lu.Undo2, "Reset $title", pal.accent, 15.dp) }
     }
 
+/** For what floats over a page. A tap that misses its buttons ends there, and does not reach what lies behind. */
+fun Modifier.solid(): Modifier = this.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+
 fun Modifier.quietClick(onClick: () -> Unit): Modifier = this.pointerInput(onClick) { detectTapGestures { onClick() } }
 
 /** Tap and press-and-hold on the same thing, such as a cover. */

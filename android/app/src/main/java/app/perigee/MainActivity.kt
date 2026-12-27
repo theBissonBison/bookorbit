@@ -23,6 +23,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
@@ -242,10 +244,13 @@ private fun SideBar(nav: Nav, mini: Boolean, modifier: Modifier) = Column(
     if (mini) SidePlayer { nav.player = true }
 }
 
+/** The whole bar belongs to its tabs: beside a button or below it, the nearest one opens. */
 @Composable
-private fun BottomBar(nav: Nav) = Row(
-    Modifier.fillMaxWidth().background(pal.card).border(androidx.compose.foundation.BorderStroke(.5.dp, pal.line.copy(alpha = .5f))).navigationBarsPadding().height(BAR).padding(horizontal = 4.dp),
-    Arrangement.SpaceEvenly, Alignment.CenterVertically,
-) {
-    Tab.entries.forEach { TabButton(it, nav, Modifier.weight(1f).widthIn(max = 120.dp)) }
+private fun BottomBar(nav: Nav) {
+    val turned = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl; val tabs = if (turned) Tab.entries.reversed() else Tab.entries
+    Row(
+        Modifier.fillMaxWidth().background(pal.card).pointerInput(nav, turned) { detectTapGestures { nav.select(tabs[(it.x * tabs.size / size.width).toInt().coerceIn(tabs.indices)]) } }
+            .border(androidx.compose.foundation.BorderStroke(.5.dp, pal.line.copy(alpha = .5f))).navigationBarsPadding().height(BAR).padding(horizontal = 4.dp),
+        Arrangement.SpaceEvenly, Alignment.CenterVertically,
+    ) { Tab.entries.forEach { TabButton(it, nav, Modifier.weight(1f).widthIn(max = 120.dp)) } }
 }

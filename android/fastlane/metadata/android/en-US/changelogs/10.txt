@@ -1,0 +1,7 @@
+- A tap between two tabs opens the nearest tab. Before, it could open the book behind the bar.
+- The same for the bars in the reader, messages and the bar for selected books: a tap beside a button no longer reaches the page behind.
+
+New in 1.4.1:
+- Audiobooks start within seconds, and books you open are downloaded by themselves on Wi-Fi.
+- Car: the library fills up by itself, and a chosen book starts.
+- Reader: one button for contents, search, notebook, bookmarks and timeline.

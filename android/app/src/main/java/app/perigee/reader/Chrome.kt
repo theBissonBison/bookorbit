@@ -153,7 +153,7 @@ fun zoneOf(x: Float, y: Float, choice: String, rtl: Boolean): Zone {
 
 /** The title opens the same as the contents button beside it, only larger to hit. */
 @Composable
-fun ReaderTop(title: String, sub: String?, onClose: () -> Unit, onTitle: () -> Unit, enabled: Boolean = true, actions: @Composable RowScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(pal.middle).border(androidx.compose.foundation.BorderStroke(.6.dp, pal.line)).statusBarsPadding().displayCutoutPadding()) {
+fun ReaderTop(title: String, sub: String?, onClose: () -> Unit, onTitle: () -> Unit, enabled: Boolean = true, actions: @Composable RowScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(pal.middle).solid().border(androidx.compose.foundation.BorderStroke(.6.dp, pal.line)).statusBarsPadding().displayCutoutPadding()) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Lu.X, "Close book", onClick = onClose)
         Row(Modifier.weight(1f).testTag("reader-title").clip(RoundedCornerShape(12.dp)).clickable(enabled, role = Role.Button, onClickLabel = "Contents", onClick = onTitle).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -166,7 +166,7 @@ fun ReaderTop(title: String, sub: String?, onClose: () -> Unit, onTitle: () -> U
 /** The rounded card that floats above the lower edge. */
 @Composable
 fun FloatingPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp), Alignment.Center) {
-    Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(pal.card).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }.padding(14.dp), content = content)
+    Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(pal.card).solid().padding(14.dp), content = content)
 }
 
 /** Room for the options. Less when the phone is held sideways, so some of the page stays in view. */

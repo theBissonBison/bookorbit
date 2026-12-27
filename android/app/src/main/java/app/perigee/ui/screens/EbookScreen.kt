@@ -253,7 +253,7 @@ private fun EbookPage(m: EbookModel) {
 }
 
 @Composable
-private fun Banner(text: String, action: String, onAction: () -> Unit, onDismiss: (() -> Unit)?) = Row(Modifier.fillMaxWidth().padding(10.dp).shadow(6.dp, CardShape).clip(CardShape).background(pal.card).border(1.dp, pal.line, CardShape).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Banner(text: String, action: String, onAction: () -> Unit, onDismiss: (() -> Unit)?) = Row(Modifier.fillMaxWidth().padding(10.dp).shadow(6.dp, CardShape).clip(CardShape).background(pal.card).solid().border(1.dp, pal.line, CardShape).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(text, Modifier.weight(1f).padding(vertical = 12.dp), style = T.small); TextBtn(action, onClick = onAction); if (onDismiss != null) IconBtn(Lu.X, "Dismiss", size = 17.dp, onClick = onDismiss)
 }
 
@@ -355,7 +355,7 @@ private fun NoteSheet(m: EbookModel, s: Selected?, h: Highlight?, onClose: () ->
 }
 
 @Composable
-private fun SearchPill(m: EbookModel, onList: () -> Unit, modifier: Modifier) = Row(modifier.navigationBarsPadding().padding(bottom = 18.dp).shadow(10.dp, Pill).clip(Pill).background(pal.card).border(1.dp, pal.line, Pill).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SearchPill(m: EbookModel, onList: () -> Unit, modifier: Modifier) = Row(modifier.navigationBarsPadding().padding(bottom = 18.dp).shadow(10.dp, Pill).clip(Pill).background(pal.card).solid().border(1.dp, pal.line, Pill).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
     IconBtn(Lu.ArrowUp, "Previous match", m.stepAt > 0) { m.step(m.stepAt - 1) }
     Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "All matches", onClick = onList).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Lu.Search, null, pal.text2, 16.dp); Text("  " + if (m.stepAt < 0) count(m.found.size, "match", "matches") else "${m.stepAt + 1} of ${m.found.size}", style = T.button) }
     IconBtn(Lu.ArrowDown, "Next match", m.stepAt < m.found.lastIndex) { m.step(m.stepAt + 1) }

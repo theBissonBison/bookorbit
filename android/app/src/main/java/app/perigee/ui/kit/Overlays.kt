@@ -275,7 +275,7 @@ fun ToastHost(modifier: Modifier = Modifier) {
     LaunchedEffect(toast) { if (toast != null) { delay(if (toast?.action != null) 6500 else 3200); visible = false } }
     AnimatedVisibility(visible, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
         val t = toast ?: return@AnimatedVisibility
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (pal.dark) lerpColor(pal.text, pal.card, .06f) else pal.text).semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, end = 6.dp).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (pal.dark) lerpColor(pal.text, pal.card, .06f) else pal.text).solid().semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, end = 6.dp).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(t.text, Modifier.weight(1f).padding(vertical = 12.dp), color = if (pal.pure && pal.dark) pal.onAccent else if (pal.dark) Color(0xFF1A1712) else pal.sheet)
             if (t.action != null) TextBtn(t.action, color = if (pal.dark) lerpColor(pal.accent, Color.Black, .55f) else lerpColor(pal.accent, Color.White, .55f)) { visible = false; t.run?.invoke() }
         }

@@ -64,6 +64,12 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 
 Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well.
 
+Version 1.4.2: a tap between two tabs, or just below one, went through the tab bar and opened the book that lay behind it. The bar only had a background,
+which takes no touches. The same held for the other bars that float over a page. A new test taps beside every tab and beside the title in the reader. It
+fails with 1.4.1 and passes with 1.4.2, on both systems. The full run passed 123 of 123 tests on Android 16 and 122 of 123 on Android 17. The one that
+failed was the new test itself: Android 17 leaves less room below the tabs, so it tapped just off the screen. With that corrected it
+passed on both. The destructive groups that tap and type at random passed as well, 23 of 23 on each.
+
 Version 1.4.1: the first full run found two faults in the new code for streaming, before anybody had it. Of shorter m4b books with chapters only the
 index was fetched ahead, so they did not go on without a connection, and a download could be lost to a power cut (see the destructive tests). Both are
 corrected. After that opened ebooks and comics began to download by themselves too, and everything ran again: 120 of 122 tests passed on Android 16 and

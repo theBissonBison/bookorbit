@@ -376,7 +376,7 @@ private fun SelectPage(shelf: Shelf, books: List<Book>) {
             } }
         }
         var status by remember { mutableStateOf(false) }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomRoom.current + 12.dp, start = 16.dp, end = 16.dp).clip(Pill).background(pal.quiet).border(1.dp, pal.line, Pill).padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomRoom.current + 12.dp, start = 16.dp, end = 16.dp).clip(Pill).background(pal.quiet).solid().border(1.dp, pal.line, Pill).padding(horizontal = 8.dp, vertical = 4.dp)) {
             val on = picked.isNotEmpty()
             TextBtn("Offline", icon = Lu.Download, enabled = on, color = pal.text) { Downloads.add(chosen); shelf.picked = null }
             TextBtn("Collection", icon = Lu.FolderPlus, enabled = on, color = pal.text) { Ask.collections = picked.toList() }
