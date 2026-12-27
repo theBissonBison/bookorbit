@@ -175,8 +175,10 @@ object Prefs {
 
     // Transfers
     val downloadMobile by lazy { flag("downloadMobile", false) }
-    val autoDownload by lazy { flag("autoDownload", false) }
-    val autoAudio by lazy { flag("autoAudio", false) }
+    /** On by itself since 1.4.1. Somebody who switched it off keeps it off. */
+    val autoDownload by lazy { flag("autoDownload", true) }
+    /** On by itself, unless "Include audiobooks" of the versions before was switched off on purpose. */
+    val keepHeard by lazy { flag("keepHeard", store.getBoolean("autoAudio", true)) }
     val autoRemove by lazy { flag("autoRemove", false) }
     /** Keep the books being read, and the next hours of audiobooks, on the phone so they open at once. */
     val getReady by lazy { flag("getReady", true) }

@@ -25,6 +25,11 @@ object Phone {
 
     fun shell(command: String): String = hands.executeShellCommand(command).let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText() }
 
+    /** Several commands in the shell's own language, inside the app's folder. [shell] cuts at every space and knows no quotes, so they travel as one word. */
+    fun inside(commands: String): String = shell("run-as $app sh -c echo\${IFS}${android.util.Base64.encodeToString("exec 2>&1; $commands".toByteArray(), android.util.Base64.NO_WRAP)}|base64\${IFS}-d|sh").trim()
+    /** Spoils files of the app, and makes sure that it happened. */
+    fun spoil(find: String, harm: String) { val said = inside("n=0; for f in \$(find $find -type f 2>/dev/null); do $harm; n=\$((n+1)); done; echo spoiled \$n"); check(Regex("spoiled [1-9]\\d*").containsMatchIn(said)) { "Nothing was spoiled: $said" } }
+
     /** Everything that can be seen, front window first. The text inside a book is left out unless [deep]. */
     fun nodes(deep: Boolean = false): List<Node> {
         // Android remembers old answers. Without this a screen that changed can look as it did before.
@@ -89,6 +94,7 @@ object Phone {
     fun enter() = key(66)
 
     fun picture(): Bitmap = hands.takeScreenshot()
+    fun write(name: String, text: String) = File(test.context.getExternalFilesDir(null), name).writeText(text)
     fun save(name: String) { File(test.context.getExternalFilesDir(null), "$name.png").outputStream().use { picture().compress(Bitmap.CompressFormat.PNG, 100, it) } }
 
     fun open(vararg extra: Pair<String, String>, clear: Boolean = false) { shell("settings put secure immersive_mode_confirmations confirmed"); if (clear) { shell("pm clear $app"); shell("pm grant $app android.permission.POST_NOTIFICATIONS"); shell("pm grant $app android.permission.CAMERA") }; val i = Intent(Intent.ACTION_MAIN).setClassName(app, "app.perigee.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); extra.forEach { i.putExtra(it.first, it.second) }; test.context.startActivity(i) }

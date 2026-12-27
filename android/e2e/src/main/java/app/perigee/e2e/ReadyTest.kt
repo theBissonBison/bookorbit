@@ -55,7 +55,7 @@ class ReadyTest : Harm() {
         val other = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("readerKey"); org.junit.Assume.assumeTrue(other != null); started(book, 30.0); fresh(); eventually("Home with books", 20) { books() }; Thread.sleep(6000)
         corner(4); Phone.tap("Robin"); Phone.reach("Sign out"); Phone.tap("Sign out"); Phone.need("Sign out?"); Thread.sleep(700); Phone.tap("Sign out"); Phone.need("Server address", 20.0)
         if (Phone.app.endsWith(".debug")) { val left = Phone.shell("run-as ${Phone.app} find cache/reading cache/sound cache/pages cache/covers -type f -size +1k").lines().filter { it.startsWith("cache/") && "journal" !in it }; check(left.isEmpty()) { "Files of the first account are still there: $left" } }
-        Phone.fill("books.example.com", address); Phone.enter(); Phone.fill("bok_…", other!!); Phone.enter(); val until = System.currentTimeMillis() + 12_000; var sam = false
+        Base.typeIn(address, other!!); val until = System.currentTimeMillis() + 12_000; var sam = false
         while (System.currentTimeMillis() < until) { val l = Phone.nodes(); check(l.none { "Robin" in it.text } && l.none { "30% complete" in it.text }) { "The first account shows: ${Phone.names()}" }; if (l.any { it.label == "Home screen settings" } && l.none { it.label == "Loading" }) sam = true }
         Phone.shell("pm clear ${Phone.app}"); ready = false; check(sam) { "Sam did not get in" }
     }
@@ -78,6 +78,6 @@ class ReadyTest : Harm() {
         fun fromHome(title: String) { corner(0); Thread.sleep(500); Phone.up(); val n = eventually("$title on Home", 20) { Phone.nodes().firstOrNull { it.label == title && it.box.centerY() in (Phone.size().y / 2)..(Phone.size().y * .84).toInt() } ?: run { Phone.down(.2); null } }; Phone.tapAt(n.box.centerX(), n.box.centerY()); Phone.need("book-title", 20.0) }
         fun open(title: String) { Base.openPage(title); tapRead() }
         fun playing() = Phone.shell("dumpsys media_session").substringAfter(Phone.app, "").contains(Regex("state=PLAYING|state=3"))
-        fun signIn() { Phone.open(clear = true); Phone.need("Server address", 40.0); Phone.fill("books.example.com", address); Phone.enter(); Phone.fill("bok_…", Server.key); Phone.enter(); Phone.need("Downloads", 30.0); ready = true }
+        fun signIn() { Phone.open(clear = true); Phone.need("Server address", 40.0); Base.typeIn(address, Server.key); Phone.need("Downloads", 30.0); ready = true }
     }
 }

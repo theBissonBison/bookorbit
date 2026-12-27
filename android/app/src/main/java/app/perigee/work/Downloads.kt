@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.content.Context
 import android.os.StatFs
+import android.os.SystemClock
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -11,6 +12,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.perigee.audio.Player
 import app.perigee.core.AppScope
 import app.perigee.core.Bus
 import app.perigee.core.Db
@@ -46,12 +48,14 @@ import app.perigee.net.ApiError
 import app.perigee.net.Offline
 import app.perigee.net.Session
 import app.perigee.net.errorOf
+import app.perigee.reader.BookFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -107,18 +111,18 @@ object Downloads {
     /** The stored copy of a file, or null when it is not complete on this phone. */
     fun file(book: Int, file: Int): File? = parts(book, file)?.singleOrNull()
 
-    /** The stored parts in order: one for a normal file, one per page for a comic the server takes apart. */
-    fun parts(book: Int, file: Int): List<File>? {
-        val rows = Db.it.readableDatabase.rows("SELECT path, done FROM download_files WHERE book = $book AND file = $file ORDER BY part") { File(str("path")!!) to (num("done") == 1) }
-        return if (rows.isEmpty() || rows.any { !it.second || !it.first.exists() }) null else rows.map { it.first }
-    }
+    private class Part(val file: File, val done: Boolean, val length: Long) { val whole: Boolean get() = done && file.length() == length && length > 0 }
+    private fun noted(book: Int, file: Int) = Db.it.readableDatabase.rows("SELECT path, done, have FROM download_files WHERE book = $book AND file = $file ORDER BY part") { Part(File(str("path")!!), num("done") == 1, lng("have")) }
+
+    /** The stored parts in order: one for a normal file, one per page for a comic the server takes apart. Null when one is not as long as it was. */
+    fun parts(book: Int, file: Int): List<File>? = noted(book, file).takeIf { l -> l.isNotEmpty() && l.all { it.whole } }?.map { it.file }
 
     /** A stored file turned out damaged, or was removed behind the app's back. It is fetched once more. */
     suspend fun spoiled(book: Int, file: Int) = withContext(Dispatchers.IO) {
-        val rows = Db.it.readableDatabase.rows("SELECT path, done FROM download_files WHERE book = $book AND file = $file") { File(str("path")!!) to (num("done") == 1) }
-        if (rows.isEmpty() || rows.any { !it.second }) return@withContext
-        rows.forEach { it.first.delete() }
-        Db.it.writableDatabase.update("download_files", values("have" to 0, "done" to 0, "etag" to null), "book = $book AND file = $file", null)
+        val parts = noted(book, file)
+        if (parts.isEmpty() || parts.any { !it.done }) return@withContext
+        // Of a comic in many parts, only those that are wrong.
+        for (p in parts.filter { !it.whole }.ifEmpty { parts }) { p.file.delete(); Db.it.writableDatabase.update("download_files", values("have" to 0, "done" to 0, "etag" to null), "path = ?", arrayOf(p.file.path)) }
         set(book, "queued"); reload(); schedule(true)
     }
 
@@ -131,9 +135,10 @@ object Downloads {
             withContext(Dispatchers.IO) {
                 for (b in fresh) {
                     val old = of(b.id)
+                    if (!auto) Db.put("streamed:${b.id}", null)
                     Db.it.writableDatabase.insertWithOnConflict(
                         "downloads", null,
-                        values("book" to b.id, "title" to b.title, "author" to b.author, "kind" to b.primary?.kind?.name, "format" to b.format, "size" to b.size, "state" to "queued", "auto" to (auto && old?.auto != false), "card" to b.raw.toString(), "detail" to only?.joinToString(","), "added" to System.currentTimeMillis()),
+                        values("book" to b.id, "title" to b.title, "author" to b.author, "kind" to b.primary?.kind?.name, "format" to b.format, "size" to b.size, "state" to "queued", "auto" to (auto && old?.auto != false), "card" to b.raw.toString(), "detail" to only?.joinToString(","), "added" to System.currentTimeMillis(), "opened" to if (quiet) System.currentTimeMillis() else old?.opened),
                         android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
                     )
                 }
@@ -148,10 +153,12 @@ object Downloads {
 
     fun retry(book: Int) { AppScope.launch { set(book, "queued"); reload(); schedule(true) } }
 
-    fun remove(books: Collection<Int>) {
+    /** @param byHand somebody does not want this book on the phone, so it does not come back by itself */
+    fun remove(books: Collection<Int>, byHand: Boolean = true) {
         AppScope.launch {
             withContext(Dispatchers.IO) {
                 for (b in books) {
+                    if (byHand) Db.put("streamed:$b", "1")
                     Db.it.writableDatabase.delete("downloads", "book = $b", null)
                     Db.it.writableDatabase.delete("download_files", "book = $b", null)
                     live.remove(b)
@@ -180,19 +187,26 @@ object Downloads {
 
     fun freeSpace(): Pair<Long, Long> = StatFs(context.filesDir.path).let { it.availableBytes to it.totalBytes }
 
-    /** Called when a book opens. Stores it by itself when the user asked for that. */
-    fun opened(book: Book) {
+    /**
+     * Called when a book opens. It is read or heard from the server at once, and comes to the phone behind that, unless its download was
+     * removed by hand.
+     *
+     * @param file what is read, or null when the book is heard
+     */
+    fun opened(book: Book, file: BookFile? = null) {
         AppScope.launch {
-            if (of(book.id) != null) { withContext(Dispatchers.IO) { Db.it.writableDatabase.update("downloads", values("opened" to System.currentTimeMillis()), "book = ${book.id}", null) }; reload() }
-            else if (Prefs.autoDownload.value && Session.can("library_download") && book.id > 0) {
-                val audio = book.primary?.kind == Kind.Audio
-                if (!audio || Prefs.autoAudio.value) add(listOf(book), setOfNotNull(if (audio) null else book.readable?.id).ifEmpty { null }, auto = true, quiet = true)
-            }
+            // The reader goes first. What it fetches is what the download needs.
+            if (file != null) delay(1500)
+            val wanted = file?.let { setOf(it.id) } ?: book.files.filter { it.kind == Kind.Audio && it.content }.map { it.id }.toSet()
+            val old = of(book.id); val have = old?.files.orEmpty()
+            val wish = (if (file == null) Prefs.keepHeard else Prefs.autoDownload).value && book.id > 0 && wanted.isNotEmpty() && Session.can("library_download")
+            if (wish && (!have.containsAll(wanted) || old?.state == "failed") && old?.state !in ACTIVE && withContext(Dispatchers.IO) { Db.get("streamed:${book.id}") } == null) return@launch add(listOf(book), have + wanted, auto = true, quiet = true)
+            if (old != null) { withContext(Dispatchers.IO) { Db.it.writableDatabase.update("downloads", values("opened" to System.currentTimeMillis()), "book = ${book.id}", null) }; reload() }
         }
     }
 
     /** Only books that were stored by themselves are removed when finished, never ones the user chose. */
-    fun finished(book: Int) { if (Prefs.autoRemove.value && of(book)?.auto == true) remove(listOf(book)) }
+    fun finished(book: Int) { if (Prefs.autoRemove.value && of(book)?.auto == true) remove(listOf(book), byHand = false) }
 
     /** Keeps the stored card's progress and status current, so Downloads can sort by them without a connection. */
     fun note(book: Book) {
@@ -227,9 +241,11 @@ object Downloads {
             plan(dl)
             reload()
             val need = all.value[dl.id]?.let { it.size - it.have } ?: 0
+            // What nobody asked for must not fill the phone.
+            if (dl.auto && need + 2_000_000_000 > freeSpace().first) return remove(listOf(dl.id), byHand = false)
             if (need + 50_000_000 > freeSpace().first) throw IOException("Not enough free space: ${bytes(need)} needed, ${bytes(freeSpace().first)} free")
-            val rows = withContext(Dispatchers.IO) { Db.it.readableDatabase.rows("SELECT rowid r, * FROM download_files WHERE book = ${dl.id} AND done = 0 ORDER BY file, part") { arrayOf<Any?>(lng("r"), str("url"), str("path"), lng("have"), str("etag"), lng("size")) } }
-            for (r in rows) fetch(dl, r[0] as Long, r[1] as String, File(r[2] as String), r[3] as Long, r[4] as String?, worker)
+            val rows = withContext(Dispatchers.IO) { Db.it.readableDatabase.rows("SELECT rowid r, * FROM download_files WHERE book = ${dl.id} AND done = 0 ORDER BY file, part") { arrayOf<Any?>(lng("r"), str("url"), str("path"), lng("have"), str("etag"), lng("size"), num("file")) } }
+            for (r in rows) fetch(dl, r[0] as Long, r[1] as String, File(r[2] as String), r[3] as Long, r[4] as String?, worker, (r[5] as? Long) ?: 0, r[6] as Int)
             extras(dl.id)
             set(dl.id, "done")
             live.remove(dl.id)
@@ -270,45 +286,77 @@ object Downloads {
         Db.it.writableDatabase.insertWithOnConflict("download_files", null, values("book" to book, "file" to f.id, "part" to part, "name" to (f.name ?: "${f.id}.${f.format}"), "format" to f.format, "url" to url, "path" to path.path, "size" to size), android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
     }
 
-    private suspend fun fetch(dl: Dl, row: Long, url: String, to: File, saved: Long, etag: String?, worker: DownloadWorker) = withContext(Dispatchers.IO) {
-        var have = if (to.exists() && saved > 0) to.length() else 0L
-        val request = Api.request("GET", url).apply { if (have > 0 && etag != null) { header("Range", "bytes=$have-"); header("If-Range", etag) } else have = 0 }.build()
-        Api.send(request).use { r ->
-            if (r.code == 416) { to.delete(); throw IOException("The file changed on the server. Try again.") }
-            if (!r.isSuccessful) throw errorOf(r.code, r.body.string())
-            // 200 instead of 206 means the server's copy changed, so start again.
-            if (r.code != 206) have = 0
-            val total = have + r.body.contentLength().coerceAtLeast(0)
-            val tag = r.header("ETag")
-            Db.it.writableDatabase.update("download_files", values("etag" to tag, "have" to have, *(if (total > have) arrayOf("size" to total) else emptyArray())), "rowid = $row", null)
-            var written = 0L
-            try {
-                FileOutputStream(to, have > 0).use { out ->
-                    val source = r.body.byteStream()
-                    val buffer = ByteArray(1 shl 17)
-                    var tick = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = try { source.read(buffer) } catch (e: IOException) { throw Offline(e) }
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        written += n
-                        live.merge(dl.id, n.toLong(), Long::plus) ?: Unit
-                        if (System.currentTimeMillis() - tick > 400) {
-                            tick = System.currentTimeMillis()
-                            if (of(dl.id) == null) throw CancellationException("removed")
-                            live[dl.id] = Db.it.readableDatabase.rows("SELECT sum(have) FROM download_files WHERE book = ${dl.id}") { getLong(0) }.first() + written
-                            show(worker)
+    private suspend fun fetch(dl: Dl, row: Long, url: String, to: File, saved: Long, etag: String?, worker: DownloadWorker, size: Long, file: Int) {
+        // Everything had arrived when the app was stopped, and only the note of it is missing.
+        if (saved > 0 && etag != null && size > 0 && withContext(Dispatchers.IO) { to.length() } == size) return withContext(Dispatchers.IO) { Db.it.writableDatabase.update("download_files", values("have" to size, "done" to 1), "rowid = $row", null) }
+        // What was fetched for reading is the same file, so it does not come twice.
+        if (saved == 0L) of(dl.id)?.book?.let { b -> b.files.find { it.id == file }?.let { BookFiles.kept(b, it, dl.auto) } }?.let { kept ->
+            val n = withContext(Dispatchers.IO) { FileOutputStream(to).use { out -> kept.inputStream().use { it.copyTo(out, 1 shl 17) }; out.fd.sync() }; to.length() }
+            if (n == kept.length()) return withContext(Dispatchers.IO) { Db.it.writableDatabase.update("download_files", values("have" to n, "size" to n, "done" to 1), "rowid = $row", null) }
+        }
+        // The server has another file now than the one that was begun.
+        if (!receive(dl, row, url, to, saved, etag, worker)) { withContext(Dispatchers.IO) { to.delete() }; if (!receive(dl, row, url, to, 0, null, worker)) throw IOException("The file changed on the server. Try again.") }
+    }
+
+    /**
+     * In pieces, so that the line is free again soon when something more urgent comes up. A piece is as large as a few seconds allow.
+     *
+     * @return false when the server can't go on from where the file was left
+     */
+    private suspend fun receive(dl: Dl, row: Long, url: String, to: File, saved: Long, etag: String?, worker: DownloadWorker): Boolean = withContext(Dispatchers.IO) {
+        var have = if (to.exists() && saved > 0 && etag != null) to.length() else 0L
+        var tag = if (have > 0) etag else null; var piece = 512L shl 10; var whole = false; var tick = 0L
+        while (true) {
+            // The book that plays comes first. What nobody asked for also waits for every page and picture, though not for ever.
+            var stood = 0
+            while (Player.hungry || dl.auto && stood < 150 && (Api.busy || BookFiles.wanted)) { currentCoroutineContext().ensureActive(); delay(200); stood++ }
+            val begun = SystemClock.elapsedRealtime()
+            val request = Api.request("GET", url).apply { if (!whole) header("Range", "bytes=$have-${have + piece - 1}") }.build()
+            val done = Api.send(request, if (dl.auto) Api.quiet else null).use { r ->
+                // An empty file has no first piece.
+                if (r.code == 416) { if (have > 0) return@withContext false; whole = true; return@use false }
+                if (!r.isSuccessful) throw errorOf(r.code, r.body.string())
+                val part = r.code == 206; val now = r.header("ETag")
+                if (part && have > 0 && now != tag) return@withContext false
+                if (!part) have = 0
+                tag = now
+                val total = if (part) r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: 0 else r.body.contentLength().coerceAtLeast(0)
+                Db.it.writableDatabase.update("download_files", values("etag" to tag, "have" to have, *(if (total > have) arrayOf("size" to total) else emptyArray())), "rowid = $row", null)
+                var written = 0L
+                try {
+                    FileOutputStream(to, have > 0).use { out ->
+                        val source = r.body.byteStream()
+                        val buffer = ByteArray(1 shl 17)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = try { source.read(buffer) } catch (e: IOException) { throw Offline(e) }
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            written += n
+                            live.merge(dl.id, n.toLong(), Long::plus) ?: Unit
+                            if (System.currentTimeMillis() - tick > 400) {
+                                tick = System.currentTimeMillis()
+                                if (of(dl.id) == null) throw CancellationException("removed")
+                                live[dl.id] = Db.it.readableDatabase.rows("SELECT sum(have) FROM download_files WHERE book = ${dl.id}") { getLong(0) }.first() + written
+                                show(worker)
+                            }
                         }
+                        // What is noted as here must be here, also when the battery dies in the next second.
+                        out.fd.sync()
                     }
+                } finally {
+                    have = to.length(); Db.it.writableDatabase.update("download_files", values("have" to have), "rowid = $row", null)
                 }
-            } finally {
-                Db.it.writableDatabase.update("download_files", values("have" to to.length()), "rowid = $row", null)
+                if (part && total <= 0) throw IOException("The server does not say how long the file is")
+                !part || have >= total || written == 0L && throw Offline(IOException("An empty piece"))
             }
             if (of(dl.id) == null) { to.delete(); throw CancellationException("removed") }
-            Db.it.writableDatabase.update("download_files", values("have" to to.length(), "size" to to.length(), "done" to 1), "rowid = $row", null)
-            live.remove(dl.id)
+            if (done) break
+            val took = SystemClock.elapsedRealtime() - begun; val long = if (dl.auto) 700 else 1500; piece = (if (took < long) piece * 2 else if (took > long * 3) piece / 2 else piece).coerceIn(128L shl 10, 8L shl 20)
         }
+        Db.it.writableDatabase.update("download_files", values("have" to to.length(), "size" to to.length(), "done" to 1), "rowid = $row", null)
+        live.remove(dl.id)
+        true
     }
 
     private suspend fun show(worker: DownloadWorker) {

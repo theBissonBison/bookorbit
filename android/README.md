@@ -91,7 +91,7 @@ Android Auto hides apps that did not come from the Play Store until you allow th
 |---|---|
 | **Listen** | Goes on with a book at the top, and starts a new one further down |
 | **Chapters** | The current chapter first, then the next ones, then the earlier ones |
-| **Library** | By author, by series, or all titles |
+| **Library** | By author, by series, or all titles. Without a connection it shows the audiobooks this phone knows, and fills up by itself once your server answers |
 | **Downloads** | Audiobooks on this phone, which play without a signal |
 | Play | Goes on with the last book, however long ago you stopped it |
 | Buttons beside play | Back and forward by the times set under Player settings, and the chapter before and after |
@@ -144,6 +144,8 @@ release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary ta
 | Requests | Find, request, approve, choose a release or a magnet link, follow the download, review what arrived |
 | Uploads | Several files with title and cover read on the phone, sent in pieces and resumed after a break |
 | Speed | Opens with what it showed last, without waiting for the server. Books and audiobooks you are in the middle of are fetched ahead over Wi-Fi, so they open at once. Switch and space used under Settings > Downloads |
+| Audiobooks from the server | They start within seconds, also on a weak connection. A book you start is downloaded behind that over Wi-Fi, and the copy on the phone takes over. Switch it off under Settings > Downloads |
+| Books you open | They come to the phone by themselves over Wi-Fi, behind the reading. A download you remove stays away. Switch it off under Settings > Downloads |
 | Offline | Downloads by hand or automatically. Places, highlights, notes, ratings and status changes made offline are sent later |
 | Looks | 20 sets of colours including **Nord**, light and dark, wallpaper colours, seven app icons, nine drawn covers |
 
@@ -231,11 +233,13 @@ address with `-e server`, test the release build with `-e app app.perigee.reader
 | `ReadTest` | Exact places, highlights, bookmarks, search, contents, themes, the end page, fast page turning, a reset from elsewhere |
 | `FoundByUseTest` | Faults that came up in daily use: read or heard, the back key, the filter for languages, the menu of the large cover |
 | `ListenTest` | Playing, headset buttons, other apps in front, chapters, books of several files, the mini player, reading aloud, narration |
+| `CarTest` | The car's library with a slow, silent or missing server, a connection that comes back, a download that finishes. Each list fills up without being asked for again |
+| `StreamTest` | A book of 321 MB on a line of one megabit: it starts within seconds, a choice in the car answers at once, the sound never stops for the download, and the copy takes over. An opened ebook is fetched once and stays. Needs the books of `big_books.py` |
 | `OfflineTest` | Downloading, reading and changing things without a connection, and the sync afterwards |
 | `SendingTest` | A file shared from another app reaches the library, and a request runs from search to delivery |
 | `ScannerTest` | A shelf, a cover and a printed page are recognised from photos, and the camera takes one |
 | `ReadyTest` | Home shows its books although the server is silent, a book and an audiobook in progress open without a connection and without a download, a place from another device is found late, nothing large over mobile data, Wiktionary and Wikipedia |
-| `WishesTest` | What the owner asked for in 1.4.0: the sky in the cover's colour, covers of one height, tabs that stay, the word wall, options for all books or one, the small player, the side bar, no goals, matte icons |
+| `WishesTest` | What the owner asked for since 1.4.0: the sky in the cover's colour, covers of one height, tabs that stay, the word wall, options for all books or one, the small player, the side bar, no goals, matte icons, one contents button in the reader |
 | `MoreTest` | The menu on covers, several books at once, sorting, Up Next, the sleep timer, notes, the word wall, automatic downloads, widget |
 | `PagesTest` | Every other page opens with content and without an error, and Nord shows only its own colours |
 | `TrafficTest` | The phone's firewall counts what the app sends: everything to the server, nothing to anywhere else |

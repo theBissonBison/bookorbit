@@ -134,6 +134,23 @@ The dark side starts one step below nord0. On nord0 itself, text on a card reach
 A book can be an ebook and an audiobook at once. "Continue" goes on the way it was used last: `Prefs.ways` keeps that for each such book, set when it is opened
 here (`used`) and by Home, whose rows tell which books are only read or only heard elsewhere (`learnWays`). `Book.heard` is the answer everything asks for.
 
+## Audiobooks from the server
+
+A long m4b file lists the size of every frame of sound, 1.6 to 16 MB for real books, mostly at the end of the file. Media3 wants all of it before
+the first word, which takes minutes on a thin line. The server keeps its files as they are, so the app reads them differently.
+
+| Part | Where | Why it is so |
+|---|---|---|
+| The index is left where it is, and only the few kilobytes for the place that is played are read | `audio/LongM4b.kt` | The first sound needs about 50 KB. Only for plain AAC with a long index, everything else is left to Media3 |
+| Files are asked for in pieces, small ones first | `audio/Bites.kt` | What a server has sent ahead arrives before the next answer, so a jump would wait for it |
+| Work done ahead reads a book with the same reader | `Sound.fetch` | So exactly what the player will ask for is kept |
+| A book that is started comes to the phone by itself, over Wi-Fi unless mobile data is allowed | `Downloads.opened` | Not if its download was removed by hand, and only while 2 GB stay free |
+| The file fetched for reading becomes the download | `BookFiles.kept` | Nothing comes twice. A comic, whose pages come one by one, is fetched behind them |
+| What nobody asked for waits for every page and picture | `Downloads.receive` | At most half a minute for each piece, so that it does arrive |
+| Everything else waits while the player wants more | `Player.hungry` | The sound never stops for a download. Downloads come in pieces too, so the line is free again within seconds |
+| The downloaded copy takes over at a pause or when a chapter begins | `Player.toLocal` | The exchange takes a moment, and nobody hears it there |
+| A chosen book shows as loading at once | `BookFace.picked` | A car gives up on a choice that shows nothing for a few seconds |
+
 ## In the car
 
 Android Auto and Android Automotive draw the screens. The app only hands over lists, a player and pictures, all from `PlaybackService`.
@@ -145,6 +162,8 @@ Android Auto and Android Automotive draw the screens. The app only hands over li
 | Chapters as the player's list | `BookFace.items` | The car shows them beside the player, and the bar covers one chapter |
 | The current chapter comes first in Chapters | `Shelf.chapters` | Nobody should scroll for it while driving |
 | Covers through `CoverProvider` | `system/CoverProvider.kt` | The car can't ask the server. Each address is opened only to the app that was given the list. Covers are made square with the whole cover in it, because a car cuts off the rest |
+| Lists that are never just empty | `Shelf.known`, `Shelf.all`, `Ahead` | The list of audiobooks is fetched ahead, because the connection may be gone once somebody drives. Without any answer the car shows the books stored here and those seen in the app's own lists, and a row that tries again |
+| Lists that change by themselves | `PlaybackService.changed`, `androidx/media3/session/CarLists.kt` | A late answer, a new connection or a finished download reaches the car without a touch. Media3 tells only one of the two kinds of clients, so the other kind is told through its own package |
 | "Play" without a book | `Shelf.last` | The last book on this phone, also when its small player was closed, or else the newest one the server knows |
 
 A book chosen in the car silences the one before at once, and is shown as loading until it is there. Errors are sent to the car's screen as well.

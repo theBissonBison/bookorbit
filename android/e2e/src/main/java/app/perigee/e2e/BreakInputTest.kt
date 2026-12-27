@@ -12,7 +12,7 @@ class BreakInputTest : Harm() {
 
     @Test fun a_searchEverywhere() { corner(3); hostile("Search", { if (!soft("Books, authors and series", 3.0)) { corner(3); Phone.tap("Books, authors and series") } }) }
     @Test fun b_searchInTheLibrary() { corner(1); Thread.sleep(700); Phone.tap("Search here"); hostile("Library search", { val f = Phone.nodes().first { it.editable }; Phone.tapAt(f.box.centerX(), f.box.centerY()) }) }
-    @Test fun c_searchInABook() { Base.read("Amber Road"); Base.menu("Search in book"); Thread.sleep(700); hostile("Search in a book", { val f = Phone.nodes().first { it.editable }; Phone.tapAt(f.box.centerX(), f.box.centerY()) }) }
+    @Test fun c_searchInABook() { Base.read("Amber Road"); Base.contents("Search"); Thread.sleep(700); hostile("Search in a book", { val f = Phone.nodes().first { it.editable }; Phone.tapAt(f.box.centerX(), f.box.centerY()) }) }
     @Test fun d_signInFields() {
         Phone.open(clear = true); ready = false; Phone.need("Server address", 40.0)
         hostile("The address", { val f = Phone.nodes().firstOrNull { it.editable } ?: run { soft("Change", 1.0); Phone.nodes().first { it.editable } }; Phone.tapAt(f.box.centerX(), f.box.centerY()) }, { Phone.enter(); Thread.sleep(700) })
@@ -55,14 +55,15 @@ class BreakInputTest : Harm() {
     /** Android waits half a minute for the notification of a service that was started to play, and then ends the app. */
     @Test fun o_playWithNothingToGoOnWith() {
         val other = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("readerKey"); org.junit.Assume.assumeTrue(other != null)
-        Phone.open(clear = true); ready = false; Phone.need("Server address", 40.0); Phone.fill("books.example.com", address); Phone.enter(); Phone.fill("bok_…", other!!); Phone.enter(); Phone.need("Downloads", 30.0); Thread.sleep(2500)
+        Phone.open(clear = true); ready = false; Phone.need("Server address", 40.0); Base.typeIn(address, other!!); Phone.need("Downloads", 30.0); Thread.sleep(2500)
         // Android hands the key to the app that made sound last. A voice did, and no audiobook was ever heard.
         Base.read("Amber Road"); Base.show(); Phone.tap("Listen"); Phone.need("Next sentence", 30.0); Thread.sleep(5000); Phone.tap("Close book"); Thread.sleep(1500); Phone.key(3); Thread.sleep(1500); Phone.shell("am kill ${Phone.app}"); Thread.sleep(1500)
         for (start in listOf("input keyevent 126", "am start-foreground-service -n ${Phone.app}/app.perigee.audio.PlaybackService")) { Phone.shell(start); Thread.sleep(1500); check("PlaybackService" in Phone.shell("dumpsys activity services ${Phone.app}")) { "'$start' did not reach the app" }; Thread.sleep(34_500); crash()?.let { throw AssertionError("Ended after '$start':\n$it") } }
         // Again and again, also while the service is just about to stop.
         repeat(40) { Phone.shell("input keyevent 126"); Thread.sleep(330L + it % 7 * 40) }
         Thread.sleep(33_000); crash()?.let { throw AssertionError("Ended after many presses:\n$it") }
-        check("PlaybackService" !in Phone.shell("dumpsys activity services ${Phone.app}")) { "The service stayed although nothing plays" }
+        // Android's own media controls may still be connected to it. What counts is that the app doesn't keep it running.
+        val left = Phone.shell("dumpsys activity services ${Phone.app}").lines().filter { "PlaybackService" in it || "startRequested" in it || "isForeground" in it }; check(left.none { "startRequested=true" in it || "isForeground=true" in it }) { "The service stayed although nothing plays: ${left.joinToString(" / ") { it.trim() }.take(600)}" }
         Phone.open(); Phone.need("Downloads", 30.0)
     }
     /** The same promise, with a book to go on with that can't be had: the server is silent or broken and nothing of it is on the phone. */

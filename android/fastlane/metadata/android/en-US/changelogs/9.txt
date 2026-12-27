@@ -1,0 +1,5 @@
+- Audiobooks start within seconds, also on a weak connection. The download follows by itself on Wi-Fi.
+- Books you open are downloaded by themselves too, on Wi-Fi.
+- Car: the library is there without a connection, fills up by itself, and a chosen book starts.
+- Reader: one button for contents, search, notebook, bookmarks and timeline. A short menu.
+- Books with hundreds of files and long series open quickly.

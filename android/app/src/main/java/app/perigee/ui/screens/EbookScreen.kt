@@ -203,10 +203,11 @@ private fun EbookPage(m: EbookModel) {
                     ReaderTop(m.book.title, m.here.chapter, ::close, { sheet = "contents" }, m.ready) {
                         val marked = m.bookmarkHere != null
                         IconBtn(if (marked) app.perigee.ui.BookmarkFilled else Lu.Bookmark, if (marked) "Remove bookmark" else "Add bookmark", m.ready, tint = if (marked) pal.accent else pal.text) { m.toggleBookmark() }
+                        IconBtn(Lu.TableOfContents, "Contents", m.ready) { sheet = "contents" }
                         val stored = Downloads.all.nowState()[m.book.id]
+                        // Only what the contents button does not have.
                         MenuBtn(Lu.EllipsisVertical, "Reader menu", listOf(
-                            block(Item("Search in book", Lu.Search) { sheet = "search" }, Item("Find page by photo", Lu.ScanText) { find = true }, Item("Characters and places", Lu.Users) { stars = true }, Item("Notes and highlights", Lu.Highlighter) { sheet = "notebook" }, Item("Bookmarks", Lu.Bookmark) { sheet = "bookmarks" }, Item("Timeline", Lu.Route) { sheet = "timeline" }, if (helpOn()) Item("Story recap", Lu.ScrollText) { help = "recap" to null } else null),
-                            block(Item("Auto page turn", Lu.Timer, if (auto != null) "Every $auto seconds" else null) { autoSheet = true }),
+                            block(Item("Find page by photo", Lu.ScanText) { find = true }, Item("Characters and places", Lu.Users) { stars = true }, if (helpOn()) Item("Story recap", Lu.ScrollText) { help = "recap" to null } else null, Item("Auto page turn", Lu.Timer, if (auto != null) "Every $auto seconds" else null) { autoSheet = true }),
                             block(if (stored != null) Item(if (stored.stored) "Remove download" else "Cancel download", Lu.Trash2) { Downloads.remove(listOf(m.book.id)) } else Item("Download", Lu.Download) { Downloads.add(listOf(m.book), setOf(m.source.id)) }),
                         ))
                     }

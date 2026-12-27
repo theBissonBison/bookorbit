@@ -39,7 +39,11 @@ class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 2) {
 
     companion object {
         lateinit var it: Db
-        fun init(context: Context) { it = Db(context.applicationContext) }
+        fun init(context: Context) {
+            // Android replaces a damaged database by itself, but not a folder in its place, and then the app would never start again.
+            context.getDatabasePath("perigee.db").let { f -> if (f.isDirectory) f.deleteRecursively() }
+            it = Db(context.applicationContext)
+        }
 
         suspend fun <T> io(block: SQLiteDatabase.() -> T): T = withContext(Dispatchers.IO) { it.writableDatabase.block() }
 

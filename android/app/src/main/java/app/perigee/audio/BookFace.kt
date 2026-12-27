@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
@@ -15,10 +16,7 @@ import app.perigee.core.span
 import app.perigee.system.CoverProvider
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import app.perigee.core.AppScope
 import app.perigee.data.Book
-import kotlinx.coroutines.guava.future
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The audiobook as Android sees it: a list of its chapters, or one item when the bar shows the whole book. The notification,
@@ -38,14 +36,18 @@ class BookFace(private val exo: ExoPlayer) : SimpleBasePlayer(Looper.getMainLoop
             Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_MEDIA_ITEM, Player.COMMAND_SET_SPEED_AND_PITCH, Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_METADATA, Player.COMMAND_GET_TIMELINE, Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS, Player.COMMAND_RELEASE,
         ).build()
         val state = State.Builder().setAvailableCommands(commands).setSeekBackIncrementMs(Prefs.skipBack.value * 1000L).setSeekForwardIncrementMs(Prefs.skipForward.value * 1000L)
-        if (book == null) return state.setPlaybackState(Player.STATE_IDLE).build()
+        // The chosen book is shown as loading from the first moment. A car gives up on a choice that shows nothing for a few seconds.
+        picked?.takeIf { p.choosing && it.first != book?.id }?.let { (id, item) ->
+            return state.setPlaylist(listOf(MediaItemData.Builder("picked:$id").setMediaItem(item).build())).setCurrentMediaItemIndex(0).setPlaybackState(Player.STATE_BUFFERING).setPlayWhenReady(p.playChosen, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).setContentPositionMs(0).build()
+        }
+        if (book == null) return state.setPlaybackState(Player.STATE_IDLE).setPlayerError(p.error?.let { PlaybackException(it, null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED) }).build()
         val chapter = p.current
         val from = if (whole) 0 else chapter?.start ?: 0
         val length = if (whole) p.total else chapter?.length ?: p.total
         return state.setPlaylist(items(book)).setCurrentMediaItemIndex(if (whole) 0 else p.chapter).setPlaylistMetadata(MediaMetadata.Builder().setTitle(book.title).build())
             .setPlaybackState(if (p.loading) Player.STATE_BUFFERING else when (exo.playbackState) { Player.STATE_IDLE -> Player.STATE_READY; Player.STATE_ENDED -> Player.STATE_READY; else -> exo.playbackState })
             // After an error the player is idle and still wants to play. To a car or a headset that would look like playing in silence.
-            .setPlayWhenReady(exo.playWhenReady && exo.playbackState != Player.STATE_ENDED && (exo.playbackState != Player.STATE_IDLE || p.loading), Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlayWhenReady(exo.playWhenReady && exo.playbackState != Player.STATE_ENDED && (exo.playbackState != Player.STATE_IDLE || p.loading) || p.choosing && p.playChosen, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackSuppressionReason(exo.playbackSuppressionReason).setPlaybackParameters(PlaybackParameters(p.speed))
             .setContentPositionMs((p.position - from).coerceIn(0, maxOf(length, 0))).build()
     }
@@ -86,10 +88,13 @@ class BookFace(private val exo: ExoPlayer) : SimpleBasePlayer(Looper.getMainLoop
         return Futures.immediateVoidFuture()
     }
 
-    /** A book or chapter picked in the car. Until it is there, the car shows it as loading. */
+    private var picked: Pair<Int, MediaItem>? = null
+    /** A book or chapter picked in the car. */
     override fun handleSetMediaItems(items: MutableList<MediaItem>, index: Int, position: Long): ListenableFuture<*> {
         val (kind, id, chapter) = (items.getOrNull(index.coerceAtLeast(0))?.mediaId.orEmpty() + "::").split(':')
         val book = id.toIntOrNull()?.takeIf { it > 0 && (kind == "book" || kind == "chapter") } ?: return Futures.immediateVoidFuture()
-        return AppScope.future { withTimeoutOrNull(10_000) { app.perigee.audio.Player.choose(book, chapter.toIntOrNull()).join() } }
+        picked = book to items[index.coerceAtLeast(0)]
+        app.perigee.audio.Player.choose(book, chapter.toIntOrNull())
+        return Futures.immediateVoidFuture()
     }
 }

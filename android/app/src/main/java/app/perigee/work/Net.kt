@@ -48,7 +48,7 @@ object Net {
                 known = network
                 Server.networkChanged()
                 connected.value = true; Api.networkIs(true)
-                AppScope.launch { Outbox.flush(); Live.close(); Bus.send(Event.Resume) }
+                AppScope.launch { Api.networkChanged(); Outbox.flush(); Live.close(); Bus.send(Event.Resume) }
             }
             override fun onLost(network: Network) { known = null; connected.value = false; Api.networkIs(false) }
             override fun onCapabilitiesChanged(network: Network, c: NetworkCapabilities) {

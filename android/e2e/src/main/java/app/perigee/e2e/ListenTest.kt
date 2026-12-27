@@ -35,31 +35,6 @@ class ListenTest : Base() {
         read("Amber Road"); show(); Phone.tap("Listen"); eventually("The voice", 30) { playing() }; Phone.tap("Next sentence"); Thread.sleep(1500); check(playing()) { "It stopped after moving on" }; Phone.tap("Pause"); eventually("Silence") { !playing() }; noTrouble()
     }
     @Test fun g_narrationOfTheBookItself() { read("Read Along with Me"); show(); Phone.tap("Listen"); eventually("The narrator", 30) { playing() }; Phone.tap("Pause"); noTrouble() }
-    /** What a car does: it lists books and chapters, and presses the same buttons a driver sees. */
-    private class Car {
-        private val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context; private val main = android.os.Handler(android.os.Looper.getMainLooper())
-        private lateinit var browser: android.media.browse.MediaBrowser; lateinit var control: android.media.session.MediaController
-        init {
-            val ready = java.util.concurrent.CountDownLatch(1)
-            main.post { browser = android.media.browse.MediaBrowser(context, android.content.ComponentName(Phone.app, "app.perigee.audio.PlaybackService"), object : android.media.browse.MediaBrowser.ConnectionCallback() { override fun onConnected() = ready.countDown() }, null); browser.connect() }
-            check(ready.await(15, java.util.concurrent.TimeUnit.SECONDS)) { "The car could not connect" }; control = android.media.session.MediaController(context, browser.sessionToken)
-        }
-        fun list(id: String = browser.root): List<android.media.browse.MediaBrowser.MediaItem> { val got = java.util.concurrent.LinkedBlockingQueue<List<android.media.browse.MediaBrowser.MediaItem>>(); main.post { browser.subscribe(id, object : android.media.browse.MediaBrowser.SubscriptionCallback() { override fun onChildrenLoaded(parent: String, children: MutableList<android.media.browse.MediaBrowser.MediaItem>) { got.offer(children) } }) }; return got.poll(20, java.util.concurrent.TimeUnit.SECONDS) ?: error("The car got no answer for $id") }
-        fun press(name: String) { val a = buttons().firstOrNull { it.name.toString().startsWith(name) } ?: error("No button $name among ${buttons().map { it.name }}"); control.transportControls.sendCustomAction(a, null) }
-        fun buttons() = control.playbackState?.customActions.orEmpty()
-        val title get() = control.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE).orEmpty()
-        val book get() = control.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
-        val at get() = control.playbackState?.let { it.position + if (it.state == 3) ((android.os.SystemClock.elapsedRealtime() - it.lastPositionUpdateTime) * it.playbackSpeed).toLong() else 0 } ?: -1
-        fun picture(i: android.media.browse.MediaBrowser.MediaItem) = i.description.iconUri?.let { u -> context.contentResolver.openInputStream(u)!!.use { android.graphics.BitmapFactory.decodeStream(it) } }
-        /** The way a car's screen looks a picture up: by its kind and name. */
-        fun icon(i: android.media.browse.MediaBrowser.MediaItem) = i.description.iconUri!!.let { u -> val (kind, name) = u.pathSegments; context.packageManager.getResourcesForApplication(u.authority!!).getIdentifier(name, kind, u.authority) != 0 }
-        fun cover() = control.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART_URI)?.let { u -> context.contentResolver.openInputStream(android.net.Uri.parse(u))!!.use { android.graphics.BitmapFactory.decodeStream(it) } }
-        fun close() { main.post { browser.disconnect() } }
-    }
-    private fun drive(what: (Car) -> Unit) = try { Phone.trusted(true); val c = Car(); try { what(c) } finally { Phone.shell("input keyevent 127"); c.close() } } finally { Phone.trusted(false) }
-    private val android.media.browse.MediaBrowser.MediaItem.title get() = description.title.toString()
-    private fun android.media.browse.MediaBrowser.MediaItem.group() = description.extras?.getString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT")
-
     @Test fun h_browsingFromACar() = drive { car ->
         val tabs = car.list(); check(tabs.map { it.title } == listOf("Listen", "Chapters", "Library", "Downloads")) { "Tabs: ${tabs.map { it.title }}" }; check(tabs.all { it.isBrowsable && car.icon(it) }) { "A tab has no icon that a car can draw: ${tabs.map { it.description.iconUri }}" }
         val books = car.list(tabs[2].mediaId!!); val one = books.firstOrNull { it.title == "The Lighthouse Atlas" } ?: error("The Lighthouse Atlas is missing in ${books.map { it.title }}")

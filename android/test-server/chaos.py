@@ -99,7 +99,10 @@ class Chaos(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0); body = self.rfile.read(n) if n else (b"" if self.command in ("POST", "PUT", "PATCH") else None)
         if self.path == "/__chaos":
             if self.command == "POST":
-                new = json.loads(body); STATE.clear(); STATE.update({"mode": "pass", **new}); DICE.seed(STATE.get("seed", 1)); del SEEN[:]
+                new = json.loads(body)
+                # Without this the tests of damaged books would pass on a book that never came.
+                if new.get("file") and not os.path.isfile(new["file"]): return self.answer(400, json.dumps({"message": f"{new['file']} is missing. damaged.py makes it."}).encode())
+                STATE.clear(); STATE.update({"mode": "pass", **new}); DICE.seed(STATE.get("seed", 1)); del SEEN[:]
             return self.answer(200, json.dumps({"state": STATE, "seen": SEEN[-200:]}).encode())
         s = dict(STATE); mode = s["mode"]; path = self.path.split("?")[0]; SEEN.append(f"{self.command} {path}")
         if s.get("only") and not re.search(s["only"], path) or re.search(s.get("spare", r"/server-identity$"), path): mode = "pass"

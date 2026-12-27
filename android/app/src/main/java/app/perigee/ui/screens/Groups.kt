@@ -145,17 +145,18 @@ fun seriesScreen(id: Int, name: String): Screen = Screen("series:$id") { e ->
         }
         item { SectionTitle("Books") { CountText(books?.let { count(it.size, "book") }.orEmpty()); IconBtn(Lu.ArrowUpDown, "Sort", size = 20.dp) { sorting = true } } }
         if (books == null) item { if (data.error != null) Failed(data.error!!.say()) { data.refresh() } else Loading() } else {
-            val missing = if (gaps && Prefs.seriesBookSort.value == "seriesIndex:asc") info?.let { (it["possibleGaps"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { g -> g.toString().toDoubleOrNull() } }.orEmpty() else emptyList()
+            val missing = if (gaps && Prefs.seriesBookSort.value == "seriesIndex:asc") info?.let { (it["possibleGaps"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { g -> g.toString().toDoubleOrNull() }?.distinct() }.orEmpty() else emptyList()
             val rows: List<Any> = if (missing.isEmpty()) books else (books + missing).sortedBy { if (it is Book) it.seriesNo?.toDoubleOrNull() ?: 99999.0 else it as Double }
-            item {
-                Rows { rows.forEachIndexed { i, r ->
+            // One by one, because some series have hundreds.
+            items(rows.size, { i -> rows[i].let { if (it is Book) "b${it.id}" else "gap$it" } }) { i -> val r = rows[i]
+                Rows {
                     if (i > 0) Line()
                     if (r is Book) Row(Modifier.fillMaxWidth().press(r.title) { nav.open(bookScreen(r.id, r)) }.padding(16.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
                         Thumb(r, 44.dp)
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text(r.seriesNo?.let { "Book $it" } ?: "Not numbered", style = T.small, color = pal.text2); Text(r.title, style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(listOfNotNull(r.status?.label, r.format?.uppercase()).joinToString(" · "), style = T.small, color = pal.text2) }
                         Ic(Lu.ChevronRight, null, pal.text2, 19.dp)
                     } else Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.width(44.dp), Alignment.Center) { Ic(Lu.SquareDashed, null, pal.text2, 24.dp) }; Text("Book ${app.perigee.core.trim(r as Double)} is not in your library", Modifier.padding(start = 14.dp), style = T.small, color = pal.text2) }
-                } }
+                }
             }
         }
     }

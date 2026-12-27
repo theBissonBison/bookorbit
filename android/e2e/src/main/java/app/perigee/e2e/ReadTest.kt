@@ -26,7 +26,7 @@ class ReadTest : Base() {
         Phone.need("Note"); val first = Phone.need("Copy").box; Phone.tapAt((s.x * .155).toInt(), first.top - (first.top - Phone.need("Ab").box.top) - Phone.need("Ab").box.height() - 30)
         val mark = eventually("The highlight on the server") { Server.marks(book).firstOrNull() }
         check(mark.getString("cfi").startsWith("epubcfi(") && mark.getString("text").isNotBlank()) { "The highlight has no exact place: $mark" }
-        Phone.find("Close book", .5) ?: middle(); menu("Notes and highlights"); Phone.need(mark.getString("text"), 8.0)
+        Phone.find("Close book", .5) ?: middle(); contents("Notebook"); Phone.need(mark.getString("text"), 8.0)
         Server.unmark(book)
     }
     @Test fun d_bookmark() {
@@ -34,10 +34,10 @@ class ReadTest : Base() {
         read(book); show(); Phone.tap("Add bookmark"); Phone.need("Remove bookmark", 5.0); eventually("The bookmark on the server") { Server.get("/books/$id/bookmarks").getJSONArray("items").length() == had + 1 }
         Server.get("/books/$id/bookmarks").getJSONArray("items").list().forEach { Server.call("DELETE", "/bookmarks/${it.getInt("id")}"); Server.call("DELETE", "/books/$id/bookmarks/${it.getInt("id")}") }
     }
-    @Test fun e_searchInTheBook() { read(book); show(); menu("Search in book"); Phone.need("Search"); Phone.find("Search in this book", 2.0)?.let { Phone.tap("Search in this book") }; Phone.type("lantern"); Phone.enter(); eventually("Results", 25) { Phone.nodes().any { "lantern" in it.text && it.text.length > 25 } } }
+    @Test fun e_searchInTheBook() { read(book); contents("Search"); Thread.sleep(600); Phone.type("lantern"); Phone.enter(); eventually("Results", 25) { Phone.nodes().any { "lantern" in it.text && it.text.length > 25 } } }
 
     @Test fun f_contentsJumpAndReturn() {
-        read(book); show(); val was = number(); Phone.tap("reader-title"); Phone.need("Contents"); val last = eventually("Chapters") { Phone.nodes().lastOrNull { it.text.startsWith("Chapter ") } }
+        read(book); show(); val was = number(); contents("Contents"); val last = eventually("Chapters") { Phone.nodes().lastOrNull { it.text.startsWith("Chapter ") } }
         Phone.tapAt(last.box.centerX(), last.box.centerY()); eventually("Another page") { number().let { it > 0 && it != was } }; Phone.need("Return to"); Phone.tap("Return to"); eventually("The page from before") { number() == was }
     }
     @Test fun g_looksChangeAtOnce() {

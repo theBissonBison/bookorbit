@@ -6,6 +6,7 @@ import android.os.SystemClock
 import app.perigee.App
 import app.perigee.audio.Asset
 import app.perigee.audio.Player
+import app.perigee.audio.Shelf
 import app.perigee.audio.Sound
 import app.perigee.core.AppScope
 import app.perigee.core.Db
@@ -59,6 +60,7 @@ object Room {
 object Ahead {
     private var job: Job? = null
     private var last = 0L
+    private var carAt = 0L
     private const val MINUTE = 60_000L; private const val HOUR = 60 * MINUTE; private const val DAY = 24 * HOUR
 
     fun go() {
@@ -72,7 +74,7 @@ object Ahead {
 
     /** One thing after another. One that fails is left out, but without a connection everything waits for the next time. */
     private suspend fun step(run: suspend () -> Unit) { calm(); try { run() } catch (e: CancellationException) { throw e } catch (e: Offline) { throw e } catch (_: Exception) { } }
-    suspend fun calm() { while (Api.busy || SystemClock.uptimeMillis() - touched < 700) delay(60) }
+    suspend fun calm() { while (Api.busy || Player.hungry || SystemClock.uptimeMillis() - touched < 700) delay(60) }
     /** When the screen was touched last. Somebody who is tapping and scrolling should not feel any of this. */
     @Volatile var touched = 0L
     /** Asks for something unless the answer kept is young enough. */
@@ -91,6 +93,8 @@ object Ahead {
         if (toRead.drop(1).any { it.primary?.kind == Kind.Ebook }) page()
         toHear.forEachIndexed { i, b -> hearing(b.id, if (i == 0) 20 * MINUTE else 5 * MINUTE) }
         step { libraryFirst().let { covers(it, 60) } }
+        // The car's list. Whoever drives off may have no connection by the time it is asked for.
+        if (System.currentTimeMillis() - carAt > HOUR) step { Shelf.everything(); carAt = System.currentTimeMillis() }
         for (b in home.rows.values.flatMap { it.take(6) }.distinctBy { it.id }.filter { it.id > 0 && it.id !in first }.take(if (plenty()) 30 else 8)) step { if ((Api.age("/books/${b.id}") ?: Long.MAX_VALUE) > DAY) Books.detail(b.id) }
         for (path in listOf("/libraries", "/collections", "/smart-scopes")) step { fresh(path) }
         if (Session.can("notification_access")) step { fresh("/notifications/unread-count") }
@@ -147,5 +151,5 @@ object Ahead {
 
     fun size(): Long = Sound.size() + listOf("reading", "pages", "covers").sumOf { n -> File(App.it.cacheDir, n).walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
     /** Empties everything that is kept only for speed. */
-    suspend fun clear() = withContext(Dispatchers.IO) { stop(); last = 0; Db.put("moreCovers", null); Sound.clear(); listOf("reading", "pages").forEach { File(App.it.cacheDir, it).deleteRecursively() }; SingletonImageLoader.get(App.it).diskCache?.clear() }
+    suspend fun clear() = withContext(Dispatchers.IO) { stop(); last = 0; carAt = 0; Db.put("moreCovers", null); Sound.clear(); listOf("reading", "pages").forEach { File(App.it.cacheDir, it).deleteRecursively() }; SingletonImageLoader.get(App.it).diskCache?.clear() }
 }

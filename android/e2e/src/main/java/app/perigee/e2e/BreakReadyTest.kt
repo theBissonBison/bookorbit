@@ -21,7 +21,7 @@ class BreakReadyTest : Harm() {
     @Test fun b_whatWasKeptWentBad() {
         begun(); Thread.sleep(9000)
         for ((name, harm) in listOf("noise of the same length" to "n=\$(stat -c %s \$f); head -c \$n /dev/urandom > \$f", "half of it" to "n=\$(stat -c %s \$f); truncate -s \$((n/2)) \$f", "nothing in it" to ": > \$f", "no file" to "rm \$f")) {
-            Phone.stop(); app("sh -c 'for f in \$(find cache/reading cache/pages cache/sound -type f ! -name \"*.uid\"); do $harm; done'"); Phone.open(); Phone.need("Downloads", 30.0); survives("What was kept, now $name") { all() }
+            Phone.stop(); Phone.spoil("cache/reading cache/pages cache/sound ! -name '*.uid'", harm); Phone.open(); Phone.need("Downloads", 30.0); survives("What was kept, now $name") { all() }
         }
     }
     @Test fun c_emptiedWhileInUse() {
@@ -30,7 +30,7 @@ class BreakReadyTest : Harm() {
         Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); all()
     }
     @Test fun d_clearedWhileInUse() {
-        begun(); Thread.sleep(4000); survives("Clear, again and again") { corner(4); Phone.tap("Settings"); Phone.reach("Clear prepared books"); repeat(6) { Phone.tap("Clear prepared books"); Thread.sleep(250) } }; Phone.back(); all()
+        begun(); Thread.sleep(4000); survives("Clear, again and again") { corner(4); Phone.reach("Settings"); Phone.tap("Settings"); Phone.reach("Clear prepared books"); repeat(6) { Phone.tap("Clear prepared books"); Thread.sleep(250) } }; Phone.back(); all()
     }
     @Test fun e_noRoomToGetReady() {
         begun(); val free = Regex("\\d+").findAll(Phone.shell("df -k /data/local/tmp").lines()[1]).map { it.value.toLong() }.toList().let { it[it.size - 2] }; Phone.shell("fallocate -l ${(free - 2500).coerceAtLeast(1) * 1024} /data/local/tmp/fill")

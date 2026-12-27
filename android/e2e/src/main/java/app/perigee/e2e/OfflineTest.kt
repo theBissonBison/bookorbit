@@ -27,5 +27,10 @@ class OfflineTest : Base() {
         Server.call("PATCH", "/books/${Server.id("Linen Road")}/status", JSONObject().put("status", "unread"))
     }
     @Test fun d_pagesSeenBeforeStayReadable() { tab("Library"); Thread.sleep(1500); Phone.online(false); Phone.stop(); Phone.open(); Phone.need("Library", 20.0); Phone.need("Offline", 20.0); tab("Library"); Thread.sleep(1500); check(Phone.nodes().count { it.text.isNotEmpty() } > 12) { "The library is empty offline" } }
-    @Test fun e_removing() { openPage(book); Phone.tap("Downloaded"); Phone.tap("Remove download"); Phone.find("Remove", 2.0)?.let { Phone.tap("Remove") }; tab("Downloads"); Thread.sleep(1200); Phone.need("Download"); check(!Phone.has("Downloaded")) { "It is still on the phone" } }
+    /** Other books may be here too, because those that are opened are kept. */
+    @Test fun e_removing() {
+        openPage(book); removeDownload(); tab("Downloads"); Thread.sleep(1200); noTrouble()
+        openPage(book); Thread.sleep(700); check(Phone.exactly("Download") && !Phone.exactly("Downloaded")) { "It is still on the phone" }
+        read(book); Thread.sleep(5000); show(); Phone.tap("Close book"); Phone.need("book-title"); Thread.sleep(700); check(!Phone.exactly("Downloaded")) { "It came back by itself" }
+    }
 }

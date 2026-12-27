@@ -20,21 +20,28 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import androidx.media3.session.listChanged
 import app.perigee.MainActivity
 import app.perigee.R
 import app.perigee.core.AppScope
+import app.perigee.core.Bus
+import app.perigee.core.Event
 import app.perigee.core.Prefs
 import app.perigee.data.Book
 import app.perigee.data.Books
 import app.perigee.net.Session
 import app.perigee.speech.Speech
 import app.perigee.system.CoverProvider
+import app.perigee.work.Downloads
 import app.perigee.work.Notes
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 
@@ -43,12 +50,19 @@ import kotlinx.coroutines.launch
 class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private var shown: List<Any> = emptyList()
+    private var watch: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         it = this
         val open = PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra("open", "player").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         shown = state()
+        // Whatever changes the books changes the car's lists.
+        watch = AppScope.launch {
+            launch { Session.state.drop(1).collect { changed(Shelf.ROOT, Shelf.LISTEN, Shelf.CHAPTERS, Shelf.LIBRARY, Shelf.PHONE) } }
+            launch { Downloads.all.map { all -> all.values.filter { it.stored }.map { it.id } }.distinctUntilChanged().drop(1).collect { changed(Shelf.PHONE, Shelf.LISTEN) } }
+            Bus.events.collect { if (it is Event.Books || it == Event.Resume) changed() }
+        }
         session = MediaLibrarySession.Builder(this, wanted, Library).setBitmapLoader(androidx.media3.session.CacheBitmapLoader(Pictures(this))).setSessionActivity(open).setMediaButtonPreferences(buttons()).build()
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).setChannelId(Notes.PLAYBACK).setChannelName(R.string.app_name).build().apply { setSmallIcon(R.drawable.ic_note) })
     }
@@ -118,6 +132,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         it = null
+        watch?.cancel(); Shelf.forget()
         session?.release()
         session = null
         super.onDestroy()
@@ -146,8 +161,17 @@ class PlaybackService : MediaLibraryService() {
         fun moved(books: Boolean) {
             val s = it?.session ?: return
             if (books) showCover()
-            s.notifyChildrenChanged(Shelf.CHAPTERS, app.perigee.audio.Player.chapters.size, null)
-            if (books) s.notifyChildrenChanged(Shelf.LISTEN, 20, null)
+            s.listChanged(Shelf.CHAPTERS, app.perigee.audio.Player.chapters.size)
+            if (books) s.listChanged(Shelf.LISTEN, 20)
+        }
+        /** Whether anybody could be looking at the lists. */
+        val watched: Boolean get() = it != null
+        private val due = LinkedHashSet<String>()
+        private var soon: Job? = null
+        /** These lists may be others now, so the car asks for them again. Several changes in a moment count as one. */
+        fun changed(vararg lists: String = arrayOf(Shelf.LISTEN, Shelf.LIBRARY, "authors", "series")) {
+            due += lists
+            if (soon?.isActive != true) soon = AppScope.launch { delay(400); val now = due.toList(); due.clear(); it?.session?.let { s -> now.forEach { l -> s.listChanged(l, 20) } } }
         }
         /** Says something on the car's screen, where the app's own messages can't be seen. */
         fun tell(message: String) { it?.session?.sendError(SessionError(SessionError.ERROR_IO, message)) }
@@ -180,7 +204,9 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> {
             if (guests.add(browser.packageName)) showCover()
-            return Futures.immediateFuture(LibraryResult.ofItem(Shelf.folder(Shelf.ROOT, "Perigee"), params))
+            // The library is asked for while the driver still looks at the first list. Android itself only wants to know what was played last.
+            if (params?.isRecent != true && browser.packageName != it?.packageName && Session.state.value == Session.State.In) AppScope.launch { delay(1500); Shelf.children(Shelf.LIBRARY) }
+            return Futures.immediateFuture(LibraryResult.ofItem(Shelf.list(Shelf.ROOT)!!, params))
         }
 
         override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = AppScope.future {
@@ -188,6 +214,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> = AppScope.future {
+            Shelf.list(mediaId)?.let { return@future LibraryResult.ofItem(it, null) }
             mediaId.removePrefix("book:").toIntOrNull()?.let { id -> runCatching { LibraryResult.ofItem(Shelf.book(Book.of(Books.detail(id))), null) }.getOrNull() } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
         }
 

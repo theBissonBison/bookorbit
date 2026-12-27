@@ -133,6 +133,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             Ahead.stop()
             Player.close()
             Speech.stop()
+            app.perigee.audio.Shelf.forget()
             Live.close()
             if (!Session.withKey) runCatching { Api.post("/auth/logout") }
             Downloads.clear()

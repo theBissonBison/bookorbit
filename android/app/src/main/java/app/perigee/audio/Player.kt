@@ -127,7 +127,7 @@ object Player {
     private var lastPlayTick = 0L
 
     val exo: ExoPlayer by lazy {
-        ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(Sound.source()))
+        ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(Sound.source(), LongM4b.factory))
             // A voice needs little: three quarters of a second is enough to begin with.
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(50_000, 90_000, 750, 2_000).build())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
@@ -138,6 +138,7 @@ object Player {
 
     fun init(c: Context) {
         context = c.applicationContext
+        AppScope.launch { Downloads.all.collect { if (!playing && !loading) toLocal() } }
         AppScope.launch { PlaybackSync.conflicts.collect { if (it.book == book?.id) toBook(it.theirs)?.let { p -> if (abs(p - position) > 60_000) elsewhere = p } } }
         val last = Prefs.lastPlayed.value
         // The mini player comes back after a restart, paused where it was. What it shows is known at once. The player behind it wakes up
@@ -154,30 +155,75 @@ object Player {
     private var asleep = false
 
     private var mended: String? = null
+    /** Downloaded files that could not be played, and the one of them that is being compared with the server's. */
+    private val doubted = mutableSetOf<String>()
+    private var doubt: String? = null
+    /** The downloaded copy of a file. One that has changed or gone since is fetched again meanwhile. */
+    private suspend fun stored(book: Int, a: Asset): java.io.File? = if (a.id == doubt) null else withContext(Dispatchers.IO) { Downloads.file(book, a.file) } ?: run { Downloads.spoiled(book, a.file); null }
 
     private object Listener : androidx.media3.common.Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            playing = isPlaying
-            if (isPlaying) { started(); tick() } else { paused(); ticker?.cancel() }
+            // Between the stream and the file on the phone nothing is paused.
+            if (changing && !isPlaying) return
+            changing = false; playing = isPlaying
+            if (isPlaying) { started(); tick() } else { paused(); ticker?.cancel(); toLocal() }
             face.changed()
             Widget.update(context)
         }
         override fun onPlaybackStateChanged(state: Int) {
+            feel()
+            if (changing) {
+                if (state != androidx.media3.common.Player.STATE_READY) return
+                // Somebody pressed pause in that very moment.
+                if (!exo.playWhenReady) { changing = false; playing = false; ticker?.cancel(); paused() }
+            }
             loading = state == androidx.media3.common.Player.STATE_BUFFERING
+            if (state == androidx.media3.common.Player.STATE_READY && streams()) doubt?.let { d -> val b = book; val a = assets.find { it.id == d }; if (b != null && a != null) AppScope.launch { Downloads.spoiled(b.id, a.file); doubt = null } }
             if (state == androidx.media3.common.Player.STATE_ENDED) ended()
             face.changed()
         }
+        override fun onIsLoadingChanged(isLoading: Boolean) = feel()
         override fun onPlayerError(e: PlaybackException) {
+            if (changing) { changing = false; playing = false; ticker?.cancel() }
+            feel()
+            // The downloaded copy was removed while it was in use. The server still has the book.
+            val stored = exo.currentMediaItem?.localConfiguration?.uri?.takeIf { it.scheme == "file" }?.path
+            if (stored != null && !java.io.File(stored).exists()) return reload()
+            // The downloaded copy can't be played. If the server's can, the copy is damaged.
+            if (stored != null && e.errorCode < 5000 && !Api.offline.value && doubted.add(exo.currentMediaItem!!.mediaId)) { doubt = exo.currentMediaItem!!.mediaId; return reload() }
             // What was kept may have gone bad. It is thrown away once, and fetched again.
             val item = exo.currentMediaItem
             if (e.errorCode in 3000..4999 && item != null && item.mediaId != mended && Sound.forget(item)) { mended = item.mediaId; val on = exo.playWhenReady; exo.prepare(); exo.playWhenReady = on; return }
-            error = if (Api.offline.value || e.errorCode in 2000..2999) "Can't reach the server. Download the book to listen without a connection." else "This file can't be played"
+            error = if (stored != null && Api.offline.value) "The download of this book is damaged. It is fetched again once there is a connection." else if (stored == null && (Api.offline.value || e.errorCode in 2000..2999)) "Can't reach the server. Download the book to listen without a connection." else "This file can't be played"
             Toasts.show(error!!)
             PlaybackService.tell(error!!)
             face.changed()
         }
         override fun onPositionDiscontinuity(a: androidx.media3.common.Player.PositionInfo, b: androidx.media3.common.Player.PositionInfo, reason: Int) { read(); face.changed() }
         override fun onAudioSessionIdChanged(id: Int) = applyBoost()
+    }
+
+    /** Whether the player itself wants more from the server right now. Everything that can wait stands back until it has enough. */
+    @Volatile var hungry = false; private set
+    private fun feel() { hungry = streams() && (exo.isLoading || exo.playbackState == androidx.media3.common.Player.STATE_BUFFERING) }
+    private fun streams() = exo.currentMediaItem?.localConfiguration?.uri?.scheme.let { it != null && it != "file" }
+
+    /** True while one source of the same sound is exchanged for another. */
+    private var changing = false
+    private var change: Job? = null
+    /** From the stream to the downloaded copy, once it is whole. Done where nobody hears it: at a pause, or when a chapter begins. */
+    private fun toLocal() { val b = book ?: return; if (!asleep && !choosing && streams() && Downloads.of(b.id)?.stored == true) reload() }
+    private fun reload() {
+        val b = book ?: return; val list = assets; if (change?.isActive == true) return
+        change = AppScope.launch {
+            val files = withContext(Dispatchers.IO) { list.map { stored(b.id, it) } }
+            if (book?.id != b.id || assets !== list || exo.mediaItemCount != list.size) return@launch
+            val items = list.mapIndexed { i, a -> Sound.item(b.id, a, manifest, files[i]) }
+            if (items.map { it.localConfiguration?.uri } == List(exo.mediaItemCount) { exo.getMediaItemAt(it).localConfiguration?.uri }) return@launch
+            val index = exo.currentMediaItemIndex; val at = exo.currentPosition; val on = exo.playWhenReady
+            changing = exo.isPlaying
+            exo.setMediaItems(items, index, at); exo.prepare(); exo.playWhenReady = on
+        }
     }
 
     private fun read() {
@@ -198,8 +244,9 @@ object Player {
     }
 
     private var choices = 0
-    private var choosing = false
-    private var playChosen = false
+    /** A book was chosen in the car and is on its way. */
+    var choosing = false; private set
+    var playChosen = false; private set
     /** Chosen in the car or by voice. The book before stops at once, and "play" waits until the chosen one is there. */
     fun choose(id: Int, chapter: Int? = null): Job {
         val mine = ++choices
@@ -207,7 +254,7 @@ object Player {
         if (book?.id != id) exo.pause()
         return AppScope.launch {
             try { open(id, play = false).join(); if (mine == choices && book?.id == id && chapter != null) chapters.getOrNull(chapter)?.let { pausedAt = 0; seek(it.start) } }
-            finally { if (mine == choices) { choosing = false; if (playChosen && book?.id == id) resume() } }
+            finally { if (mine == choices) { choosing = false; if (playChosen && book?.id == id) resume(); face.changed() } }
         }
     }
     /** The chapters of a book that is not loaded. */
@@ -229,7 +276,7 @@ object Player {
         val quick = if (at != null) null else withTimeoutOrNull(if (mine.isEmpty() && before == null) 6000 else 400) { ask.await() }
         val place = at ?: if (quick != null) newest(id, mine, quick) else placeIn(latest(mine, before)) ?: 0
         speed = speedOf(id)
-        val items = k.assets.map { a -> Sound.item(id, a, k.revision, withContext(Dispatchers.IO) { Downloads.file(id, a.file) }) }
+        val items = k.assets.map { a -> Sound.item(id, a, k.revision, stored(id, a)) }
         val (index, offset) = locate(place)
         exo.setMediaItems(items, index, offset)
         exo.setPlaybackSpeed(speed)
@@ -243,7 +290,7 @@ object Player {
         pausedAt = if (at != null || place <= 0) 0 else latest(mine, quick?.getOrNull() ?: before)?.let { instant(it.s("capturedAt")) }?.toEpochMilli() ?: 0
         face.changed()
         PlaybackService.moved(books = true)
-        if (play) { connect(); Downloads.opened(b); resume() }
+        if (play) { connect(); resume() }
         loading = false
         AppScope.launch {
             if (saved != null) runCatching { look(id) }.getOrNull()?.let { fresh ->
@@ -295,7 +342,7 @@ object Player {
     fun toggle() = if (playing || exo.playWhenReady && loading) pause() else resume()
 
     fun resume() {
-        if (choosing) { playChosen = true; return }
+        if (choosing) { playChosen = true; face.changed(); return }
         val b = book ?: return
         if (asleep) { open(b.id); return }
         connect()
@@ -315,7 +362,7 @@ object Player {
         Downloads.opened(b)
     }
 
-    fun pause() { playChosen = false; exo.pause() }
+    fun pause() { playChosen = false; exo.pause(); if (choosing) face.changed() }
 
     private fun started() {
         pausedAt = 0
@@ -347,8 +394,9 @@ object Player {
             var before = chapter
             while (true) {
                 read()
+                feel()
                 watchSleep()
-                if (chapter != before) { before = chapter; save(); face.changed(); PlaybackService.moved(books = false); Widget.update(context) }
+                if (chapter != before) { before = chapter; save(); face.changed(); PlaybackService.moved(books = false); Widget.update(context); toLocal() }
                 if (++n % 30 == 0) save()
                 if (n % 120 == 0) { count(); record() }
                 delay(500)
@@ -450,6 +498,7 @@ object Player {
         position = 0
         total = 0
         elsewhere = null
+        error = null; changing = false
         if (!keep) Prefs.lastPlayed.reset()
         face.changed()
         PlaybackService.hide()

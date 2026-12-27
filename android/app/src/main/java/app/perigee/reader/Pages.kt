@@ -94,6 +94,7 @@ class PictureSource private constructor(override val count: Int, private val zip
                 else { val names = z.entries().asSequence().filter { !it.isDirectory && it.name.substringAfterLast('.').lowercase() in PICTURE && !it.name.substringAfterLast('/').startsWith(".") && "__MACOSX" !in it.name }.map { it.name }.sortedWith(NATURAL).toList()
                 if (names.isNotEmpty()) return@withContext PictureSource(names.size, z, names, null, null, cache) else z.close() }
             } else if (parts != null) return@withContext PictureSource(parts.size, null, emptyList(), parts, null, cache)
+            else Downloads.spoiled(book.id, file.id)
             // The number of pages of a file does not change, so the last answer will do.
             val n = (try { withContext(FromCache()) { Api.obj(base(file)) } } catch (_: IOException) { null })?.int("pageCount")?.takeIf { it > 0 } ?: Api.obj(base(file)).int("pageCount"); if (n == 0) throw IOException("This file has no pages.")
             PictureSource(n, null, emptyList(), null, { address(file, it) }, cache)

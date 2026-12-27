@@ -111,6 +111,9 @@ object Api {
         AppScope.launch(Dispatchers.IO) { http.connectionPool.evictAll() }
     }
 
+    /** From one network to another. Connections over the old one lead nowhere, and an answer over them would only be waited for. */
+    suspend fun networkChanged() = withContext(Dispatchers.IO) { http.connectionPool.evictAll() }
+
     suspend fun send(request: Request, via: OkHttpClient? = null): Response { val quietly = currentCoroutineContext()[Quietly] != null; return sent(request, via ?: if (quietly) quiet else http) }
     private suspend fun sent(request: Request, client: OkHttpClient): Response = suspendCancellableCoroutine { next ->
         if (!network) return@suspendCancellableCoroutine next.resumeWithException(Offline(IOException("No network")))
@@ -171,9 +174,13 @@ object Api {
             val now = System.currentTimeMillis()
             // Mostly nothing has changed. Then there is nothing to take apart, to save, or to draw again.
             memory[key]?.takeIf { it.text == text }?.let { k -> if (now - k.at > DAY) { runCatching { Db.putCache(key, text) }; remember(key, Kept(text, k.json, now)) }; return@withContext k.json }
-            parsed(text).also { if (it != JsonNull && text.length < 900_000) { runCatching { Db.putCache(key, text) }; remember(key, Kept(text, it, now)) } }
+            val json = parsed(text)
+            // A page that asks to sign in, or noise. That is no answer, and it must not look as if there were no books.
+            if (json == JsonNull && text.isNotBlank() && text.trim() != "null") return@withContext kept() ?: throw unreadable()
+            json.also { if (it != JsonNull && text.length < 900_000) { runCatching { Db.putCache(key, text) }; remember(key, Kept(text, it, now)) } }
         }
     }
+    fun unreadable() = ApiError(200, null, "The server sent something this app can’t read.", EMPTY)
     private const val DAY = 86_400_000L
     private class Kept(val text: String, val json: JsonElement, val at: Long)
     /** The last answers as they are, counted by the length of their text. */

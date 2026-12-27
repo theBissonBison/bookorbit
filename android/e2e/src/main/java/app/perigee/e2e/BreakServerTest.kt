@@ -28,6 +28,9 @@ class BreakServerTest : Harm() {
     @Test fun q_mutatedAnswers3() = under("mutate", "seed" to 3, "rate" to .7)
     @Test fun r_mutatedAnswers4() = under("mutate", "seed" to 4, "rate" to .25)
     @Test fun s_thousandsOfEverything() = under("big", "size" to 6000)
+    /** One book with thousands of files, authors and everything else a book can have. */
+    @Test fun sa_aBookOfThousandsOfParts() { for (book in listOf("Harbour Lights", "The Lighthouse Atlas")) { chaos("pass"); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); chaos("big", "size" to 6000, "only" to "/(books|audiobooks|epub)/\\d+"); survives("$book with thousands of everything") { Base.openPage(book); Thread.sleep(3500); repeat(10) { Phone.down() }; repeat(3) { Phone.up() }; Phone.back() } } }
+    @Test fun sb_aHistoryOfThousands() { chaos("big", "size" to 6000, "only" to "/reading-history"); survives("A history of thousands") { corner(4); Phone.tap("History"); Thread.sleep(4000); Phone.down(); soft("All time"); Thread.sleep(3000); soft("Covers"); Thread.sleep(3500); repeat(8) { Phone.down() }; Phone.back() } }
     @Test fun t_differentEveryTime() = under("flaky", "seed" to 5)
     /** One wrong 401 must not lock a person out who holds a good key. */
     @Test fun u_aPassing401IsForgiven() {

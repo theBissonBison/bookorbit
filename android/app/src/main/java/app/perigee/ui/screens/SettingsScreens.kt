@@ -126,8 +126,8 @@ private fun SettingsPage(e: Entry) {
             var kept by remember { mutableStateOf<Long?>(null) }; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { kept = withContext(Dispatchers.IO) { Ahead.size() } }
             ToggleRow("Prepare books", Prefs.getReady.now(), "Loads what you're reading ahead of time, on Wi-Fi") { Prefs.getReady.value = it; if (!it) Ahead.stop() }; Line()
             ActionRow("Clear prepared books", desc = kept?.let { "${bytes(it)}. Your downloads stay." } ?: "Your downloads stay.") { scope.launch { Ahead.clear(); kept = Ahead.size() } }
-            Line(); val auto = Prefs.autoDownload.now()
-            ToggleRow("Download books when opened", auto) { Prefs.autoDownload.value = it }; Line(); ToggleRow("Include audiobooks", Prefs.autoAudio.now(), enabled = auto) { Prefs.autoAudio.value = it }; Line(); ToggleRow("Remove when finished", Prefs.autoRemove.now(), "Only those downloaded by opening them", enabled = auto) { Prefs.autoRemove.value = it }
+            Line(); val auto = Prefs.autoDownload.now(); val heard = Prefs.keepHeard.now()
+            ToggleRow("Download books when opened", auto) { Prefs.autoDownload.value = it }; Line(); ToggleRow("Download audiobooks when started", heard) { Prefs.keepHeard.value = it }; Line(); ToggleRow("Remove when finished", Prefs.autoRemove.now(), "Only those downloaded by themselves", enabled = auto || heard) { Prefs.autoRemove.value = it }
         }
         SectionTitle("Uploads"); Rows { ToggleRow("Upload over mobile data", Prefs.uploadMobile.now()) { Prefs.uploadMobile.value = it; Uploads.schedule(true) } }
         SectionTitle("AI"); Rows { LinkRow("Photo scans", icon = Lu.Camera) { nav.open(photoScansScreen()) }; Line(); LinkRow("Reading help", icon = Lu.MessageCircle) { nav.open(readingHelpScreen()) } }

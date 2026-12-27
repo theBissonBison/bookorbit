@@ -133,7 +133,7 @@ class EbookModel(override val book: Book, val source: BookFile, private val at: 
         scope.launch { reloadMarks() }
         scope.launch { Bus.events.collect { if (it is Event.Marks || it == Event.Resume) reloadMarks() } }
         scope.launch { fonts = (runCatching { Api.get("/fonts").objects().map { it + ("scope" to "user") } }.getOrDefault(emptyList()) + runCatching { Api.get("/server-fonts").objects().map { it + ("scope" to "server") } }.getOrDefault(emptyList())); if (fonts.isNotEmpty()) restyle() }
-        Downloads.opened(book)
+        Downloads.opened(book, source)
     }
 
     private suspend fun reloadMarks() {

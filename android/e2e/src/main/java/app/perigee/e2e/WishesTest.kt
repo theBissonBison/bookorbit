@@ -59,7 +59,7 @@ class WishesTest : Base() {
     private fun tabAtSide(name: String) { val n = Phone.nodes().first { it.text == name && it.box.centerX() < Phone.size().x * .25 }; Phone.tapAt(n.box.centerX(), n.box.centerY()) }
     @Test fun j_whatIsOnThisPhone() {
         openPage("Harbour Lights"); if (!Phone.has("Downloaded")) { Phone.tap("Download"); Phone.need("Downloaded", 40.0) }; tab("You"); tab("You"); Phone.need("Downloads"); check(Phone.nodes().any { Regex("\\d+ books? · .+").matches(it.text) }) { "You does not say what is on this phone: ${Phone.names()}" }
-        allBooks(); Phone.online(false); try { Phone.tap("On this phone"); Phone.need("Harbour Lights", 8.0); check(!Phone.has("Amber Road")) { "It shows a book that is not here" }; noTrouble() } finally { Phone.online(true); Phone.tap("On this phone") }
+        allBooks(); Phone.need("Coast Survey"); Phone.online(false); try { Phone.tap("On this phone"); Phone.need("Harbour Lights", 8.0); check(!Phone.has("Coast Survey")) { "It shows a book that is not here" }; noTrouble() } finally { Phone.online(true); Phone.tap("On this phone") }
     }
     @Test fun k_noGoalsAnywhere() {
         fresh()
@@ -70,5 +70,11 @@ class WishesTest : Base() {
         fun use(name: String) { Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.tap("Appearance"); Phone.reach(name, 20); val all = Phone.nodes().filter { it.label == name || it.text == name }; val n = all.last(); Phone.tapAt(n.box.centerX(), n.box.centerY()); Thread.sleep(2500) }
         fun shown() = Phone.shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${Phone.app}").lines().map { it.trim() }.filter { "/" in it }.map { it.substringAfter("/") }
         try { use("Nord aurora"); check(shown().single().endsWith("IconMatteAurora")) { "The launcher shows ${shown()}" } } finally { use("Orbit Blue") }; check(shown().single().endsWith("IconBlue")) { "The launcher shows ${shown()}" }
+    }
+    @Test fun m_oneContentsButtonInTheReader() {
+        read("Harbour Lights"); show(); check(Phone.has("Add bookmark") || Phone.has("Remove bookmark")) { "No bookmark button" }; Phone.tap("Reader menu"); Phone.need("Find page by photo"); Thread.sleep(400)
+        for (n in listOf("Characters and places", "Auto page turn")) check(Phone.has(n)) { "$n is missing in the menu" }; check(Phone.has("Download") || Phone.has("Remove download")) { "Download is missing in the menu" }
+        for (n in listOf("Search in book", "Notes and highlights", "Bookmarks", "Timeline")) check(!Phone.has(n)) { "$n is still in the menu" }; Phone.save("reader-menu"); Phone.back(); Thread.sleep(500)
+        contents("Contents"); for (n in listOf("Search", "Notebook", "Bookmarks", "Timeline")) check(Phone.has(n)) { "$n is missing behind the contents button" }; Phone.save("reader-contents"); for (n in listOf("Bookmarks", "Timeline", "Notebook", "Search")) { Phone.tap(n); Thread.sleep(700); noTrouble() }; Phone.tap("Done"); Phone.need("Close book", 5.0); Thread.sleep(500); Phone.tap("Close book"); Phone.need("book-title"); read("Field Notes on Tides"); show(); Phone.tap("Contents"); Phone.need("Pages"); Thread.sleep(500); noTrouble(); Phone.save("reader-pdf-contents")
     }
 }

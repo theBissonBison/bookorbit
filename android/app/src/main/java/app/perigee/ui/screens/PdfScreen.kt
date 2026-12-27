@@ -111,7 +111,7 @@ class PagesModel(val book: Book, val source: BookFile, private val at: Int?, val
     var showing by mutableIntStateOf(1)
     val done: Double get() = if (total == 0) 0.0 else (page + showing).coerceAtMost(total) * 100.0 / total
 
-    init { open(); Downloads.opened(book); scope.launch { prefs.load() }; turned = app.perigee.core.Db.get("turned:${source.id}")?.toIntOrNull() ?: 0 }
+    init { open(); Downloads.opened(book, source); scope.launch { prefs.load() }; turned = app.perigee.core.Db.get("turned:${source.id}")?.toIntOrNull() ?: 0 }
 
     fun open() = scope.launch {
         error = null; loading = 0f
@@ -175,7 +175,7 @@ fun PagesFrame(m: PagesModel, darkPage: Boolean, onTitle: () -> Unit, menu: List
         else if (m.error != null) Box(Modifier.fillMaxSize(), Alignment.Center) { Failed(m.error!!) { m.open() } } else Box(Modifier.fillMaxSize(), Alignment.Center) { Loading(waiting + (m.loading?.takeIf { it > 0 }?.let { ", ${(it * 100).toInt()}%" } ?: "")) }
         extra()
         Column(Modifier.align(Alignment.TopCenter)) {
-            AnimatedVisibility(m.controls || m.store == null, enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 }) { ReaderTop(m.book.title, null, ::close, onTitle, m.store != null) { if (onSearch != null) IconBtn(Lu.Search, "Search", m.store != null, onClick = onSearch); MenuBtn(Lu.EllipsisVertical, "Reader menu", menu) } }
+            AnimatedVisibility(m.controls || m.store == null, enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 }) { ReaderTop(m.book.title, null, ::close, onTitle, m.store != null) { if (onSearch != null) IconBtn(Lu.Search, "Search", m.store != null, onClick = onSearch); if (m.source.format == "pdf") IconBtn(Lu.TableOfContents, "Contents", m.store != null, onClick = onTitle) else IconBtn(Lu.LayoutGrid, "Pages", m.store != null, onClick = onTitle); MenuBtn(Lu.EllipsisVertical, "Reader menu", menu) } }
             if (m.back != null && (m.controls || panel != null)) ReturnPill("Return to p. ${m.back!! + 1}", { m.mover.moved++; m.mover.go(m.back!!); m.back = null }) { m.back = null }
             m.ahead?.let { a -> Row(Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(18.dp)).background(pal.card).border(1.dp, pal.line, RoundedCornerShape(18.dp)).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text("You're at ${a.page?.let { "page $it" } ?: percent(a.percent)} on another device. Go there?", Modifier.weight(1f).padding(vertical = 12.dp), style = T.small); TextBtn("Go there") { m.goAhead() }; IconBtn(Lu.X, "Dismiss", size = 17.dp) { m.ahead = null } } }
         }
@@ -202,7 +202,7 @@ private fun PdfPage(m: PagesModel) {
     val layout = PageLayout(if (style == "page") "paged" else style, p.s("zoomMode"), (p.n("customScale") ?: 1.0).toFloat(), spread, false, m.turned, if (crop) "margins" else "none", 8, lookFilter(look), turn != "none", if (pal.pure) (if (look == "dark") pal.middle else pal.line) else if (look == "dark") Color(0xFF111111) else if (isDark()) Color(0xFF1C1A17) else Color(0xFFD9D4CB))
     m.showing = if (spread == "none" || spread == "auto" && !wide) 1 else spreads(m.total, spread, wide).firstOrNull { m.page in it }?.size ?: 1
     val stored = Downloads.all.nowState()[m.book.id]
-    PagesFrame(m, look == "dark" || isDark(), { sheet = "pages" }, listOf(block(Item("Pages", Lu.LayoutGrid, enabled = m.store != null) { sheet = "pages" }, Item("Go to page", Lu.Hash, enabled = m.store != null) { sheet = "go" }), block(if (stored != null) Item(if (stored.stored) "Remove download" else "Cancel download", Lu.Trash2) { Downloads.remove(listOf(m.book.id)) } else Item("Download", Lu.Download) { Downloads.add(listOf(m.book), setOf(m.source.id)) })),
+    PagesFrame(m, look == "dark" || isDark(), { sheet = "pages" }, listOf(block(Item("Go to page", Lu.Hash, enabled = m.store != null) { sheet = "go" }), block(if (stored != null) Item(if (stored.stored) "Remove download" else "Cancel download", Lu.Trash2) { Downloads.remove(listOf(m.book.id)) } else Item("Download", Lu.Download) { Downloads.add(listOf(m.book), setOf(m.source.id)) })),
         if (m.source.format == "pdf") ({ sheet = "search" }) else null, if (panel) ({ PdfPanel(m, p) { panel = false } }) else null, { panel = true }, { panel = false }, false, Prefs.pdfDim.now(), if (m.source.format == "pdf") "Downloading PDF" else "Opening") { touched ->
         PagesView(m.store!!, layout, m.mover, if (m.pill) m.found.groupBy { it.page } else emptyMap(), m.found.getOrNull(m.hit), onTap = { x, y -> touched(); if (panel) panel = false else when (if (style != "page") Zone.Middle else zoneOf(x, y, Prefs.tapZones.value, false)) { Zone.Back -> m.mover.turn(false); Zone.Forward -> m.mover.turn(true); Zone.Middle -> m.controls = !m.controls } }, onPastEnd = { m.finished = true })
     }

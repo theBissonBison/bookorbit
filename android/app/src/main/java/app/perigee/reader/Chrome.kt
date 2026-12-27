@@ -151,13 +151,13 @@ fun zoneOf(x: Float, y: Float, choice: String, rtl: Boolean): Zone {
     return if (rtl && choice != "one") when (z) { Zone.Back -> Zone.Forward; Zone.Forward -> Zone.Back; else -> z } else z
 }
 
+/** The title opens the same as the contents button beside it, only larger to hit. */
 @Composable
 fun ReaderTop(title: String, sub: String?, onClose: () -> Unit, onTitle: () -> Unit, enabled: Boolean = true, actions: @Composable RowScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(pal.middle).border(androidx.compose.foundation.BorderStroke(.6.dp, pal.line)).statusBarsPadding().displayCutoutPadding()) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Lu.X, "Close book", onClick = onClose)
         Row(Modifier.weight(1f).testTag("reader-title").clip(RoundedCornerShape(12.dp)).clickable(enabled, role = Role.Button, onClickLabel = "Contents", onClick = onTitle).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f, false)) { Text(title, style = T.rowBold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (!sub.isNullOrBlank()) Text(sub, style = T.small, color = pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Ic(Lu.ChevronDown, null, pal.text2, 17.dp, Modifier.padding(start = 6.dp).size(17.dp))
         }
         actions()
     }

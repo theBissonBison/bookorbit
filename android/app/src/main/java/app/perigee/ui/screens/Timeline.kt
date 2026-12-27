@@ -104,7 +104,7 @@ fun TimelineContent(sessions: List<J>, live: LiveSitting?, progress: Double?, on
     Column(Modifier.fillMaxWidth()) {
         Body {
             Text("Since ${first.monthDay()}", style = T.label, color = pal.text2)
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) { for ((f, l) in listOf(spanSeconds(total) to "in all", percent(now) to "of the book", "${sorted.size + if (live != null) 1 else 0}" to "sessions")) Column(Modifier.weight(1f)) { Text(f, style = T.figure.copy(fontSize = 22.sp)); Text(l, style = T.small, color = pal.text2) } }
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) { for ((f, l) in listOf(spanSeconds(total) to "in all", percent(now) to "of the book", (sorted.size + if (live != null) 1 else 0).let { "$it" to if (it == 1) "session" else "sessions" })) Column(Modifier.weight(1f)) { Text(f, style = T.figure.copy(fontSize = 22.sp)); Text(l, style = T.small, color = pal.text2) } }
             DayChart(sorted, live, first)
             val by = sorted.groupBy { it.s("source") }.mapValues { e -> e.value.sumOf { it.long("durationSeconds") } }.toMutableMap().also { m -> if (live != null) m["android"] = (m["android"] ?: 0) + live.seconds }
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(pal.text2, RoundedCornerShape(2.dp))); Text("  Read ${spanSeconds(total)}", style = T.small); Spacer(Modifier.width(16.dp)); Box(Modifier.size(14.dp, 3.dp).background(pal.accent, Pill)); Text("  Progress", style = T.small) }

@@ -154,6 +154,7 @@ private fun BookPage(m: BookModel) {
     val past by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 1500 } }
     if (b == null) { Page(null, { nav.back() }) { item { if (m.detail.error != null) Failed(m.detail.error!!.say()) { m.detail.refresh() } else Loading() } }; return }
     val tint = coverColour(b)
+    var unfolded by remember { mutableStateOf(false) }; var everyFile by remember { mutableStateOf(false) }
     var build by remember { mutableStateOf(false) }; var review by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) nav.open(uploadsScreen(uris, b)) }
     val requests = Session.can("book_request_access") && Session.settings["showBookRequests"]?.toString() != "false"
@@ -173,18 +174,28 @@ private fun BookPage(m: BookModel) {
         val kept = m.sessions.data
         if (b.started || (kept?.int("total") ?: 0) > 0 && b.status?.inProgress == true) item("reading") { Inset { YourReadingCard(m, b, kept) } }
         val chapters = m.chapters.data.orEmpty()
-        if (chapters.isNotEmpty()) item("chapters") { Inset { Chapters(chapters, b) } }
+        if (chapters.isNotEmpty()) {
+            item("chapters") { Inset { ChaptersTitle(chapters, b, unfolded) { unfolded = !unfolded } } }
+            // One by one, because some books have thousands.
+            if (unfolded) items(chapters.size, { "chapter$it" }, { "chapter" }) { i -> Inset { Chapter(i, chapters[i], b) } }
+        }
         val ratings = d?.a("communityRatings").orEmpty()
-        if (ratings.isNotEmpty() && Prefs.communityRatings.value) item("ratings") { Inset { SectionTitle("Community ratings"); ratings.forEach { r -> CommunityCard(r, d!!) } } }
+        if (ratings.isNotEmpty() && Prefs.communityRatings.value) item("ratings") { Inset { SectionTitle("Community ratings"); ratings.take(20).forEach { r -> CommunityCard(r, d!!) } } }
         if (d != null) {
             val editions = d.a("linkedBooks")
             if (editions.isNotEmpty()) item("editions") { Inset { Editions(editions, b) } }
             if (Session.can("library_edit_metadata") && !d.b("libraryReadOnly")) item("suggestions") { Inset { EditionSuggestions(b, editions.size) } }
-            item("files") { Inset { Files(d, b, requests) { pick.launch(arrayOf("*/*")) } } }
+            val files = b.files.filter { it.kind != Kind.None || it.content }
+            item("files") { Inset { FilesTitle(files.size, !d.b("libraryReadOnly")) { pick.launch(arrayOf("*/*")) } } }
+            // An audiobook may come as hundreds of files.
+            val some = if (everyFile || files.size <= 8) files else files.take(5)
+            items(some.size, { "file$it" }, { "file" }) { i -> Inset { FileRow(i, some[i], b) } }
+            if (some.size < files.size) item("every file") { Inset { TextBtn("Show all ${files.size} files") { everyFile = true } } }
+            if (requests && files.isNotEmpty()) item("missing") { Inset { Missing(b) } }
             item("details") { Inset { Details(d, b) } }
             if (d.a("collections").isNotEmpty()) item("collections") { Inset {
                 SectionTitle("Collections")
-                Body { Chips { d.a("collections").forEach { c -> Chip(c.str("name"), icon = Lu.Folder) { nav.open(shelfScreen("collection", c.int("id"), c.str("name"))) } }; Chip("Add to collection", icon = Lu.Plus) { Ask.collections = listOf(b.id) } } }
+                Body { Chips { d.a("collections").take(60).forEach { c -> Chip(c.str("name"), icon = Lu.Folder) { nav.open(shelfScreen("collection", c.int("id"), c.str("name"))) } }; Chip("Add to collection", icon = Lu.Plus) { Ask.collections = listOf(b.id) } } }
             } }
             if (!d.s("personalNote").isNullOrBlank()) item("review") { Inset { Review(d) { review = true } } }
             item("notebook") { Inset { NotebookLink(b) } }
@@ -235,8 +246,11 @@ private fun Head(m: BookModel, b: Book, d: J?, main: Main?) {
         b.subtitle?.ifBlank { null }?.let { Text(it, Modifier.padding(top = 8.dp), style = T.row, color = pal.text2, textAlign = TextAlign.Center) }
         val authors = d?.a("authors").orEmpty()
         if (authors.isEmpty() && b.authors.isEmpty()) Text("Unknown author", Modifier.padding(vertical = 12.dp), color = pal.text2)
-        authors.forEach { a -> LinkLine(a.str("name")) { nav.open(authorScreen(a.int("id"), a.str("name"))) } }
-        if (authors.isEmpty()) b.authors.forEach { Text(it, Modifier.padding(vertical = 10.dp), style = T.rowBold, color = pal.accent) }
+        // A collection of stories may name dozens.
+        var everybody by remember { mutableStateOf(false) }; val some = if (everybody) 300 else if (authors.size > 6) 5 else 6
+        authors.take(some).forEach { a -> LinkLine(a.str("name")) { nav.open(authorScreen(a.int("id"), a.str("name"))) } }
+        if (authors.size > some && !everybody) TextBtn("and ${authors.size - some} more") { everybody = true }
+        if (authors.isEmpty()) b.authors.take(6).forEach { Text(it, Modifier.padding(vertical = 10.dp), style = T.rowBold, color = pal.accent) }
         if (b.series != null) LinkLine(b.series + (b.seriesNo?.let { ", book $it" } ?: "")) { b.seriesId?.let { nav.open(seriesScreen(it, b.series)) } }
         Gap(12.dp)
         val ebook = b.readable
@@ -333,16 +347,17 @@ private fun YourReadingCard(m: BookModel, b: Book, s: J?) {
 }
 
 @Composable
-private fun Chapters(rows: List<ChapterRow>, b: Book) {
-    val nav = LocalNav.current
-    var open by remember { mutableStateOf(false) }
+private fun ChaptersTitle(rows: List<ChapterRow>, b: Book, open: Boolean, onFold: () -> Unit) {
     val seconds = b.files.filter { it.kind == Kind.Audio }.sumOf { it.seconds ?: 0.0 }
-    Row(Modifier.bleed().fillMaxWidth().clickable(onClickLabel = if (open) "Fold the chapters" else "Show the chapters") { open = !open }.padding(horizontal = 16.dp)) { SectionTitle("Chapters") { CountText(listOfNotNull("${rows.size}", if (seconds > 0) span((seconds * 1000).toLong()) else null).joinToString(" · ")); Ic(if (open) Lu.ChevronUp else Lu.ChevronDown, null, pal.text2, 20.dp, Modifier.padding(start = 6.dp).size(20.dp)) } }
-    if (open) Rows {
-        rows.forEachIndexed { i, c ->
-            Row(Modifier.fillMaxWidth().clickable { if (c.start != null) nav.listen(b, c.start) else nav.read(b, b.readable, c.href) }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${i + 1}", Modifier.widthIn(min = 26.dp), style = T.small, color = pal.text2); Text(c.title, Modifier.weight(1f).padding(end = 10.dp), style = T.row.copy(fontSize = 16.sp)); Text(c.length, style = T.small, color = pal.text2)
-            }
+    Row(Modifier.bleed().fillMaxWidth().clickable(onClickLabel = if (open) "Fold the chapters" else "Show the chapters", onClick = onFold).padding(horizontal = 16.dp)) { SectionTitle("Chapters") { CountText(listOfNotNull("${rows.size}", if (seconds > 0) span((seconds * 1000).toLong()) else null).joinToString(" · ")); Ic(if (open) Lu.ChevronUp else Lu.ChevronDown, null, pal.text2, 20.dp, Modifier.padding(start = 6.dp).size(20.dp)) } }
+}
+
+@Composable
+private fun Chapter(i: Int, c: ChapterRow, b: Book) {
+    val nav = LocalNav.current
+    Rows {
+        Row(Modifier.fillMaxWidth().clickable { if (c.start != null) nav.listen(b, c.start) else nav.read(b, b.readable, c.href) }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${i + 1}", Modifier.widthIn(min = 26.dp), style = T.small, color = pal.text2); Text(c.title, Modifier.weight(1f).padding(end = 10.dp), style = T.row.copy(fontSize = 16.sp)); Text(c.length, style = T.small, color = pal.text2)
         }
     }
 }
@@ -408,7 +423,7 @@ private fun CommunityCard(r: J, d: J) {
 private fun Editions(list: List<J>, b: Book) {
     val nav = LocalNav.current
     SectionTitle("Editions") { CountText("${list.size}") }
-    Rows { list.forEachIndexed { i, x -> if (i > 0) Line(); val id = x.int("id").takeIf { it > 0 } ?: x.int("bookId")
+    Rows { list.take(60).forEachIndexed { i, x -> if (i > 0) Line(); val id = x.int("id").takeIf { it > 0 } ?: x.int("bookId")
         CardRow(x.str("title", b.title), listOfNotNull(x.s("format")?.uppercase() ?: x.sl("formats").joinToString(", ").uppercase().ifEmpty { null }, x.i("publishedYear")?.toString(), x.sl("narrators").joinToString(", ").ifEmpty { null }, x.d("readingProgress")?.takeIf { it > 0 }?.let { "${percent(it)} read" }).joinToString(" · ").ifEmpty { null }, Lu.Layers2, onClick = { if (id != b.id) nav.open(bookScreen(id, null)) }) { if (id == b.id) Tag("This one") else Ic(Lu.ChevronRight, null, pal.text2, 18.dp) } } }
 }
 
@@ -427,25 +442,33 @@ private fun EditionSuggestions(b: Book, have: Int) {
 }
 
 @Composable
-private fun Files(d: J, b: Book, requests: Boolean, onAdd: () -> Unit) {
-    val nav = LocalNav.current
+private fun FilesTitle(n: Int, writable: Boolean, onAdd: () -> Unit) {
+    SectionTitle("Files") { if (Session.can("library_upload") && writable) TextBtn("Add file", icon = Lu.FilePlus, onClick = onAdd) }
+    if (n == 0) Rows { Text("This book has no files.", Modifier.padding(16.dp), color = pal.text2) }
+}
+
+@Composable
+private fun FileRow(i: Int, f: BookFile, b: Book) {
     val stored = Downloads.all.nowState()[b.id]
-    val files = b.files.filter { it.kind != Kind.None || it.content }
-    SectionTitle("Files") { if (Session.can("library_upload") && !d.b("libraryReadOnly")) TextBtn("Add file", icon = Lu.FilePlus, onClick = onAdd) }
     Rows {
-        if (files.isEmpty()) Text("This book has no files.", Modifier.padding(16.dp), color = pal.text2)
-        files.forEachIndexed { i, f ->
-            if (i > 0) Line()
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Tag(if (f.overlay) "READ-ALONG" else f.format.orEmpty().uppercase(), formatColour(if (f.overlay) "read-along" else f.format)); Text("  " + bytes(f.size) + (f.seconds?.let { " · " + span((it * 1000).toLong()) } ?: ""), style = T.small, color = pal.text2) }
-                    Text(middle(f.name.orEmpty()), style = T.small, maxLines = 1)
-                }
-                val here = stored?.files?.contains(f.id) == true
-                if (Session.can("library_download")) if (here && stored?.stored == true) Box(Modifier.size(48.dp), Alignment.Center) { Ic(Lu.CircleCheck, "On this phone", pal.good, 21.dp) } else if (here) Box(Modifier.size(48.dp), Alignment.Center) { Ring(stored?.fraction ?: 0f, 22.dp) } else IconBtn(Lu.Download, "Download ${f.format}", size = 21.dp) { Downloads.add(listOf(b), (stored?.files.orEmpty() + f.id)) }
+        if (i > 0) Line()
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Tag(if (f.overlay) "READ-ALONG" else f.format.orEmpty().uppercase(), formatColour(if (f.overlay) "read-along" else f.format)); Text("  " + bytes(f.size) + (f.seconds?.let { " · " + span((it * 1000).toLong()) } ?: ""), style = T.small, color = pal.text2) }
+                Text(middle(f.name.orEmpty()), style = T.small, maxLines = 1)
             }
+            val here = stored?.files?.contains(f.id) == true
+            if (Session.can("library_download")) if (here && stored?.stored == true) Box(Modifier.size(48.dp), Alignment.Center) { Ic(Lu.CircleCheck, "On this phone", pal.good, 21.dp) } else if (here) Box(Modifier.size(48.dp), Alignment.Center) { Ring(stored?.fraction ?: 0f, 22.dp) } else IconBtn(Lu.Download, "Download ${f.format}", size = 21.dp) { Downloads.add(listOf(b), (stored?.files.orEmpty() + f.id)) }
         }
-        for ((missing, kind, icon) in listOf(Triple(b.readable == null, "ebook", Lu.Book), Triple(!b.hasAudio && b.primary?.kind != Kind.Comic, "audiobook", Lu.Headphones))) if (missing && requests && files.isNotEmpty()) {
+    }
+}
+
+/** An ebook without its audiobook, or the other way round. */
+@Composable
+private fun Missing(b: Book) {
+    val nav = LocalNav.current
+    Rows {
+        for ((missing, kind, icon) in listOf(Triple(b.readable == null, "ebook", Lu.Book), Triple(!b.hasAudio && b.primary?.kind != Kind.Comic, "audiobook", Lu.Headphones))) if (missing) {
             Line()
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) { Tag(kind.replaceFirstChar(Char::uppercase), pal.text2, icon, filled = false); Text("Not in this book yet", style = T.small, color = pal.text2) }
@@ -463,7 +486,7 @@ private fun Details(d: J, b: Book) {
         "Narrators" to audio?.a("narrators")?.joinToString(", ") { it.str("name") }, "Abridged" to if (audio?.b("abridged") == true) "Yes" else null, "Issue" to comic?.s("issueNumber"), "Volume" to comic?.s("volumeName"), "Story arcs" to comic?.sl("storyArcs")?.joinToString(", "), "Pencils" to comic?.sl("pencillers")?.joinToString(", "), "Inks" to comic?.sl("inkers")?.joinToString(", "),
         "Colours" to comic?.sl("colorists")?.joinToString(", "), "Letters" to comic?.sl("letterers")?.joinToString(", "), "Cover art" to comic?.sl("coverArtists")?.joinToString(", "), "Characters" to comic?.sl("characters")?.joinToString(", "), "Teams" to comic?.sl("teams")?.joinToString(", "), "Locations" to comic?.sl("locations")?.joinToString(", "),
         "Library" to d.s("libraryName"), "Added" to localDay(d.s("addedAt"))?.monthDayYear(), "File" to b.primary?.name,
-    ) + d.a("customMetadata").map { c -> (c.s("label") ?: c.s("name") ?: "Field") to c["value"]?.let { v -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it != "null" } } }
+    ) + d.a("customMetadata").take(100).map { c -> (c.s("label") ?: c.s("name") ?: "Field") to c["value"]?.let { v -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it != "null" } } }
     SectionTitle("Details")
     Rows { rows.filter { !it.second.isNullOrBlank() }.forEachIndexed { i, (k, v) -> if (i > 0) Line(); Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) { Text(k, Modifier.width(128.dp), style = T.small, color = pal.text2); Text(v!!, Modifier.weight(1f), style = T.body) } } }
 }

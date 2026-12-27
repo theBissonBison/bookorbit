@@ -53,6 +53,14 @@ object BookFiles {
     /** A kept copy counts only when it is what the server describes. Without a connection it is better than nothing. */
     private fun good(saved: File, file: BookFile) = saved.length() > 0 && (Api.offline.value || sound(saved, file.format) && (file.size <= 0 || saved.length() == file.size))
 
+    /** Whether a reader waits for a book right now. */
+    val wanted: Boolean get() = waited.isNotEmpty()
+    /** The copy that was fetched for reading, when it is whole and the one the server describes. [patient] waits for one that is on its way. */
+    suspend fun kept(book: Book, file: BookFile, patient: Boolean): File? = withContext(Dispatchers.IO) {
+        fun whole() = place(book, file).takeIf { file.size > 0 && it.length() == file.size && sound(it, file.format) }
+        if (patient) lines.getOrPut(file.id) { Mutex() }.withLock { whole() } else whole()
+    }
+
     /** Fetches a book that is likely to be opened soon. */
     suspend fun ahead(book: Book, file: BookFile) = withContext(Dispatchers.IO) {
         val room = Room.forBooks(); if (file.size !in 1..room / 3) return@withContext

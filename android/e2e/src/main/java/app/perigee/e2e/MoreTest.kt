@@ -43,16 +43,21 @@ class MoreTest : Base() {
         eventually("The note on the server") { Server.book("Pine Road").optString("personalNote") == text }; Server.call("PATCH", "/books/${Server.id("Pine Road")}/personal-note", JSONObject().put("note", JSONObject.NULL))
     }
     @Test fun g_aSessionAddedByHand() {
-        Server.reset("Quartz Road"); openPage("Quartz Road"); if (Phone.find("Timeline", 1.0) == null) { Phone.tap("Read"); Phone.need("Close book", 30.0); Thread.sleep(1500); menu("Timeline") } else Phone.tap("Timeline"); noTrouble()
+        Server.reset("Quartz Road"); openPage("Quartz Road"); if (Phone.find("Timeline", 1.0) == null) { Phone.tap("Read"); Phone.need("Close book", 30.0); Thread.sleep(1500); contents("Timeline") } else Phone.tap("Timeline"); noTrouble()
     }
     @Test fun h_wordsLookedUpAreKept() {
-        Server.reset("The Drowned Bell"); read("The Drowned Bell"); hide(); val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .5).toInt(), s.x / 2, (s.y * .5).toInt(), 850); Phone.tap("Look up"); Phone.need("Dictionary", 10.0); Phone.need("Mine"); Phone.need("Wikipedia"); Phone.need("Wiktionary"); Phone.tap("Word wall"); Phone.need("On your word wall", 20.0); noTrouble()
+        Server.reset("The Drowned Bell"); read("The Drowned Bell"); hide(); val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .5).toInt(), s.x / 2, (s.y * .5).toInt(), 850); Phone.tap("Look up"); Phone.need("Dictionary", 10.0); Phone.need("Mine"); Phone.need("Wikipedia"); Phone.need("Wiktionary"); Thread.sleep(500); if (Phone.exactly("On your word wall")) { Phone.tap("On your word wall"); Phone.gone("On your word wall") }; Phone.tap("Word wall"); Phone.need("On your word wall", 20.0); noTrouble()
         Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Word wall"); Phone.tap("Word wall"); Thread.sleep(1200); noTrouble(); check(!Phone.has("No words yet")) { "The word was not kept" }
     }
-    @Test fun i_booksOpenedAreSavedWhenWanted() {
-        tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.reach("Download over mobile data"); Phone.tap("Download over mobile data"); Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up(.2)
-        read("River Road"); show(); Phone.tap("Close book"); Phone.stop(); Phone.open(); home(); openPage("River Road"); Phone.need("Downloaded", 30.0)
-        tab("You"); Phone.find("Settings", 2.0); if (!Phone.has("Personalisation")) { Phone.reach("Settings"); Phone.tap("Settings") }; Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up(); Phone.reach("Download over mobile data"); Phone.tap("Download over mobile data")
+    @Test fun i_booksOpenedAreSaved() {
+        val book = "River Road"; val other = "Amber Road"
+        fun stored(title: String): Boolean { home(); openPage(title); Thread.sleep(700); return Phone.has("Downloaded") }
+        fun look(title: String) { read(title); Thread.sleep(6000); show(); Phone.tap("Close book") }
+        fun switch() { home(); tab("You"); Phone.find("Settings", 2.0); if (!Phone.has("Personalisation")) { Phone.reach("Settings"); Phone.tap("Settings") }; Phone.reach("Download books when opened"); Phone.tap("Download books when opened"); Phone.up() }
+        if (stored(book)) removeDownload(); Phone.tap("Download"); Phone.need("Downloaded", 30.0); removeDownload()
+        look(book); check(!stored(book)) { "A download that was removed by hand came back" }; Phone.tap("Download"); Phone.need("Downloaded", 30.0)
+        if (stored(other)) removeDownload()
+        switch(); look(other); check(!stored(other)) { "It was saved although that is switched off" }; switch()
     }
     @Test fun j_theHomeScreenIcons() { val s = Phone.shell("dumpsys shortcut").substringAfter("Package: ${Phone.app} ", "").substringBefore("Package: "); check(s.contains("ShortcutInfo")) { "No launcher shortcuts were made" } }
     @Test fun k_theWidgetIsOffered() = check(Phone.shell("dumpsys appwidget").contains(Phone.app)) { "The widget is not known to the phone" }

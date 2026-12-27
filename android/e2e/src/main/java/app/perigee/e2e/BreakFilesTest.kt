@@ -54,16 +54,32 @@ class BreakFilesTest : Harm() {
                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).setClassName(Phone.app, "app.perigee.MainActivity").setType("application/octet-stream").putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, made).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK).apply { clipData = android.content.ClipData.newRawUri(null, made[0]).also { c -> made.drop(1).forEach { c.addItem(android.content.ClipData.Item(it)) } } })
                 Phone.need("Upload", 25.0); Thread.sleep(2500); Phone.down(); Phone.up()
             }
-            Phone.tap("Close"); Phone.need("Downloads", 10.0)
+            // The swipe down may have closed the list already.
+            soft("Close", 1.0); Phone.need("Downloads", 10.0)
         } finally { made.forEach { files.delete(it, null, null) } }
     }
     /** The saved copy of a book is damaged or gone behind the app's back. */
     @Test fun n_aStoredBookGoesBad() {
         val book = "Harbour Lights"; Server.reset(book); Base.openPage(book); if (!Phone.has("Downloaded")) { Phone.tap("Download"); soft("Download now", 2.5) }; Phone.need("Downloaded", 40.0)
         for (harm in listOf("head -c 900 /dev/urandom > \$f", ": > \$f", "rm \$f")) {
-            Phone.shell("run-as ${Phone.app} sh -c 'for f in \$(find files -name \"*.epub\"); do $harm; done'"); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); Base.openPage(book)
+            // The copy before this one was spoiled as well, and is fetched again beside the reading.
+            eventually("A whole copy", 40) { Phone.inside("find files -name '*.epub' -size +1k").endsWith(".epub") }
+            Phone.spoil("files -name '*.epub'", harm); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); Base.openPage(book)
             survives("A stored file after '$harm'") { (Phone.find("Continue reading", .6) ?: Phone.need("Read")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; Thread.sleep(4000) }
             eventually("Reading $book although its stored copy was spoiled by '$harm'", 40) { soft("Try again", .2); Phone.nodes().any { Regex("Page \\d+ of \\d+").matches(it.text) } }
         }
+    }
+    /** The same for an audiobook. The noise is as long as the book was, so only playing it shows the damage. The battery dying right after a download leaves an empty file. */
+    @Test fun o_aStoredAudiobookGoesBad() {
+        val book = "Night Trains"; val whole = "find files -name '*.m4b' -size +100k -exec head -c 8 {} +"; val noise = "s=\$(stat -c %s \$f); head -c \$s /dev/urandom > \$f"
+        Server.reset(book); Base.openPage(book); if (!Phone.has("Downloaded")) { Phone.tap("Download"); soft("Download now", 2.5) }; Phone.need("Downloaded", 40.0)
+        fun again(harm: String) { eventually("A whole copy before '$harm'", 60) { "ftyp" in Phone.inside(whole) }; Phone.spoil("files -name '*.m4b'", harm); Phone.stop(); Server.reset(book) }
+        for (harm in listOf(noise, ": > \$f", "head -c 90000 \$f > \$f.x; mv \$f.x \$f", "rm \$f")) {
+            again(harm); Phone.open(); Phone.need("Downloads", 30.0); Base.openPage(book); Base.sound(); eventually("Sound of $book although its stored copy was spoiled by '$harm'", 25) { ReadyTest.playing() }; Phone.shell("input keyevent 127"); Phone.tap("Shrink player"); Thread.sleep(1500)
+        }
+        // Without a connection there is nothing to compare it with. The app says what is wrong and mends it later.
+        again(noise); Phone.open(); Phone.need("Downloads", 30.0); Phone.online(false)
+        try { Base.openPage(book); Base.sound(); Phone.need("The download of this book is damaged", 20.0) } finally { Phone.online(true) }
+        Phone.tap("Shrink player"); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); Base.openPage(book); Base.sound(); eventually("Sound once there is a connection", 25) { ReadyTest.playing() }; eventually("A whole copy in the end", 60) { "ftyp" in Phone.inside(whole) }; Phone.shell("input keyevent 127")
     }
 }

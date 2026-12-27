@@ -48,7 +48,9 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 | | cbr | No: no tool to make a test file. The server unpacks it like cb7 |
 | Audiobooks | Playing, chapters, speed, sleep timer, Up Next, books of several files, mini player, headset buttons, other apps in front | Auto |
 | | The car: tabs, covers, choosing a book or a chapter, voice, all four buttons, the list of chapters | Auto, with a stand-in for the car. By hand on the screen of Android Automotive 14. Not in a real car |
+| | The car's library without a connection, with a slow server, and when the connection comes back | Auto, with the same stand-in |
 | | "Play" in the car after the book was closed and the app was stopped, with and without a connection | Auto, 16 starts in a row. Sound came after 1 to 2 seconds |
+| | Large books over a thin line, the download behind the sound, the change to the downloaded copy | Auto |
 | Offline | Downloads, automatic downloads, reading, changes made without a connection, places reset elsewhere | Auto |
 | Uploads | A file shared from another app, several files, waiting for Wi-Fi, going on after a restart | Auto, Hand |
 | Requests | Search, send, choose a release, download, review, magnet link, approving someone else's | Auto, Hand |
@@ -60,7 +62,16 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 
 ## Compatibility
 
-Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well, last with version 1.3.
+Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well.
+
+Version 1.4.1: the first full run found two faults in the new code for streaming, before anybody had it. Of shorter m4b books with chapters only the
+index was fetched ahead, so they did not go on without a connection, and a download could be lost to a power cut (see the destructive tests). Both are
+corrected. After that opened ebooks and comics began to download by themselves too, and everything ran again: 120 of 122 tests passed on Android 16 and
+119 of 122 on Android 17. The rest were faults of the tests, which counted on no other book being stored, or tapped before the search had answered. Looking
+into them showed one small fault of the app: a book that came because it was opened stood last under "On this phone" by last read. With that corrected,
+the 66 tests that open, play, find or download a book ran again on both. Two more tests stumbled over what an earlier one had left behind. They were
+corrected and passed on both. The destructive groups last ran in full before the final corrections. What failed there is corrected and passed when
+repeated on Android 16.
 
 Version 1.4.0: 103 of 105 tests on both. The other two showed faults that are corrected: a list did not go back to its first book after another
 order was chosen, and two buttons in the reading options had the same name. After that the 46 tests of the library, the reader and the new features
@@ -125,6 +136,12 @@ The app was used for a while as a reader would, on a library that looks like a r
 | The player's menu was see-through, and its words mixed with those on the cover | It has a ground of its own |
 | Large text cut off labels on a book's page | They get as much room as they need |
 
+- Reported from a real car with 1.4.0: the Library tab was empty, while Downloads showed its books. Nothing had asked for the car's list before
+  the drive, and an answer that took longer than five seconds was thrown away. On top of that the car was never told when a list changed. The
+  list is fetched ahead now, and `CarTest` covers it. All six of its tests fail with 1.4.0.
+- From the same drive: "failed to get your selection" after choosing a book. The app gave no sound until the whole index of the file had arrived.
+  A chosen book shows as loading at once now, and only the needed part of the index is read (`StreamTest`).
+
 ## Speed
 
 Version 1.0.0 against 1.1.1, on the same emulated Android 16 phone, with the same server and books as large as real ones (11 MB ebook, 20 MB PDF, 30 MB comic, audiobooks of
@@ -151,6 +168,9 @@ number is smaller.
 "First time" in 1.1.1 means a book in progress that nobody opened on this phone, half a minute after signing in. Any other book still has to arrive when it is opened,
 as before. The Library is the one thing that did not get faster: both versions show their saved copy.
 
+Version 1.4.1 on a line of 1 Mbit/s with 0.15 s before every answer, for an audiobook of 321 MB that nobody had begun: sound 2.6 s after "Listen", and
+2.5 s after choosing the book in the car. With 1.4.0 there was none after 15 and 25 s, when the test gave up.
+
 What made 1.0.0 slow, in the order of how much it cost:
 
 | Found | Now |
@@ -170,6 +190,10 @@ What made 1.0.0 slow, in the order of how much it cost:
 
 The groups are described in [README.md](README.md#destructive-tests). They found these:
 
+Up to 1.4.0 three of these tests damaged nothing, those for stored books, prepared files and the settings, and the one for the database did only
+one of its five kinds of damage. The command that should do it was cut apart at its spaces, and nobody checked. Every one now proves the
+damage first. Only one of them then found a fault, the folder in the place of the database, listed below.
+
 | Provoked by | What happened | Now |
 |---|---|---|
 | An answer that names something twice, or without a number | The app closed. The spoiled answer was kept, so it closed again at each start | Rows always have a key of their own. If the app stops twice right after opening, it drops its saved answers |
@@ -178,10 +202,16 @@ The groups are described in [README.md](README.md#destructive-tests). They found
 | Home with nothing but books that have no number | The app closed | Home leaves out the large cover |
 | Dates, hours, months and outcomes that do not exist, empty statistics | The app closed | Shown as far as they make sense |
 | Lists with 6,000 entries in every answer | It froze for more than five seconds | Large answers are taken apart one at a time, books are made from them in the background, and long rows draw only what shows. Absurd answers are refused with a message. In 1.1.0 the work done ahead first ran out of memory here. It now holds one book at a time and refuses large answers sooner, and answers are compared beside the screen. The new list of achievements in 1.3.0 first drew all of them and ran out of memory. It now draws what shows |
+| A series, a book or a month with thousands of entries (up to 1.4.0) | The app froze or ran out of memory, because these three pages drew every entry at once | They draw what shows. A book with many files or authors shows the first few and a button for the rest |
+| An answer that is no data at all, such as a sign-in page | It counted as an empty one, so Home could say "No books yet" | It is an error, and what was saved stays |
+| A download stopped after its last byte, before the app had noted that (up to 1.4.0) | "The file changed on the server" | It is finished without asking again |
+| A folder in the place of the app's database | The app closed at every start | The folder is removed |
 | Answers above two megabytes | They were saved, but could not be read back offline | They are not saved. Spoiled answers no longer replace good saved ones |
 | One wrong 401 from the server or a proxy | "Your key no longer works", and a new sign-in | The key is checked again first, and the message goes away by itself |
 | A file of pure noise with the name of an ebook | An empty page, and the noise was kept | It says that the file is damaged, and fetches it again |
 | A downloaded book that was damaged or deleted on the phone | It would not open until the download was removed by hand | It opens from the server, and the download is repaired |
+| The battery dying seconds after a download (up to 1.4.0) | The app had noted the download as finished, but the file was empty after the restart | A file is on the storage for certain before it is noted, and its length is compared before it is used |
+| A downloaded audiobook that was damaged on the phone (up to 1.4.0) | "This file can't be played", at every try | It plays from the server, and the download is repaired. Without a connection the app says what is wrong |
 | A comic page that arrived damaged | The damaged picture was kept | It is fetched again at the next look |
 | A book with thousands of elements inside each other | Android's web engine, a process of its own, gave up on Android 17 | Nothing to fix: the app says that the page stopped working, and lives on |
 | Closing a book with one word of 300,000 letters | Android's web engine went on calculating, and the next book had to wait for it | A page that doesn't answer when its book is closed is ended |

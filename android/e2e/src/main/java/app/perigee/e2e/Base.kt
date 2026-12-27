@@ -19,10 +19,13 @@ abstract class Base {
             if (at == "out") signIn()
         }
 
-        fun signIn(key: String = Server.key) {
-            // On a phone that has just started, the keyboard may swallow Enter. The button does the same.
-            Phone.fill("books.example.com", Server.address); Phone.enter(); if (Phone.find("bok_…", 5.0) == null && Phone.has("Continue")) Phone.tap("Continue")
+        /** On a phone that has just started, the keyboard may swallow Enter. The buttons do the same. */
+        fun typeIn(address: String, key: String) {
+            Phone.fill("books.example.com", address); Phone.enter(); if (Phone.find("bok_…", 5.0) == null && Phone.has("Continue")) Phone.tap("Continue")
             Phone.fill("bok_…", key); Phone.enter(); if (Phone.find("Downloads", 6.0) == null && Phone.has("Scan a code")) Phone.tap("Sign in")
+        }
+        fun signIn(key: String = Server.key) {
+            typeIn(Server.address, key)
             Phone.find("Sign in to this server?", 1.5)?.let { Phone.tap("Sign in", nth = 0) }
             Phone.need("Downloads", 30.0)
         }
@@ -34,13 +37,18 @@ abstract class Base {
 
         /** Finds a book by its name and opens its page. */
         fun openPage(title: String) {
-            tab("Search"); Phone.fill("Books, authors and series", title, 12.0); Phone.enter()
-            eventually("The search result for $title", 20) { Phone.all(title).firstOrNull { !it.editable && it.box.top > Phone.size().y * .2 } }.let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }
+            // A book that was opened there before still lies on top.
+            tab("Search"); if (Phone.find("Books, authors and series", 1.5) == null) tab("Search"); Phone.fill("Books, authors and series", title, 12.0); Phone.enter()
+            eventually("The search result for $title", 20) { val player = Phone.all("mini-player").firstOrNull { it.id == "mini-player" }?.box; Phone.all(title).firstOrNull { !it.editable && it.box.top > Phone.size().y * .2 && player?.contains(it.box) != true } }.let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }
             Phone.need("book-title", 20.0)
         }
         fun read(title: String) { openPage(title); val n = Phone.find("Continue reading", 1.0) ?: Phone.need("Read"); Phone.tapAt(n.box.centerX(), n.box.centerY()); Phone.need("Close book", 30.0); eventually("The first page of $title", 40) { Phone.nodes().any { Regex("Page \\d+ of \\d+").matches(it.text) } }; Thread.sleep(500) }
+        /** On the page of a book that is on this phone. */
+        fun removeDownload() { Phone.tap("Downloaded"); Phone.tap("Remove download"); Phone.find("Remove", 2.0)?.let { Phone.tap("Remove") }; Thread.sleep(1500) }
         fun page(): String = Phone.nodes().firstOrNull { it.id == "reader-page" || Regex("Page \\d+ of \\d+").matches(it.text) }?.text.orEmpty()
         fun menu(item: String) { show(); Phone.tap("Reader menu"); Phone.need(item); Thread.sleep(350); Phone.tap(item) }
+        /** Everything about the inside of the open book is behind one button, on five pages. */
+        fun contents(tab: String) { show(); Phone.tap("Contents"); Phone.need("Notebook"); Thread.sleep(450); if (tab != "Contents") Phone.tap(tab) }
         fun middle() { val s = Phone.size(); Phone.tapAt(s.x / 2, (s.y * .46).toInt()) }
         fun forward() { val s = Phone.size(); Phone.tapAt((s.x * .93).toInt(), s.y / 2) }
         /** Hides the controls when they show. */

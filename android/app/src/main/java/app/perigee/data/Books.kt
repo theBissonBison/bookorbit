@@ -90,7 +90,7 @@ object Books {
     )
 
     suspend fun page(path: String, body: J): Page {
-        val page = Api.query(path, body).let { withContext(Dispatchers.Default) { Page.of(it) } }
+        val page = Api.query(path, body).also { if ("items" !in it) throw Api.unreadable() }.let { withContext(Dispatchers.Default) { Page.of(it) } }
         val changed = withContext(Dispatchers.IO) { Outbox.waiting("status") }.associate { it.dedupe.orEmpty().substringAfter(':').toIntOrNull() to Status.of(it.json.s("status")) }
         return if (changed.isEmpty()) page else page.copy(items = page.items.map { b -> changed[b.id]?.let { b.copy(status = it) } ?: b })
     }

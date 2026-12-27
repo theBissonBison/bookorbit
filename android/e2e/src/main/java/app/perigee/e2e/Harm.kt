@@ -15,11 +15,15 @@ import org.junit.runner.Description
  * happens, three things must hold: the app keeps running, it keeps answering, and it recovers by itself once the trouble is over.
  */
 abstract class Harm {
-    @get:Rule val camera = object : TestWatcher() { override fun failed(e: Throwable, d: Description) { runCatching { Phone.save("${d.testClass.simpleName}-${d.methodName}") } } }
+    @get:Rule val camera = object : TestWatcher() { override fun failed(e: Throwable, d: Description) { val name = "${d.testClass.simpleName}-${d.methodName}"; runCatching { Phone.save(name) }
+        // What the phone and the server had to say, for faults that don't show twice.
+        runCatching { Phone.write("$name.txt", "${java.util.Date()}\n$e\n\n${URL("$address/__chaos").readText()}\n\n${Phone.shell("logcat -d -t 500 --pid=${pid()}")}") } } }
 
     @Before fun calm() {
+        // A run that was cut off may have left the phone with an odd screen.
+        if (!ready) { Phone.shell("wm size reset"); Phone.shell("wm density 280"); Phone.shell("settings put system font_scale 1.0"); Phone.shell("settings put global always_finish_activities 0") }
         Phone.turn(false); Phone.online(true); chaos("pass"); Phone.shell("logcat -b crash -c"); Phone.shell("logcat -b events -c")
-        if (!ready) { Phone.open(clear = true); Phone.need("Server address", 40.0); Phone.fill("books.example.com", address); Phone.enter(); Phone.fill("bok_…", Server.key); Phone.enter(); Phone.need("Downloads", 30.0); Thread.sleep(2500); ready = true }
+        if (!ready) { Phone.open(clear = true); Phone.need("Server address", 40.0); Base.typeIn(address, Server.key); Phone.need("Downloads", 30.0); Thread.sleep(2500); ready = true }
         else { Phone.stop(); Phone.open(); Phone.need("Downloads", 40.0) }
     }
     @After fun peace() { runCatching { chaos("pass") }; crash()?.let { throw AssertionError("The app crashed:\n$it") } }
@@ -38,7 +42,7 @@ abstract class Harm {
         /** The last crash or freeze of the app, if there was one. A book can bring down the web engine's own process. The app then says so and lives on. */
         fun crash(): String? {
             val c = Phone.shell("logcat -b crash -d").lines(); val i = c.indexOfLast { l -> listOf("Process: ", "Cmdline: ").any { "$it${Phone.app}" in l } && "sandboxed_process" !in l }
-            if (i >= 0) return c.drop((i - 1).coerceAtLeast(0)).take(28).joinToString("\n") { it.substringAfter(": ").take(220) }
+            if (i >= 0) return c.drop((i - 1).coerceAtLeast(0)).take(90).joinToString("\n") { it.substringAfter(": ").take(220) }
             return Phone.shell("logcat -b events -d -s am_anr").lines().firstOrNull { Phone.app in it }?.let { "The app froze: ${it.take(400)}" }
         }
         /** The app must live through this without being restarted. */
@@ -59,13 +63,15 @@ abstract class Harm {
             corner(1); Thread.sleep(600); val s = Phone.size(); Phone.tapAt(s.x / 5, s.y / 2); Thread.sleep(1400); if (soft("Read", .6) || soft("Continue reading", .3)) { Thread.sleep(2500); Phone.tapAt((s.x * .93).toInt(), s.y / 2); Thread.sleep(500); Phone.back(); Thread.sleep(400) }; Phone.back(); Thread.sleep(300)
             soft("Try again", .2); soft("Close book", .2)
         }
+        /** What the server really holds, asked for directly. */
+        private val titles: Set<String> by lazy { JSONObject(Server.send("POST", "/books/query", """{"pagination":{"page":0,"size":100}}""")).getJSONArray("items").let { l -> (0 until l.length()).mapTo(HashSet()) { l.getJSONObject(it).getString("title") } } }
         /** Without a restart the app shows real books again. */
         fun recovers() {
             chaos("pass"); eventually("The app recovering by itself", 60) {
                 // Too many steps back leave the app, as they should. That is not what this is about.
                 if (!Phone.inFront()) { Phone.open(); Thread.sleep(2500) }
                 soft("Close book", .1); if (!Phone.has("Downloads")) { Phone.back(); Thread.sleep(400) }; corner(1); Thread.sleep(700); while (Phone.exactly("Back")) { Phone.back(); Thread.sleep(300) }
-                val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .35).toInt(), s.x / 2, (s.y * .8).toInt(), 380); Thread.sleep(2200); Phone.nodes().count { "Road" in it.text || "Night" in it.text || "Moon" in it.text || "Atlas" in it.text || "Winter" in it.text || " and Ash" in it.text } >= 2
+                val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .35).toInt(), s.x / 2, (s.y * .8).toInt(), 380); Thread.sleep(2200); Phone.nodes().count { it.text in titles } >= 3
             }
         }
         val HOSTILE = listOf("", " ", "a".repeat(20_000), "💥👩‍👩‍👧‍👦".repeat(300), "\u202e\u202dsdrawkcab\u200f", "'; DROP TABLE books; --", "%s%n%d%x", "\\E[.*+?^\${}()|", "<script>alert(1)</script>", "../../../etc/passwd", "\u0000\u0001\u0007", "ı̇İßẞ", "null", "NaN", "-1", "999999999999999999999999", "=1+1", "\n\n\n", "http://", "🏳️‍🌈", "é̷̛͂̈́", "SELECT * FROM", "{\"a\":[", "\ud83d")
