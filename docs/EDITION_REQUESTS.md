@@ -6,7 +6,7 @@ This part exists only in this fork. The website shows the requests and their sta
 
 ## How It Works
 
-1. **Search.** `GET /api/v1/edition-requests/editions?q=bleak house dickens&kind=audiobook` asks Audible's public catalogue, LibriVox and the other metadata providers, and lists concrete editions with narrator, publisher, year, running time, rating, and whether they are abridged. For ebooks it asks Open Library and the enabled providers.
+1. **Search.** `GET /api/v1/edition-requests/editions?q=bleak house dickens&kind=audiobook` asks Audible's public catalogue in all eleven of its shops, LibriVox and the other metadata providers, and lists concrete editions with narrator, publisher, year, running time, rating, and whether they are abridged. For ebooks it asks Open Library and the enabled providers. The shop set under **Settings > Metadata** leads. The others add what only they sell, and the same recording appears once.
 2. **Order.** `POST /api/v1/edition-requests` with one of those editions. The server searches the request sources in the background.
 3. **Offer.** The best plausible release waits as an offer, with a line by line comparison of what was wanted and what was found. Every device of that person gets a push message.
 4. **Answer.** `POST /api/v1/edition-requests/:id/accept` starts the download. `.../refuse` brings the next best release, or another search later.
