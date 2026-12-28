@@ -160,7 +160,7 @@ export class EditionCatalogService {
 
     // The others want title and author apart, and which word is which takes a catalogue that knows
     // the book. Audible's answers at once; Open Library's is waited for only when Audible's does not help.
-    const named = search.isbn13 ? [] : (await this.audible.search(search.raw, NAMING_BUDGET_MS)).found;
+    const named = search.isbn13 ? [] : (await this.audible.search(search.raw, NAMING_BUDGET_MS, { homeOnly: true })).found;
     const work =
       learnWork(search, rankEditions(search, named, languages)) ??
       learnWork(

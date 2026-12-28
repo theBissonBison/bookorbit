@@ -31,6 +31,7 @@ const AUDIBLE_API_ORIGINS: Readonly<Record<string, string>> = {
   'com.au': 'https://api.audible.com.au',
   'co.jp': 'https://api.audible.co.jp',
   in: 'https://api.audible.in',
+  'com.br': 'https://api.audible.com.br',
 };
 
 const MAX_PROVIDER_DOMAIN_LENGTH = 256;

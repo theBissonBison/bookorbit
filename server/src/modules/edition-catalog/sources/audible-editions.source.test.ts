@@ -48,6 +48,13 @@ function makeSource({ audibleUrl, domain = 'com' }: { audibleUrl?: string; domai
 
 const answer = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 const requested = () => new URL(fetchMock.mock.calls[0][0]);
+const shopOf = (url: string | URL) => new URL(url).hostname.replace('api.audible.', '');
+/** Each shop answers with its own products, or fails. */
+const shops = (listed: Record<string, object[] | Error>) =>
+  fetchMock.mockImplementation((url) => {
+    const products = listed[shopOf(url)] ?? [];
+    return products instanceof Error ? Promise.reject(products) : answer({ products });
+  });
 
 describe('AudibleEditionsSource', () => {
   beforeEach(() => {
@@ -58,7 +65,7 @@ describe('AudibleEditionsSource', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('tells the versions of a book apart', async () => {
-    fetchMock.mockReturnValue(answer({ products: [NAXOS, ORIGINAL_2024, PODCAST] }));
+    shops({ com: [NAXOS, ORIGINAL_2024, PODCAST] });
     const { ok, found } = await makeSource().source.search('bleak house dickens', 1000);
 
     expect(ok).toBe(true);
@@ -91,7 +98,7 @@ describe('AudibleEditionsSource', () => {
   });
 
   it('asks the shop this server is set to for fifty products, although that provider is switched off', async () => {
-    fetchMock.mockReturnValue(answer({ products: [] }));
+    shops({});
     await expect(makeSource({ domain: 'de' }).source.search('bleak house', 1000)).resolves.toMatchObject({ ok: true, found: [] });
     expect(requested().origin).toBe('https://api.audible.de');
     expect(requested().searchParams.get('num_results')).toBe('50');
@@ -119,6 +126,47 @@ describe('AudibleEditionsSource', () => {
     await source.search('bleak house', 1000);
     expect(tracker.isThrottled(MetadataProviderKey.AUDIBLE)).toBe(true);
     await expect(source.search('bleak house', 1000)).resolves.toMatchObject({ ok: false });
+    expect(fetchMock).toHaveBeenCalledTimes(11);
+  });
+
+  it('asks every shop, and adds what only the others sell', async () => {
+    const same = { ...NAXOS, asin: 'B0UKSAME00', publisher_name: 'Naxos UK', runtime_length_min: 2110 };
+    const ukOnly = { ...NAXOS, asin: 'B0UKONLY00', narrators: [{ name: 'Paul Scofield' }], runtime_length_min: 182, format_type: 'abridged' };
+    shops({ com: [{ ...NAXOS, runtime_length_min: undefined }], 'co.uk': [same, ukOnly], 'com.au': [ukOnly], de: [PODCAST] });
+    const { ok, found } = await makeSource().source.search('bleak house', 1000);
+
+    expect(ok).toBe(true);
+    expect(fetchMock.mock.calls.map(([url]) => shopOf(url)).sort()).toEqual(
+      ['ca', 'co.jp', 'co.uk', 'com', 'com.au', 'com.br', 'de', 'es', 'fr', 'in', 'it'].sort(),
+    );
+    // The running time the first shop leaves out comes from the second.
+    expect(found.map(({ edition }) => [edition.asin, edition.providerLabel, edition.publisher, edition.durationSeconds])).toEqual([
+      ['B002V9ZCT2', 'Audible', 'Naxos AudioBooks', 126_600],
+      ['B0UKONLY00', 'Audible UK', 'Naxos AudioBooks', 10_920],
+    ]);
+  });
+
+  it('goes on with the other shops when the first one does not answer', async () => {
+    shops({ com: new TypeError('fetch failed'), 'co.uk': [NAXOS] });
+    const { ok, found } = await makeSource().source.search('bleak house', 1000);
+    expect(ok).toBe(true);
+    expect(found.map(({ edition }) => edition.providerLabel)).toEqual(['Audible UK']);
+  });
+
+  it('lets one throttled shop rest and asks the rest', async () => {
+    shops({ 'co.uk': new ProviderThrottleError(120), com: [NAXOS] });
+    const { source, tracker } = makeSource();
+    await source.search('bleak house', 1000);
+    expect(tracker.isThrottled(MetadataProviderKey.AUDIBLE)).toBe(false);
+    fetchMock.mockClear();
+    await expect(source.search('bleak house', 1000)).resolves.toMatchObject({ ok: true });
+    expect(fetchMock.mock.calls.map(([url]) => shopOf(url))).not.toContain('co.uk');
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+  });
+
+  it('asks only the first shop when the question is which book is meant', async () => {
+    shops({ com: [NAXOS] });
+    await makeSource().source.search('bleak house', 1000, { homeOnly: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
