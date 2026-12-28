@@ -30,6 +30,7 @@ const STORED: Record<NotificationType, Record<string, unknown>> = {
   book_request_available: request,
   book_request_needs_review: { ...request, reviewCode: 'held_on_request' },
   book_request_needs_release: request,
+  book_request_needs_confirmation: { ...request, offerId: '7', detail: 'Read by Sam, 21 h' },
   book_request_failed: request,
   author_enrichment_completed: session,
   author_enrichment_failed: { ...session, failed: 1 },

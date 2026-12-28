@@ -212,6 +212,10 @@ export const SERVER_FEATURES = [
   "series-publication-date-sort",
   /** Magazines and newspapers: series of kind `periodical`, issue dates, year groups and the issue dates window. */
   "magazines",
+  /** `/edition-requests`: pick a concrete edition, get a found release offered for confirmation before anything downloads. */
+  "edition-requests",
+  /** `/push`: standard Web Push to a user's own devices. */
+  "push",
 ] as const;
 
 export type ServerFeature = (typeof SERVER_FEATURES)[number];

@@ -29,6 +29,7 @@ import { BookRequestNotifier } from '../book-request-notifier.service';
 import { BookRequestRepository } from '../book-request.repository';
 import { bookRequestSearchIsbns, type IndexerSearchMode, IndexerSearchService } from '../indexers/indexer-search.service';
 import { BookRequestDownloadRepository } from './book-request-download.repository';
+import { RequestConfirmationService } from './request-confirmation.service';
 import { grabFailureCode, RequestAlreadyClaimedException, RequestFulfillmentService } from './request-fulfillment.service';
 import { RequestAutomationSearchDelay } from './request-automation-search-delay.service';
 import { RequestAutomationSettingsService } from './request-automation-settings.service';
@@ -94,6 +95,7 @@ export class RequestAutomationService implements OnModuleInit {
     private readonly events: BookRequestEventsService,
     private readonly notifier: BookRequestNotifier,
     private readonly searchDelay: RequestAutomationSearchDelay,
+    private readonly confirmation: RequestConfirmationService,
   ) {}
 
   onModuleInit(): void {
@@ -165,6 +167,7 @@ export class RequestAutomationService implements OnModuleInit {
       MAX_AUTO_SEARCH_BACKOFF_FACTOR,
       AUTO_SEARCH_BACKOFF_WEEK_MS,
       RESEARCH_SWEEP_LIMIT,
+      await this.confirmation.requestIdsInCare(),
     );
     if (due.length === 0) return;
 
@@ -197,10 +200,14 @@ export class RequestAutomationService implements OnModuleInit {
   }
 
   private async handleFailure(downloadId: number): Promise<void> {
+    const download = await this.downloads.findById(downloadId);
+    // Before the settings: whoever was asked about this release is told, and asked again, whatever
+    // the operator lets automation do by itself.
+    if (download && (await this.confirmation.downloadFailed(download))) return;
+
     const settings = await this.settings.get();
     if (!settings.autoRetryEnabled) return;
 
-    const download = await this.downloads.findById(downloadId);
     // A release an approver picked by hand failed for a reason they chose. Replacing it with the
     // runner-up behind their back is not automation, it is overruling them.
     if (!download?.automated) return;
@@ -217,6 +224,7 @@ export class RequestAutomationService implements OnModuleInit {
     if (!isGrabbableBookRequestStatus(request.status as BookRequestStatus)) return;
     // A retired medium has nothing to search for; the request waits for a person to close it.
     if (!isBookRequestMediaKind(request.mediaKind)) return;
+    if (await this.confirmation.pickUp(request)) return;
 
     // What the guards below are reasoning about, and therefore the only status any of them may
     // write a decision from. Every one of them runs before this pass has claimed anything, so a
@@ -266,6 +274,9 @@ export class RequestAutomationService implements OnModuleInit {
       }
       return;
     }
+
+    // Automation would grab from here on. Somebody who can be reached is asked first.
+    if (await this.confirmation.adopt(request)) return;
 
     // The claim on the work, and the last check before anything is asked of a tracker. A plain
     // compare-and-set against the status the guards above ran on: this is fire and forget, so a

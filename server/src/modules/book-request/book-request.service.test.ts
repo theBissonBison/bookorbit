@@ -337,6 +337,36 @@ describe('BookRequestService.submit', () => {
     expect(repo.addSubscriber).not.toHaveBeenCalled();
   });
 
+  describe('for a module that searches by itself', () => {
+    const autoApprover = user({ permissions: [Permission.BookRequestAccess, Permission.BookRequestAutoApprove] });
+    const reachable = {
+      automationSettings: {
+        resolveDestinationFor: vi.fn().mockResolvedValue({ libraryId: 7, folderId: 9 }),
+        defaultFolderIn: vi.fn().mockResolvedValue(null),
+      },
+    };
+
+    it('creates the request without setting automation off', async () => {
+      const { service, repo, automation } = makeService(reachable);
+      await service.submit(dto, autoApprover, { searchedByCaller: true });
+      expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'approved' }), expect.anything());
+      expect(automation.considerRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not answer the wish for one edition with another one from the library', async () => {
+      const exempt = { ...autoApprover, contentFilters: { exemptRequestsFromUserId: 1 } } as RequestUser;
+      const owned = { ...reachable, dedupe: { findOwnedBookFor: vi.fn().mockResolvedValue(77) } };
+
+      const plain = makeService(owned);
+      await plain.service.submit(dto, exempt);
+      expect(plain.repo.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'available', matchedBookId: 77 }), expect.anything());
+
+      const picky = makeService(owned);
+      await picky.service.submit(dto, exempt, { oneEdition: true });
+      expect(picky.repo.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'approved', matchedBookId: null }), expect.anything());
+    });
+  });
+
   it('folds a duplicate in rather than opening a second request', async () => {
     const { service, repo } = makeService({ dedupe: { findActiveRequestFor: vi.fn().mockResolvedValue(row({ id: 7, userId: 2 })) } });
     await service.submit(dto, user());

@@ -948,4 +948,39 @@ describe('IndexerSearchService', () => {
 
     await expect(service.refreshCandidate(7, 1, stale)).resolves.toMatchObject({ downloadUrl: 'https://prowlarr.test/fresh' });
   });
+
+  it('makes a release somebody took days to confirm actionable again, and refreshable like a fresh one', async () => {
+    const kept = release({ downloadUrl: 'https://prowlarr.test/old' });
+    const fresh = release({ downloadUrl: 'https://prowlarr.test/fresh' });
+    const torznab = { search: vi.fn().mockResolvedValueOnce([kept]).mockResolvedValueOnce([fresh]) };
+    const { service } = makeService([indexer()], { torznab });
+    await service.search(request());
+    // Through JSON, the way it comes back from the database.
+    const stored = JSON.parse(JSON.stringify(service.findWithQuery(7, 1, 'g1'))) as NonNullable<ReturnType<typeof service.findWithQuery>>;
+    service.forget(7);
+    expect(service.find(7, 1, 'g1')).toBeUndefined();
+
+    service.remember(7, stored);
+
+    expect(service.find(7, 1, 'g1')).toBe(stored.candidate);
+    expect(service.find(8, 1, 'g1')).toBeUndefined();
+    await expect(service.refreshCandidate(7, 1, stored.candidate)).resolves.toMatchObject({ downloadUrl: 'https://prowlarr.test/fresh' });
+    expect(torznab.search).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Dune', author: 'Frank Herbert' }),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('does not answer a search with a remembered release', async () => {
+    const torznab = { search: vi.fn().mockResolvedValue([]) };
+    const { service } = makeService([indexer()], { torznab });
+    await service.search(request());
+    service.remember(7, {
+      candidate: release(),
+      query: { title: 'Dune', author: null, isbn13: null, isbn13s: [], mediaKind: 'ebook', language: null, limit: 50 },
+    });
+
+    expect((await service.search(request())).releases).toEqual([]);
+  });
 });

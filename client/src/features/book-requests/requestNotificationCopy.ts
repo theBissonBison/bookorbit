@@ -50,6 +50,13 @@ export function requestNotificationCopy(
       return { title: t(`${KEY}.availableTitle`), message: t(`${KEY}.availableMessage`, { title }) }
     case NotificationType.BookRequestNeedsRelease:
       return { title: t(`${KEY}.needsReleaseTitle`), message: t(`${KEY}.needsReleaseMessage`, { title }) }
+    case NotificationType.BookRequestNeedsConfirmation: {
+      const detail = text(meta, 'detail')
+      return {
+        title: t(`${KEY}.needsConfirmationTitle`),
+        message: detail ? t(`${KEY}.needsConfirmationMessage`, { title, detail }) : notification.message,
+      }
+    }
     case NotificationType.BookRequestNeedsReview: {
       const code = text(meta, 'reviewCode')
       const reasonKey = code && `${REVIEW}.${code}`

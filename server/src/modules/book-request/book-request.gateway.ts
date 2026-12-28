@@ -33,6 +33,7 @@ export class BookRequestGateway implements OnGatewayConnection, OnGatewayDisconn
   @WebSocketServer() server: Server;
   private readonly logger = new Logger(BookRequestGateway.name);
   private changes = 0;
+  private readonly changeListeners: Array<() => void> = [];
 
   constructor(
     private readonly authenticator: AuthenticatorService,
@@ -73,11 +74,17 @@ export class BookRequestGateway implements OnGatewayConnection, OnGatewayDisconn
     return this.changes;
   }
 
+  /** For what follows the request set inside the server the way a page does: told that something changed, not what. */
+  onChanged(listener: () => void): void {
+    this.changeListeners.push(listener);
+  }
+
   /** Also a state change for the Jobs area: nearly every one is a download moving, and the rest only cost a refetch. */
   emitChanged(): void {
     this.changes++;
     this.server?.emit('book-requests:changed');
     this.jobChanges.notify({ type: 'request-download', ownerId: null, state: true });
+    for (const listener of this.changeListeners) listener();
   }
 
   /**

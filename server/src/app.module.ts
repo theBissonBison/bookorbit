@@ -68,6 +68,9 @@ import { EmailModule } from './modules/email/email.module';
 import { EpubModule } from './modules/reader/epub/epub.module';
 import { BookDockModule } from './modules/book-dock/book-dock.module';
 import { BookRequestModule } from './modules/book-request/book-request.module';
+import { EditionCatalogModule } from './modules/edition-catalog/edition-catalog.module';
+import { EditionRequestModule } from './modules/edition-request/edition-request.module';
+import { PushModule } from './modules/push/push.module';
 import { BrowseCountsModule } from './modules/browse-counts/browse-counts.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { UserModule } from './modules/user/user.module';
@@ -210,6 +213,9 @@ import { BulkRunsModule } from './modules/bulk-runs/bulk-runs.module';
     EpubModule,
     BookDockModule,
     BookRequestModule,
+    EditionCatalogModule,
+    EditionRequestModule,
+    PushModule,
     EmailModule,
     MetadataScoreModule,
     StatisticsModule,

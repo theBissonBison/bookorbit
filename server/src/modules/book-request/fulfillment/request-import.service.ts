@@ -45,6 +45,7 @@ import { libraryFilePolicy } from '../../../common/services/library-file-policy'
 import { requestUploadRoot } from './request-upload-storage.service';
 import { BookRequestDownloadRepository } from './book-request-download.repository';
 import { DownloadRemovalService } from './download-removal.service';
+import { RequestConfirmationService } from './request-confirmation.service';
 import { RequestFulfillmentService, type ClassifiedRequestFailure } from './request-fulfillment.service';
 
 /** A release folder is books plus artwork, not a filesystem. Depth and count stay bounded. */
@@ -122,6 +123,7 @@ export class RequestImportService implements OnApplicationBootstrap {
     private readonly fulfillment: RequestFulfillmentService,
     private readonly removal: DownloadRemovalService,
     private readonly audit: AuditService,
+    private readonly confirmation: RequestConfirmationService,
   ) {
     this.bookDockPath = this.config.getOrThrow<string>('storage.bookDockPath');
     this.stagingPath = join(this.config.getOrThrow<string>('storage.appDataPath'), 'tmp', 'release-extract');
@@ -256,7 +258,11 @@ export class RequestImportService implements OnApplicationBootstrap {
       return;
     }
 
-    const selection = selectReleaseUnit(plan, { mediaKind: request.mediaKind, primaryPath: chosenPrimaryPath ?? null });
+    let selection = selectReleaseUnit(plan, { mediaKind: request.mediaKind, primaryPath: chosenPrimaryPath ?? null });
+    if (selection.kind === 'ambiguous') {
+      const wantedPath = await this.confirmation.chooseUnit(download, selection.units);
+      if (wantedPath !== null) selection = selectReleaseUnit(plan, { mediaKind: request.mediaKind, primaryPath: wantedPath });
+    }
 
     if (selection.kind === 'none') {
       throw new Error(chosenPrimaryPath ? 'The chosen book is no longer in this download' : 'The download contains no supported book file');

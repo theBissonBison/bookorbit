@@ -20,7 +20,7 @@ vi.mock('dns/promises', async (importOriginal) => ({
 import { ProxyAgent } from 'undici';
 
 import { forgetDispatchers } from '../../../../common/utils/safe-fetch';
-import { IndexerSearchException, type ReleaseQuery, type ResolvedIndexerConfig } from '../indexer-adapter';
+import { IndexerRetryExhaustedException, IndexerSearchException, type ReleaseQuery, type ResolvedIndexerConfig } from '../indexer-adapter';
 import { TorznabAdapter } from './torznab.adapter';
 
 const RELEASE = {
@@ -123,6 +123,52 @@ describe('TorznabAdapter', () => {
   function lastUrl(): URL {
     return new URL(fetchMock.mock.calls.at(-1)![0].toString());
   }
+
+  function described(attributes: string): string {
+    return feed(`<item><title>Bleak House - Charles Dickens</title><guid>a1</guid><link>https://t.example.com/1.torrent</link>${attributes}</item>`);
+  }
+
+  it('reads what a proxy found out about the recording', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        described(`
+          <torznab:attr name="narrator" value="Sean Barrett, Teresa Gallagher and Simon Vance" />
+          <torznab:attr name="abridged" value="no" />
+          <torznab:attr name="dramatized" value="yes" />
+          <torznab:attr name="runtime" value="2114" />
+          <torznab:attr name="bitrate" value="64 Kbps" />
+          <torznab:attr name="language" value="German" />
+          <torznab:attr name="format" value="M4B" />`),
+      ),
+    );
+
+    const [release] = await new TorznabAdapter().search(query(), config(), AbortSignal.timeout(1000));
+
+    expect(release).toMatchObject({
+      narrators: ['Sean Barrett', 'Teresa Gallagher', 'Simon Vance'],
+      abridged: false,
+      dramatized: true,
+      language: 'de',
+      format: 'M4B',
+      audio: { bitrateKbps: 64, durationSeconds: 126_840 },
+    });
+  });
+
+  it('states nothing about a recording the proxy says nothing usable about', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        described(`
+          <torznab:attr name="narrator" value=" , " />
+          <torznab:attr name="abridged" value="unknown" />
+          <torznab:attr name="runtime" value="999999999" />
+          <torznab:attr name="bitrate" value="variable" />`),
+      ),
+    );
+
+    const [release] = await new TorznabAdapter().search(query(), config(), AbortSignal.timeout(1000));
+
+    for (const field of ['narrators', 'abridged', 'dramatized', 'audio', 'format']) expect(release).not.toHaveProperty(field);
+  });
 
   it('searches under the base URL path rather than replacing it', async () => {
     fetchMock.mockResolvedValue(new Response(feed(ITEM)));
@@ -521,6 +567,31 @@ describe('TorznabAdapter.fetchTorrentFile', () => {
 
     await expect(new TorznabAdapter().fetchTorrentFile(RELEASE, publicConfig())).resolves.toEqual(Buffer.from('d8:announcee'));
     expect(new URL(fetchMock.mock.calls.at(-1)![0].toString()).href).toBe('https://cdn.example.com/1.torrent');
+  });
+
+  it.each([
+    [504, 'unreachable'],
+    [429, 'throttled'],
+    [404, 'error'],
+  ])('tells a tracker that is busy from one that refuses: %i', async (status, failure) => {
+    fetchMock.mockResolvedValue(new Response('no', { status }));
+
+    await expect(new TorznabAdapter().fetchTorrentFile(RELEASE, publicConfig())).rejects.toMatchObject({ failure });
+  });
+
+  it('does not start another try right away at a tracker that is rate limiting', async () => {
+    fetchMock.mockResolvedValue(new Response('slow down', { status: 429 }));
+
+    await expect(new TorznabAdapter().fetchTorrentFile(RELEASE, publicConfig())).rejects.toBeInstanceOf(IndexerRetryExhaustedException);
+  });
+
+  it.each([
+    [Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }), 'timeout'],
+    [new TypeError('fetch failed'), 'unreachable'],
+  ])('reports a download link that does not answer as something that passes: %s', async (error, failure) => {
+    fetchMock.mockRejectedValue(error);
+
+    await expect(new TorznabAdapter().fetchTorrentFile(RELEASE, publicConfig())).rejects.toMatchObject({ failure });
   });
 
   it('returns a magnet when a Torznab download endpoint redirects to one', async () => {

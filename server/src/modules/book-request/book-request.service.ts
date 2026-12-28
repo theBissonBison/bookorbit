@@ -214,6 +214,14 @@ interface CreatePlan extends PlanBase {
 
 type SubmitPlan = JoinPlan | CreatePlan;
 
+/** What a module that carries a request further by itself asks of a submission. Never settable by a client. */
+export interface SubmitOptions {
+  /** The caller searches for this request, so automation is not told about it. */
+  searchedByCaller?: boolean;
+  /** One particular edition is wanted, so a copy of another one in the library does not answer the request. */
+  oneEdition?: boolean;
+}
+
 function normalizeMetadataSources(sources: CreateBookRequestDto['metadataSources']): BookRequestMetadataSource[] {
   const seen = new Set<string>();
   const normalized: BookRequestMetadataSource[] = [];
@@ -305,7 +313,7 @@ export class BookRequestService {
     throw new ForbiddenException('You cannot fulfil this book request');
   }
 
-  async submit(dto: CreateBookRequestDto, actor: RequestUser): Promise<BookRequestSubmitResult> {
+  async submit(dto: CreateBookRequestDto, actor: RequestUser, options: SubmitOptions = {}): Promise<BookRequestSubmitResult> {
     // Who this request is *for*, which is the caller unless an integration named somebody else.
     // Everything below asks about the subject and never about the actor: their permissions, their
     // libraries, their cap, their notifications. The actor stays the actor in the audit log.
@@ -321,7 +329,7 @@ export class BookRequestService {
       targetBook: dto.targetBookId === undefined ? null : await this.resolveTargetBook(dto.targetBookId, dto.mediaKind, subject),
     };
 
-    const plan = await this.planSubmission(dto, half, subject, actor, selfServe);
+    const plan = await this.planSubmission(dto, half, subject, actor, selfServe, options.oneEdition === true);
     if (plan.kind === 'join') return this.joinPlanned(plan, subject, actor);
 
     let row: BookRequestRow | undefined;
@@ -356,7 +364,7 @@ export class BookRequestService {
       }
     }
 
-    this.afterCreate(row, plan);
+    this.afterCreate(row, plan, options.searchedByCaller === true);
     this.gateway.emitChanged();
 
     if (!plan.settledOnCreate) {
@@ -506,6 +514,7 @@ export class BookRequestService {
     subject: RequestUser,
     actor: RequestUser,
     selfServe: boolean,
+    oneEdition = false,
   ): Promise<SubmitPlan> {
     const metadataSources = normalizeMetadataSources(dto.metadataSources);
     const work: WorkIdentity = {
@@ -537,7 +546,7 @@ export class BookRequestService {
     const existing = await this.dedupe.findActiveRequestFor(work);
     if (existing) return { kind: 'join', existing, selfServe, work, joinsBook };
 
-    const maySeeRequestedBooks = subject.contentFilters.exemptRequestsFromUserId === subject.id;
+    const maySeeRequestedBooks = !oneEdition && subject.contentFilters.exemptRequestsFromUserId === subject.id;
     const existingBookId = maySeeRequestedBooks ? await this.dedupe.findOwnedBookFor(work, await this.reachableLibraryIds(subject)) : null;
 
     let targetLibraryId: number | null = null;
@@ -677,7 +686,7 @@ export class BookRequestService {
   }
 
   /** Everything a freshly inserted request sets in motion besides the announcement. */
-  private afterCreate(row: BookRequestRow, plan: CreatePlan): void {
+  private afterCreate(row: BookRequestRow, plan: CreatePlan, searchedByCaller = false): void {
     this.logger.log(
       `[book_request.create] [end] requestId=${row.id} userId=${row.userId} createdByUserId=${row.createdByUserId ?? '-'} mediaKind=${row.mediaKind} autoApproved=${plan.autoApproved} selfServe=${plan.selfServe} availableOnCreate=${plan.availableOnCreate} title="${sanitizeLogValue(row.title)}" - book request created`,
     );
@@ -689,7 +698,8 @@ export class BookRequestService {
     //
     // Never for a self-server, who is on their way to the picker right now. Automation would race
     // them onto a release they did not choose, which is the opposite of what they asked for.
-    if (!plan.availableOnCreate && plan.autoApproved && !plan.selfServe) this.automation.considerRequest(row.id, 'auto_approval');
+    if (!plan.availableOnCreate && plan.autoApproved && !plan.selfServe && !searchedByCaller)
+      this.automation.considerRequest(row.id, 'auto_approval');
   }
 
   /**
