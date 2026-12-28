@@ -70,6 +70,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         Downloads.init(this)
         Uploads.init(this)
         Player.init(this)
+        Live.init()
         Notify.init()
         app.perigee.data.afterOrder = Notify::ordered
         AppScope.launch(Dispatchers.IO) { Notes.channels(this@App); if (Session.state.value == Session.State.In) Queue.load(); Outbox.init(); Db.trimCache() }

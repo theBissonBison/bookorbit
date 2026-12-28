@@ -20,6 +20,7 @@ It passes everything on until it is told to misbehave:
   mutate     real answers with fields removed, emptied, of another type, absurdly long, huge or negative
   big        real answers with every list repeated until it has thousands of entries
   flaky      a different one of these each time, and now and then the truth
+  older      a server from before: "without" lists the features it does not know yet, "gone" is a regex for routes it does not have
   file       book files are replaced by the one at "file" (made by damaged.py)
 
 Usage: chaos.py <address of the server> <port to listen on>
@@ -117,6 +118,7 @@ class Chaos(BaseHTTPRequestHandler):
             if mode == "empty": return self.answer(200, b"")
             if mode == "null": return self.answer(200, b"null")
             if mode == "reset": return self.dead()
+            if mode == "older" and re.search(s.get("gone", r"/(edition-requests|push)(/|$)"), path): return self.answer(404, b'{"statusCode":404,"message":"Cannot find that route"}')
             if mode == "slow": time.sleep(s.get("seconds", 4))
             if mode == "hang": time.sleep(s.get("seconds", 90)); return self.dead()
             if mode == "file" and BOOKS.search(path):
@@ -136,6 +138,8 @@ class Chaos(BaseHTTPRequestHandler):
                 return
             r = self.real(body); data = r.read(); kind = r.getheader("Content-Type") or "application/octet-stream"; code = r.status
             keep = [(k, v) for k, v in r.getheaders() if k.lower() in ("etag", "accept-ranges", "content-range", "content-disposition", "cache-control", "location", "last-modified")]
+            if mode == "older" and path.endswith("/app-info"):
+                j = json.loads(data); j["features"] = [f for f in j.get("features", []) if f not in s.get("without", ["edition-requests", "push"])]; data = json.dumps(j).encode()
             if mode in ("mutate", "big", "list") and "json" in kind and data:
                 j = json.loads(data)
                 with LOCK: j = mutate(j, s.get("rate", .25)) if mode == "mutate" else grow(j, s.get("size", 5000)) if mode == "big" else ({"0": j} if isinstance(j, list) else [j])

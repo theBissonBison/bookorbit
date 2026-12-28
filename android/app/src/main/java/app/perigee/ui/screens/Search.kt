@@ -88,7 +88,7 @@ private class SearchModel(val e: Entry) {
                 val j = Api.obj("/search", "q" to t)
                 found = Found(j.obj("books").a("items").map { Hit(Book.of(it.obj("item")), it.str("matchedField"), it.s("matchedText")) }, j.obj("books").int("total"), j.obj("authors").a("items").map { it.obj("item") }, j.obj("authors").int("total"), j.obj("series").a("items").map { it.obj("item") }, j.obj("series").int("total"))
                 error = null; books.q = t; books.reload(); sources = null
-                if (found!!.let { it.bookTotal + it.authorTotal + it.seriesTotal } == 0 && canRequest() && !canOrder()) { delay(700); ask(t) }
+                if (found!!.let { it.bookTotal + it.authorTotal + it.seriesTotal } == 0 && canRequest() && !canOrder()) { Session.look(); if (!canOrder()) { delay(700); ask(t) } }
             } catch (x: CancellationException) { throw x } catch (x: Exception) { error = x.say() } finally { busy = false }
         }
     }
@@ -107,7 +107,7 @@ fun searchScreen(): Screen = Screen("search") { e -> SearchPage(e.hold { SearchM
 
 @Composable
 private fun SearchPage(m: SearchModel) {
-    val nav = LocalNav.current; val list = rememberLazyListState(); val recent = Prefs.recentSearches.now().mapNotNull { (it as? JsonPrimitive)?.content }
+    Session.info.nowState(); val nav = LocalNav.current; val list = rememberLazyListState(); val recent = Prefs.recentSearches.now().mapNotNull { (it as? JsonPrimitive)?.content }
     LaunchedEffect(nav.again[Tab.Search]) { if ((nav.again[Tab.Search] ?: 0) > 0) list.animateScrollToItem(0) }
     Page("Search", state = list, actions = { IconBtn(Lu.ScanBarcode, "Scan a book") { nav.open(scannerScreen()) } }, header = {
         Column(Modifier.padding(horizontal = 16.dp)) {

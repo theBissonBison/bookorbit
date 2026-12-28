@@ -87,6 +87,7 @@ object Server {
     /** A private address can be someone else's machine on another network, so every address must prove itself again. */
     fun networkChanged() {
         proven.clear()
+        answers.value = emptyMap()
         current.value = addresses.value.firstOrNull()
     }
 

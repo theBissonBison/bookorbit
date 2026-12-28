@@ -43,9 +43,11 @@ object Net {
             override fun onAvailable(network: Network) {
                 if (network == known) { connected.value = true; Api.networkIs(true); return }
                 known = network
+                // First, or it would end the connection that follows as soon as the server has answered here.
+                Live.drop()
                 Server.networkChanged()
                 connected.value = true; Api.networkIs(true)
-                AppScope.launch { Api.networkChanged(); Outbox.flush(); Live.close(); Bus.send(Event.Resume) }
+                AppScope.launch { Api.networkChanged(); Outbox.flush(); Bus.send(Event.Resume) }
             }
             override fun onLost(network: Network) { known = null; connected.value = false; Api.networkIs(false) }
             override fun onCapabilitiesChanged(network: Network, c: NetworkCapabilities) {

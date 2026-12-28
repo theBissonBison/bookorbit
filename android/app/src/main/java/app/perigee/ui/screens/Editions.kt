@@ -208,8 +208,10 @@ private fun EditionRow(x: Edition, asked: Boolean, alone: Boolean, onClick: () -
             x.subtitle?.let { Text(it, style = T.small, color = pal.text2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             Text(x.byAuthor, style = T.body, color = pal.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (x.audio) Text(x.readBy, style = if (x.narrators.isEmpty()) T.body else T.rowBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            // Right after the reader, so that it is in sight as soon as the reader is.
+            LengthAndRating(x)
             Text(x.made, style = T.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            EditionMarks(x); LengthAndRating(x)
+            EditionMarks(x)
             when { asked -> Known(Lu.Check, "The version you asked for", pal.accent); !alone -> {}; x.inLibrary != null -> Known(Lu.Library, "In your library", pal.good); x.ordered != null -> Known(Lu.Inbox, "Already asked for", pal.accent) }
         }
     }

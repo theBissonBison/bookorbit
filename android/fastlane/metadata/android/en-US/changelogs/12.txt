@@ -1,0 +1,7 @@
+- The app notices by itself when the server was updated, also while it is open.
+- Live updates go on when the phone changes between Wi-Fi and mobile data.
+- Choosing a version: how long an audiobook takes stands right below its reader in every result.
+
+New in 1.5.0:
+- Find a book in Downloads and pick the exact version: narrator, publisher, year, length, rating.
+- Before the server downloads anything, your phone asks "Is this the right one?".

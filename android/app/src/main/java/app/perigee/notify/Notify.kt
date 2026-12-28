@@ -21,6 +21,7 @@ import app.perigee.core.Prefs
 import app.perigee.core.a
 import app.perigee.core.objOrEmpty
 import app.perigee.core.parseObj
+import app.perigee.core.sl
 import app.perigee.data.Order
 import app.perigee.data.Orders
 import app.perigee.net.Api
@@ -33,7 +34,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,6 +66,8 @@ object Notify {
     /** At the start of the app. The live connection only says that something about an order changed, so the rest has to be asked for. */
     fun init() {
         AppScope.launch { Bus.events.filter { it == Event.Requests }.conflate().collect { delay(900); if (orders) attempt { look() } } }
+        // A server that learned to send messages or to take orders gets to know this phone at once.
+        AppScope.launch { Session.info.map { it.sl("features") }.distinctUntilChanged().drop(1).collect { if (Session.state.value == Session.State.In) arrived(first = true) } }
     }
 
     /** The app came to the front. Nothing waits for this. */

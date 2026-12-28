@@ -13,6 +13,7 @@ import app.perigee.core.Secrets
 import app.perigee.core.b
 import app.perigee.core.jo
 import app.perigee.core.o
+import app.perigee.core.objOrEmpty
 import app.perigee.core.parseObj
 import app.perigee.core.s
 import app.perigee.core.sl
@@ -104,8 +105,16 @@ object Session : Credentials {
         Db.put("user", me.toString())
     }
 
+    /** Asks the server what it can do. One that was updated while the app is open can do more than it said before. */
+    suspend fun look(unlessWithin: Long = 0) {
+        if (state.value == State.In && System.currentTimeMillis() - lookedAt !in 0 until unlessWithin) runCatching { Api.live("/app-info").objOrEmpty() }.getOrNull()?.let(::updateInfo)
+    }
+
+    private var lookedAt = 0L
+
     fun updateInfo(appInfo: J) {
-        if (appInfo == info.value) return
+        if (appInfo.isNotEmpty()) lookedAt = System.currentTimeMillis()
+        if (appInfo.isEmpty() || appInfo == info.value) return
         info.value = appInfo
         Db.put("info", appInfo.toString())
     }

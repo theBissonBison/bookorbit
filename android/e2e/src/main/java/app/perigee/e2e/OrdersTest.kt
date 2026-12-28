@@ -107,4 +107,31 @@ class OrdersTest : Base() {
         Phone.key(3); eventually("The notification after leaving", 15) { shown() }; Phone.save("order-notification")
         val o = order(id); Server.send("POST", "/edition-requests/$id/accept", JSONObject().put("offerId", o.offerId())); eventually("The question going away once it is answered elsewhere", 30) { !shown() }; arrives(id, "m4b")
     }
+    /** How long a version takes stands in each result, in full, at any size of letters and also on a narrow screen. */
+    @Test fun k_theLengthIsAlwaysInSight() {
+        try {
+            for ((letters, screen) in listOf("1.0" to null, "2.0" to null, "1.3" to "560x1100")) {
+                Phone.shell("settings put system font_scale $letters"); if (screen != null) Phone.shell("wm size $screen"); Thread.sleep(1500); Phone.stop(); Phone.open(); home(); find(road, "Audiobook"); Phone.need("Best match", 30.0); Thread.sleep(800)
+                val length = Regex("(\\d+ h( \\d+ min)?|\\d+ min|Length not given)"); val seen = HashSet<String>(); var still = 0; var last = ""
+                while (still < 2) {
+                    val all = Phone.nodes(); val top = all.filter { it.text == "Choose a version" }.maxOfOrNull { it.box.bottom } ?: 0; val bottom = all.filter { it.id.startsWith("tab-") }.minOf { it.box.top }
+                    for (row in all.filter { it.id == "edition" && it.box.top > top && it.box.bottom <= bottom }) {
+                        val inside = all.filter { it !== row && row.box.contains(it.box) }; val n = inside.firstOrNull { length.matches(it.text) }
+                        checkNotNull(n) { "No length at letters $letters, screen $screen, in: ${inside.map { it.text }}" }; check(n.box.width() > 20 && n.box.height() > 12) { "The length is squeezed at letters $letters: $n" }
+                        check(inside.none { it !== n && it.text.isNotEmpty() && android.graphics.Rect.intersects(it.box, n.box) }) { "Something lies over the length at letters $letters: $n" }; seen += inside.joinToString("|") { it.text }
+                    }
+                    val now = all.joinToString { it.text }; still = if (now == last) still + 1 else 0; last = now; Phone.down(.22); Thread.sleep(250)
+                }
+                check(seen.size >= 7) { "Only ${seen.size} versions were in full view at letters $letters, screen $screen" }
+                if (screen != null) Phone.shell("wm size reset")
+            }
+        } finally { Phone.shell("wm size reset"); Phone.shell("settings put system font_scale 1.0"); Thread.sleep(1500); Phone.stop() }
+    }
+    /** From Wi-Fi to mobile data with the app open. Without open orders the page never asks by itself, so only the live connection can bring the news. */
+    @Test fun l_liveUpdatesSurviveAnotherNetwork() {
+        tab("Downloads"); Phone.need(field, 15.0); Thread.sleep(3000)
+        try { Phone.shell("svc wifi disable"); Thread.sleep(9000); val id = orderElsewhere("Jonah Reed"); eventually("The order on the page, on mobile data", 14) { Phone.has("On its way") || Phone.has("Waits for your answer") }; offered(id) }
+        finally { Phone.shell("svc wifi enable"); Thread.sleep(6000) }
+        Phone.need("Waits for your answer", 20.0); noTrouble()
+    }
 }

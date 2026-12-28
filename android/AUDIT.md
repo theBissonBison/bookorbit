@@ -64,6 +64,14 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 
 Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well.
 
+Version 1.5.1: the app notices a server that was updated, and the running time stands right below the reader in the list of versions. The first try, a server
+updated under an open app, failed on Android 16: nothing changed within 90 seconds. The cause was older than this version. A change between Wi-Fi and mobile
+data ended the live connection until the app was opened anew. The new test for that fails with 1.5.0 and passes with 1.5.1, on both systems. The same update was
+then noticed within seven seconds on Android 16 and five on Android 17, and the phone registered for push messages by itself. The running time is looked at in
+every result, with normal and doubled letters and on a narrow screen. The full run with the signed release build passed 137 of 137 tests on both systems, and
+the 43 destructive tests about a failing server and a disturbed app passed on both as well. The destructive tests that type and tap at random, and the damaged
+files, were not repeated. Not tried: a real phone.
+
 Version 1.5.0: choosing the version of a book, and the question before a download. The 123 older tests and the 41 destructive tests that ran passed on both
 systems. Of the ten new ones in `OrdersTest`, five of nine passed at first. They showed that the notification lay over the page that asks the same
 question, and covered its menu. It now waits until the app is left. The other failures were faults of the tests and their setup, and all ten passed on
