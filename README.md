@@ -333,6 +333,7 @@ This fork of [bookorbit/bookorbit](https://github.com/bookorbit/bookorbit) opens
 - **No app attestation.** Routes that upstream answers only for its official apps answer any signed-in session or API key. [App attestation](docs/APP_ATTESTATION.md)
 - **Everything under `/api/v1`.** Live updates are served at `/api/v1/socket.io` as well as `/socket.io`, and word lookups at `/api/v1/dictionary`. [Word lookup and voices](docs/API_KEYS.md#word-lookup-and-voices)
 - **Simpler passwords.** A password needs six characters and nothing else.
+- **Pick an edition, and be asked first.** An app can order one version of a book by narrator, publisher and year. The server finds a release, sends a push message that compares the two, and downloads it only after a yes. [Picking an edition](docs/EDITION_REQUESTS.md)
 
 The links, badges, and container images elsewhere on this page belong to the original project. Its images do not contain these changes; build this version from its [Dockerfile](Dockerfile).
 

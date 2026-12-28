@@ -1,12 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { XMLParser } from 'fast-xml-parser';
-import { MAX_INDEXER_RELEASE_GUID_LENGTH, type BookRequestMediaKind, type IndexerTestResult } from '@bookorbit/types';
+import {
+  languageSubtagOf,
+  MAX_INDEXER_RELEASE_GUID_LENGTH,
+  type BookRequestMediaKind,
+  type IndexerTestResult,
+  type ReleaseAudioInfo,
+} from '@bookorbit/types';
 
 import { readBoundedBytes, ResponseTooLargeError } from '../../../../common/utils/bounded-response';
 import { sanitizeLogValue } from '../../../../common/utils/log-sanitize.utils';
 import { safeFetch } from '../../../../common/utils/safe-fetch';
 import { ensureSafeUrl } from '../../../../common/utils/ssrf.utils';
 import {
+  IndexerRetryExhaustedException,
   IndexerSearchException,
   type IndexerAdapter,
   type ReleaseCandidate,
@@ -36,6 +43,9 @@ const MAX_FEED_ITEMS = 500;
 const MAX_FEED_FIELD_CHARS = MAX_INDEXER_RELEASE_GUID_LENGTH;
 const HEX_INFO_HASH = /^[0-9a-f]{40}$/i;
 const REQUEST_TIMEOUT_MS = 25_000;
+const MAX_NARRATORS = 20;
+/** Six weeks. Nothing anybody reads aloud is longer, and a source that says so states something else. */
+const MAX_RUNTIME_MINUTES = 60_000;
 /** The same ceiling the direct fetcher uses, and for the same reason: a chain, not a loop. */
 const MAX_REDIRECTS = 5;
 const XML_ACCEPT = 'application/rss+xml, application/xml, text/xml, */*;q=0.1';
@@ -123,7 +133,12 @@ export class TorznabAdapter implements IndexerAdapter {
         current.href,
         { signal: deadline, redirect: 'manual', headers: { Accept: 'application/x-bittorrent, */*' } },
         { allowPrivate: config.allowPrivateAddress, profile: config.networkProfile, pinResolvedAddress: true },
-      );
+      ).catch((error: unknown) => {
+        // A slow or absent tracker passes, and only a refusal is an answer about the release.
+        if (isTimeout(error)) throw new IndexerSearchException('timeout', `${config.name} did not hand over the release in time`);
+        if (error instanceof TypeError) throw new IndexerSearchException('unreachable', `Could not reach ${config.name}: ${error.message}`);
+        throw error;
+      });
 
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location');
@@ -142,6 +157,14 @@ export class TorznabAdapter implements IndexerAdapter {
         continue;
       }
 
+      if (response.status === 429) {
+        void response.body?.cancel().catch(() => undefined);
+        throw new IndexerRetryExhaustedException('throttled', `${config.name} is rate limiting us`);
+      }
+      if (response.status >= 500) {
+        void response.body?.cancel().catch(() => undefined);
+        throw new IndexerSearchException('unreachable', `${config.name} answered ${response.status} for that download link`);
+      }
       if (!response.ok) throw new IndexerSearchException('error', `The indexer answered ${response.status} for that download link`);
 
       const body = await readBounded(response, MAX_TORRENT_FILE_BYTES, 'The indexer returned a .torrent file that is too large');
@@ -170,7 +193,7 @@ export class TorznabAdapter implements IndexerAdapter {
       try {
         response = await safeFetch(current.href, { signal, redirect: 'manual', headers: { Accept: XML_ACCEPT } }, options);
       } catch (error) {
-        if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+        if (isTimeout(error)) {
           throw new IndexerSearchException('timeout', `${config.name} did not answer in time`);
         }
         throw new IndexerSearchException('unreachable', `Could not reach ${config.name}: ${error instanceof Error ? error.message : String(error)}`);
@@ -229,6 +252,10 @@ export class TorznabAdapter implements IndexerAdapter {
     target.hash = '';
     return target;
   }
+}
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
 }
 
 /**
@@ -293,6 +320,12 @@ function parseItems(xml: string, indexerId: number, isProwlarrMam: boolean): Rel
     const seedTimeMinutes = normalizeTorznabSeedTimeSeconds(toNumber(attrs.get('minimumseedtime')));
     const bookTitle = attrs.get('booktitle')?.trim();
     const infoUrl = readText(item.comments);
+    // As a code where the feed writes a name: "German" is `de`, and cut to two letters it would be neither.
+    const language = languageSubtagOf(attrs.get('language')) ?? attrs.get('language');
+    const format = attrs.get('format')?.trim();
+    const narrators = readNarrators(attrs.get('narrator'));
+    const abridged = readYesNo(attrs.get('abridged'));
+    const audio = readAudio(attrs);
 
     releases.push({
       indexerId,
@@ -307,7 +340,12 @@ function parseItems(xml: string, indexerId: number, isProwlarrMam: boolean): Rel
       seeders: toNumber(attrs.get('seeders')),
       leechers: leecherCount(attrs),
       ...(attrs.get('author') ? { author: attrs.get('author') } : {}),
-      ...(attrs.get('language') ? { language: attrs.get('language') } : {}),
+      ...(language ? { language } : {}),
+      ...(format ? { format } : {}),
+      ...(narrators.length > 0 ? { narrators } : {}),
+      ...(abridged !== undefined ? { abridged } : {}),
+      ...(readYesNo(attrs.get('dramatized')) ? { dramatized: true } : {}),
+      ...(audio ? { audio } : {}),
       // Torznab reports freeleech as a downloadvolumefactor of 0: the release costs no download.
       freeleech: toNumber(attrs.get('downloadvolumefactor')) === 0,
       // Prowlarr appends the MAM VIP flag to the title because its feed has no dedicated field.
@@ -321,6 +359,31 @@ function parseItems(xml: string, indexerId: number, isProwlarrMam: boolean): Rel
   }
 
   return releases;
+}
+
+/** One attribute for a whole cast: "Sean Barrett, Teresa Gallagher" or "A and B". */
+function readNarrators(value: string | undefined): string[] {
+  const names = (value ?? '')
+    .split(/[,;/&]|\sand\s/i)
+    .map((name) => name.trim().slice(0, 255))
+    .filter(Boolean);
+  return [...new Set(names)].slice(0, MAX_NARRATORS);
+}
+
+function readYesNo(value: string | undefined): boolean | undefined {
+  const text = value?.trim().toLowerCase();
+  if (text === 'yes' || text === 'true' || text === '1') return true;
+  return text === 'no' || text === 'false' || text === '0' ? false : undefined;
+}
+
+/** What a proxy read off the source's page about the recording: `runtime` in minutes and `bitrate` as "64 Kbps". */
+function readAudio(attrs: Map<string, string>): ReleaseAudioInfo | undefined {
+  const runtime = toNumber(attrs.get('runtime'));
+  const durationSeconds = runtime !== null && runtime > 0 && runtime <= MAX_RUNTIME_MINUTES ? Math.round(runtime * 60) : null;
+  const kbps = Number(/^\s*(\d{2,4})(?:\.\d+)?\s*(?:k|$)/i.exec(attrs.get('bitrate') ?? '')?.[1]);
+  const bitrateKbps = kbps >= 8 && kbps <= 2000 ? kbps : null;
+  if (durationSeconds === null && bitrateKbps === null) return undefined;
+  return { bitrateKbps, bitrateMode: null, channels: null, samplingRateHz: null, durationSeconds, chapterCount: null };
 }
 
 /** `peers` counts seeders too, so leechers is the difference rather than the raw number. */

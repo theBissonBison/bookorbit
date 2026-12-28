@@ -37,6 +37,14 @@ describe('requestNotificationCopy', () => {
     })
   })
 
+  it('asks whether a found release is the right one, with what is known about it', () => {
+    expect(copy(NotificationType.BookRequestNeedsConfirmation, { bookTitle: 'Dune', detail: 'Read by Simon Vance, 21 h' })).toEqual({
+      title: 'Is this the right one?',
+      message: 'Something was found for "Dune": Read by Simon Vance, 21 h',
+    })
+    expect(copy(NotificationType.BookRequestNeedsConfirmation, { bookTitle: 'Dune' })?.message).toBe('server message')
+  })
+
   it('tells a discarded import from a failed download', () => {
     expect(copy(NotificationType.BookRequestFailed, { bookTitle: 'Dune', discarded: true })).toEqual({
       title: 'Book request import discarded',

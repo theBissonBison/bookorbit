@@ -16643,6 +16643,8 @@
       "availableMessage": "\"{title}\" is ready",
       "needsReleaseTitle": "Book request needs a release",
       "needsReleaseMessage": "\"{title}\" was approved without a decision and needs a release picked by hand",
+      "needsConfirmationTitle": "Is this the right one?",
+      "needsConfirmationMessage": "Something was found for \"{title}\": {detail}",
       "needsReviewTitle": "Book request needs review",
       "failedTitle": "Book request download failed",
       "discardedTitle": "Book request import discarded",

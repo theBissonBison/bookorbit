@@ -4,6 +4,7 @@ import { NotificationType, type BookDockMetadata } from '@bookorbit/types';
 import type { BookRequestDownloadRow, BookRequestRow } from '../../../db/schema';
 import type { BookDockOwnedFileExitHandler } from '../../book-dock/book-dock-events.service';
 import { UploadValidatorService } from '../../upload/upload-validator.service';
+import { RequestConfirmationService, type ConfirmedImport } from './request-confirmation.service';
 import { RequestVerificationService, verifyAgainstRequest } from './request-verification.service';
 
 type RequestSnapshot = Parameters<typeof verifyAgainstRequest>[0];
@@ -296,12 +297,17 @@ describe('verifyAgainstRequest with an operator-set threshold', () => {
  * handler: one file, one score, two operator settings, two outcomes.
  */
 describe('RequestVerificationService against the configured threshold', () => {
-  function makeService(threshold: number, verificationEnabled = true, overrides: { requestSettled?: boolean; holdForReview?: boolean } = {}) {
+  function makeService(
+    threshold: number,
+    verificationEnabled = true,
+    overrides: { requestSettled?: boolean; holdForReview?: boolean; confirmed?: ConfirmedImport } = {},
+  ) {
     const events = { on: vi.fn(), onOwnedFileExit: vi.fn() };
     const dockRepo = {
       findById: vi
         .fn()
         .mockResolvedValue({ id: 100, fileName: 'dune.epub', fetchedMetadata: metadata({ authors: ['F. Herbert'] }), embeddedMetadata: null }),
+      update: vi.fn().mockResolvedValue(undefined),
     };
     const dock = { discardFile: vi.fn().mockResolvedValue(undefined) };
     const finalizeService = { finalizeManagedFile: vi.fn().mockResolvedValue({ success: true, bookId: 55 }) };
@@ -337,6 +343,9 @@ describe('RequestVerificationService against the configured threshold', () => {
     const settings = { get: vi.fn().mockResolvedValue({ verificationEnabled, verificationThreshold: threshold }) };
     const companions = { resolveJoin: vi.fn().mockResolvedValue(null), handOn: vi.fn().mockResolvedValue(false) };
 
+    const confirmation = new RequestConfirmationService();
+    if (overrides.confirmed) confirmation.register({ prepareImport: vi.fn().mockResolvedValue(overrides.confirmed) } as never);
+
     const service = new RequestVerificationService(
       events as never,
       dockRepo as never,
@@ -351,6 +360,7 @@ describe('RequestVerificationService against the configured threshold', () => {
       companions as never,
       {} as never,
       new UploadValidatorService(),
+      confirmation,
     );
 
     service.onModuleInit();
@@ -360,7 +370,7 @@ describe('RequestVerificationService against the configured threshold', () => {
       await new Promise((resolve) => setImmediate(resolve));
     };
 
-    return { ingest, finalizeService, downloads, requests, notifier, fulfillment };
+    return { ingest, dockRepo, finalizeService, downloads, requests, notifier, fulfillment };
   }
 
   it('files the book when its score clears the configured threshold', async () => {
@@ -422,6 +432,40 @@ describe('RequestVerificationService against the configured threshold', () => {
       expect.objectContaining({ status: 'available', matchedBookId: 55 }),
     );
     expect(fulfillment.holdForReview).not.toHaveBeenCalled();
+  });
+
+  it('files a release somebody confirmed with the data of the edition they picked, whatever it scores', async () => {
+    const chosen = { title: 'Dune', narrators: ['Simon Vance'] };
+    const { ingest, dockRepo, finalizeService, fulfillment } = makeService(100, true, { confirmed: { metadata: chosen, titleIfTaken: null } });
+
+    await ingest();
+
+    expect(dockRepo.update).toHaveBeenCalledWith(100, { selectedMetadata: chosen });
+    expect(finalizeService.finalizeManagedFile).toHaveBeenCalledTimes(1);
+    expect(fulfillment.holdForReview).not.toHaveBeenCalled();
+  });
+
+  it('files a confirmed edition under a title of its own when another one is in its place', async () => {
+    const confirmed = { metadata: { title: 'Dune' }, titleIfTaken: 'Dune (Simon Vance)' };
+    const { ingest, dockRepo, finalizeService, fulfillment } = makeService(70, true, { confirmed });
+    finalizeService.finalizeManagedFile.mockResolvedValueOnce({ success: false, isDuplicate: true, message: 'already exists' });
+
+    await ingest();
+
+    expect(dockRepo.update).toHaveBeenLastCalledWith(100, { selectedMetadata: expect.objectContaining({ title: 'Dune (Simon Vance)' }) });
+    expect(finalizeService.finalizeManagedFile).toHaveBeenCalledTimes(2);
+    expect(fulfillment.holdForReview).not.toHaveBeenCalled();
+  });
+
+  it('still holds a confirmed import that can not be filed for another reason', async () => {
+    const confirmed = { metadata: { title: 'Dune' }, titleIfTaken: 'Dune (Simon Vance)' };
+    const { ingest, finalizeService, fulfillment } = makeService(70, true, { confirmed });
+    finalizeService.finalizeManagedFile.mockResolvedValueOnce({ success: false, message: 'the disk is full' });
+
+    await ingest();
+
+    expect(finalizeService.finalizeManagedFile).toHaveBeenCalledTimes(1);
+    expect(fulfillment.holdForReview).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'the disk is full', {});
   });
 
   it('holds a passing import when the person who sent it asked to look first', async () => {
@@ -604,6 +648,7 @@ describe('RequestVerificationService review surface', () => {
       companions as never,
       libraryService as never,
       new UploadValidatorService(),
+      new RequestConfirmationService(),
     );
 
     return { service, dock, dockRepo, finalizeService, downloads, requests, notifier, gateway, fulfillment, companions, settings, libraryService };
@@ -1078,6 +1123,7 @@ describe('RequestVerificationService when a held file leaves the Book Dock', () 
       companions as never,
       {} as never,
       new UploadValidatorService(),
+      new RequestConfirmationService(),
     );
     service.onModuleInit();
     const handler = events.onOwnedFileExit.mock.calls[0]![0] as BookDockOwnedFileExitHandler;

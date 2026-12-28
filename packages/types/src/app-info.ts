@@ -257,6 +257,10 @@ export const SERVER_FEATURES = [
    * `POST /book-requests/:id/narrator`. Automation then grabs only a release that names them.
    */
   "book-request-narrator",
+  /** `/edition-requests`: pick a concrete edition, get a found release offered for confirmation before anything downloads. */
+  "edition-requests",
+  /** `/push`: standard Web Push to a user's own devices. */
+  "push",
 ] as const;
 
 export type ServerFeature = (typeof SERVER_FEATURES)[number];

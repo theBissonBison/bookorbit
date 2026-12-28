@@ -46,12 +46,19 @@ const MAX_MERGED_RELEASES = 100;
 
 interface CacheEntry {
   requestId: number;
-  result: ReleaseSearchResult;
+  /** Null for releases put back by `remember`, which no search returned. */
+  result: ReleaseSearchResult | null;
   resultExpiresAt: number;
   candidatesExpireAt: number;
   query: ReleaseQuery;
   /** The resolved release, kept server-side so a grab names an id and never a URL. */
   candidates: Map<string, ReleaseCandidate>;
+}
+
+/** A release with its source's own links, and the query it answered. Never leaves the server. */
+export interface FoundCandidate {
+  candidate: ReleaseCandidate;
+  query: ReleaseQuery;
 }
 
 export type IndexerSearchMode = 'all' | 'isbn-capable';
@@ -82,7 +89,7 @@ export class IndexerSearchService {
     const searchKey = JSON.stringify({ overrides: options.overrides ?? null, indexerMode: options.indexerMode ?? 'all' });
     const cacheKey = `${request.id}:${searchKey}`;
     const cached = this.cache.get(cacheKey);
-    if (!options.refresh && cached && cached.resultExpiresAt > Date.now()) {
+    if (!options.refresh && cached?.result && cached.resultExpiresAt > Date.now()) {
       return { ...(await this.withCurrentColors(cached.result)), cached: true };
     }
 
@@ -256,13 +263,36 @@ export class IndexerSearchService {
    * guid; it never carries a download URL, so a client cannot point the download client anywhere.
    */
   find(requestId: number, indexerId: number, guid: string): ReleaseCandidate | undefined {
+    return this.findWithQuery(requestId, indexerId, guid)?.candidate;
+  }
+
+  /** `find`, together with the search that turned the release up: what `remember` needs to put it back later. */
+  findWithQuery(requestId: number, indexerId: number, guid: string): FoundCandidate | undefined {
     const key = `${indexerId}:${guid}`;
     for (const entry of [...this.cache.values()].reverse()) {
       if (entry.requestId !== requestId || entry.candidatesExpireAt <= Date.now()) continue;
       const candidate = entry.candidates.get(key);
-      if (candidate) return candidate;
+      if (candidate) return { candidate, query: entry.query };
     }
     return undefined;
+  }
+
+  /**
+   * Puts a release somebody said yes to back where a grab looks for it. The cache lasts an hour and
+   * not a restart, while a person may take days to answer.
+   */
+  remember(requestId: number, { candidate, query }: FoundCandidate): void {
+    const cacheKey = `${requestId}:remembered:${candidateKey(candidate)}`;
+    this.cache.delete(cacheKey);
+    this.cache.set(cacheKey, {
+      requestId,
+      result: null,
+      resultExpiresAt: 0,
+      candidatesExpireAt: Date.now() + ACTIONABLE_CACHE_TTL_MS,
+      query,
+      candidates: new Map([[candidateKey(candidate), candidate]]),
+    });
+    this.prune(requestId);
   }
 
   async refreshCandidate(requestId: number, indexerId: number, stale: ReleaseCandidate): Promise<ReleaseCandidate | undefined> {

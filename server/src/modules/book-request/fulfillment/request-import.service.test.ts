@@ -5,6 +5,7 @@ import { basename, join } from 'path';
 import type { BookRequestDownloadRow, BookRequestRow } from '../../../db/schema';
 import { PathService } from '../../path/path.service';
 import { PathMappingService } from '../download-clients/path-mapping.service';
+import { RequestConfirmationService } from './request-confirmation.service';
 import { RequestImportService } from './request-import.service';
 
 function request(overrides: Partial<BookRequestRow> = {}): BookRequestRow {
@@ -22,7 +23,7 @@ function download(contentPath: string, overrides: Partial<BookRequestDownloadRow
   return { id: 11, requestId: 7, downloadClientId: 1, contentPath, ...overrides } as BookRequestDownloadRow;
 }
 
-async function makeHarness(options: { useHardlinks?: boolean; stagesLocally?: boolean; readOnlySource?: boolean } = {}) {
+async function makeHarness(options: { useHardlinks?: boolean; stagesLocally?: boolean; readOnlySource?: boolean; chosenPath?: string } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'bookorbit-import-')));
   const bookDockPath = join(root, 'dock');
   const appDataPath = join(root, 'app-data');
@@ -86,6 +87,9 @@ async function makeHarness(options: { useHardlinks?: boolean; stagesLocally?: bo
   );
   vi.spyOn(pathMappings, 'assertWithinRoot');
 
+  const confirmation = new RequestConfirmationService();
+  if (options.chosenPath !== undefined) confirmation.register({ chooseUnit: vi.fn().mockResolvedValue(options.chosenPath) } as never);
+
   const service = new RequestImportService(
     paths,
     { getOrThrow: (key: string) => (key === 'storage.appDataPath' ? appDataPath : bookDockPath) } as never,
@@ -103,6 +107,7 @@ async function makeHarness(options: { useHardlinks?: boolean; stagesLocally?: bo
     fulfillment as never,
     removal as never,
     audit as never,
+    confirmation,
   );
   await service.onApplicationBootstrap();
 
@@ -628,6 +633,21 @@ describe('RequestImportService.importDownload', () => {
         releaseUnits: [expect.objectContaining({ index: 0, title: 'Mort' }), expect.objectContaining({ index: 1, title: 'Small Gods' })],
         notice: { reviewCode: 'multiple_books', count: 2 },
       },
+    );
+  });
+
+  it('imports the one book of a pack that a confirmed request clearly wants, without asking', async () => {
+    const harness = await makeHarness({ chosenPath: 'Small Gods.epub' });
+    const folder = join(harness.bookDockPath, '..', 'downloads', 'confirmed-pack');
+    await makeFile(folder, 'Mort.epub');
+    await makeFile(folder, 'Small Gods.epub');
+
+    await expect(harness.service.importDownload(download(folder))).resolves.toBe(true);
+
+    expect(harness.fulfillment.holdForReview).not.toHaveBeenCalled();
+    expect(harness.dockRepo.createUnit).toHaveBeenCalledWith(
+      expect.objectContaining({ fileName: expect.stringContaining('Small Gods') }),
+      expect.anything(),
     );
   });
 

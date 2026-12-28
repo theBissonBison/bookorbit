@@ -18,6 +18,8 @@ export const NotificationType = {
   BookRequestNeedsReview: "book_request_needs_review",
   BookRequestNeedsRelease: "book_request_needs_release",
   BookRequestFailed: "book_request_failed",
+  /** A release was found for an edition somebody ordered, and waits for their yes. */
+  BookRequestNeedsConfirmation: "book_request_needs_confirmation",
   AuthorEnrichmentCompleted: "author_enrichment_completed",
   AuthorEnrichmentFailed: "author_enrichment_failed",
   EmailSent: "email_sent",
@@ -109,6 +111,7 @@ export const NOTIFICATION_TYPE_META: Record<NotificationType, NotificationTypeMe
   [NotificationType.BookRequestNeedsReview]: { category: "bookRequests", severity: "warning" },
   [NotificationType.BookRequestNeedsRelease]: { category: "bookRequests", severity: "warning" },
   [NotificationType.BookRequestFailed]: { category: "bookRequests", severity: "error" },
+  [NotificationType.BookRequestNeedsConfirmation]: { category: "bookRequests", severity: "warning" },
   [NotificationType.AuthorEnrichmentCompleted]: { category: "authorEnrichment", severity: "success" },
   [NotificationType.AuthorEnrichmentFailed]: { category: "authorEnrichment", severity: "warning" },
   [NotificationType.EmailSent]: { category: "email", severity: "success" },

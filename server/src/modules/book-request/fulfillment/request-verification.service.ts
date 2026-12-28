@@ -52,6 +52,7 @@ import { BookRequestRepository } from '../book-request.repository';
 import { BookRequestDownloadRepository } from './book-request-download.repository';
 import { RequestAutomationSettingsService } from './request-automation-settings.service';
 import { RequestCompanionService } from './request-companion.service';
+import { RequestConfirmationService } from './request-confirmation.service';
 import { RequestFulfillmentService } from './request-fulfillment.service';
 
 /**
@@ -87,6 +88,11 @@ const EDITION_YEAR_GAP = 3;
  * by a person, and their decision outranks a score that finished after they made it.
  */
 const FILEABLE_FROM: readonly BookRequestStatus[] = ['importing', 'needs_review'];
+
+type FilingOutcome =
+  | { ok: true; bookId: number | null }
+  /** `taken`: a book already lies at the very place this one would be filed to. */
+  | { ok: false; reason: string; code?: 'no_destination_folder'; taken?: boolean };
 
 export interface VerificationOutcome {
   score: number;
@@ -126,6 +132,7 @@ export class RequestVerificationService implements OnModuleInit {
     private readonly companions: RequestCompanionService,
     private readonly libraryService: LibraryService,
     private readonly validator: UploadValidatorService,
+    private readonly confirmation: RequestConfirmationService,
   ) {}
 
   onModuleInit(): void {
@@ -152,6 +159,23 @@ export class RequestVerificationService implements OnModuleInit {
     const row = await this.dockRepo.findById(fileId);
     if (!row) {
       await this.fulfillment.failDownload(download, 'The Library Dock entry for this download disappeared');
+      return;
+    }
+
+    // Somebody compared this release with the edition they want and said yes. The score below asks
+    // the same question again with less to go on, so it does not get to hold their book.
+    const confirmed = await this.confirmation.prepareImport(download, {
+      embeddedMetadata: row.embeddedMetadata,
+      selectedMetadata: row.selectedMetadata,
+      hasCover: Boolean(row.coverPath),
+      folderTitle: unitTitleFallback(row),
+    });
+    if (confirmed) {
+      await this.dockRepo.update(fileId, { selectedMetadata: confirmed.metadata });
+      this.logger.log(
+        `[book_request.verify] [end] requestId=${joined.request.id} dockFileId=${fileId} confirmed=true - the requester confirmed this release, filing it`,
+      );
+      await this.finalize(download, joined.request, row, confirmed.titleIfTaken);
       return;
     }
 
@@ -198,8 +222,19 @@ export class RequestVerificationService implements OnModuleInit {
     await this.fulfillment.holdForReview(download, request, HELD_ON_REQUEST_REASON, { notice: { reviewCode: 'held_on_request' } });
   }
 
-  private async finalize(download: BookRequestDownloadRow, request: BookRequestRow, file: BookDockFileRow): Promise<void> {
-    const filed = await this.fileIntoLibrary(download, request, file);
+  private async finalize(
+    download: BookRequestDownloadRow,
+    request: BookRequestRow,
+    file: BookDockFileRow,
+    titleIfTaken: string | null = null,
+  ): Promise<void> {
+    let filed = await this.fileIntoLibrary(download, request, file);
+    if (!filed.ok && filed.taken && titleIfTaken) {
+      // Another edition of this book already lies where this one belongs. Both were asked for.
+      const current = await this.dockRepo.findById(file.id);
+      await this.dockRepo.update(file.id, { selectedMetadata: { ...current?.selectedMetadata, title: titleIfTaken } });
+      filed = await this.fileIntoLibrary(download, request, file);
+    }
     if (!filed.ok) {
       const extra = filed.code ? { notice: { reviewCode: filed.code } } : {};
       await this.fulfillment.holdForReview(download, request, filed.reason, extra);
@@ -211,11 +246,7 @@ export class RequestVerificationService implements OnModuleInit {
    * into another hold; an approver who force-filed one wants the message thrown back at them
    * instead, and neither should have to reimplement the half that works.
    */
-  private async fileIntoLibrary(
-    download: BookRequestDownloadRow,
-    request: BookRequestRow,
-    file: BookDockFileRow,
-  ): Promise<{ ok: true; bookId: number | null } | { ok: false; reason: string; code?: 'no_destination_folder' }> {
+  private async fileIntoLibrary(download: BookRequestDownloadRow, request: BookRequestRow, file: BookDockFileRow): Promise<FilingOutcome> {
     // The two halves of a pair can finish within moments of each other. Filed side by side, each
     // would find the other not yet landed and both would become books of their own; one after the
     // other, the second finds the first's book and joins it.
@@ -226,11 +257,7 @@ export class RequestVerificationService implements OnModuleInit {
     });
   }
 
-  private async fileIntoLibraryNow(
-    download: BookRequestDownloadRow,
-    request: BookRequestRow,
-    file: BookDockFileRow,
-  ): Promise<{ ok: true; bookId: number | null } | { ok: false; reason: string; code?: 'no_destination_folder' }> {
+  private async fileIntoLibraryNow(download: BookRequestDownloadRow, request: BookRequestRow, file: BookDockFileRow): Promise<FilingOutcome> {
     const join = await this.companions.resolveJoin(request, file.fileName);
     const fallback = join ? null : await this.resolvePinnedFormatFallback(request, file.fileName);
     const libraryId = join?.libraryId ?? fallback?.libraryId ?? request.targetLibraryId;
@@ -246,7 +273,9 @@ export class RequestVerificationService implements OnModuleInit {
       folderId,
       ...(join ? { joinBook: join.joinBook } : {}),
     });
-    if (!result.success) return { ok: false, reason: result.message ?? 'the Library Dock could not file this book' };
+    if (!result.success) {
+      return { ok: false, reason: result.message ?? 'the Library Dock could not file this book', ...(result.isDuplicate ? { taken: true } : {}) };
+    }
     if (join) {
       this.logger.log(
         `[book_request.join_book] [end] requestId=${request.id} bookId=${join.joinBook.bookId} landedBookId=${result.bookId ?? 'none'} - filed as another format of an existing book`,

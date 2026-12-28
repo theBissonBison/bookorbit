@@ -1020,6 +1020,7 @@ export class BookRequestRepository {
     backoffCap: number,
     weekMs: number,
     limit: number,
+    excludedIds: readonly number[] = [],
   ): Promise<BookRequestRow[]> {
     return this.db
       .select()
@@ -1027,6 +1028,7 @@ export class BookRequestRepository {
       .where(
         and(
           eq(bookRequests.status, 'approved'),
+          excludedIds.length > 0 ? notInArray(bookRequests.id, [...excludedIds]) : undefined,
           // A request for a retired medium is never searched, so it is never due either.
           inArray(bookRequests.mediaKind, [...BOOK_REQUEST_MEDIA_KINDS]),
           sql`${bookRequests.targetLibraryId} is not null`,

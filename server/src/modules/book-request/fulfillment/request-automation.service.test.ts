@@ -6,6 +6,7 @@ import type { BookRequestDownloadRow, BookRequestRow } from '../../../db/schema'
 import { BOOK_REQUEST_DOWNLOAD_FAILED } from '../book-request-events.service';
 import { RequestAlreadyClaimedException } from './request-fulfillment.service';
 import { RequestAutomationService } from './request-automation.service';
+import { RequestConfirmationService, type RequestConfirmationHandler } from './request-confirmation.service';
 
 function release(overrides: Partial<ReleaseCandidateItem> = {}): ReleaseCandidateItem {
   return {
@@ -77,6 +78,8 @@ function makeService(
     /** What the wanted-list sweep finds waiting. Empty everywhere the sweep is not what is under test. */
     due?: Array<{ id: number }>;
     download?: Partial<BookRequestDownloadRow> | null;
+    /** A module that asks somebody before anything is fetched. Nobody does by default. */
+    confirmation?: Partial<RequestConfirmationHandler>;
   } = {},
 ) {
   const settings = {
@@ -111,6 +114,19 @@ function makeService(
   const notifier = { notifyApprovers: vi.fn().mockResolvedValue(undefined) };
   const searchDelay = { wait: vi.fn().mockResolvedValue(undefined) };
 
+  const confirmation = new RequestConfirmationService();
+  if (options.confirmation) {
+    confirmation.register({
+      requestIdsInCare: vi.fn().mockResolvedValue([]),
+      pickUp: vi.fn().mockResolvedValue(false),
+      adopt: vi.fn().mockResolvedValue(false),
+      downloadFailed: vi.fn().mockResolvedValue(false),
+      prepareImport: vi.fn().mockResolvedValue(null),
+      chooseUnit: vi.fn().mockResolvedValue(null),
+      ...options.confirmation,
+    });
+  }
+
   const service = new RequestAutomationService(
     settings as never,
     requests as never,
@@ -120,6 +136,7 @@ function makeService(
     events as never,
     notifier as never,
     searchDelay as never,
+    confirmation,
   );
 
   return { service, settings, requests, downloads, releases, fulfillment, events, notifier, searchDelay };
@@ -889,11 +906,11 @@ describe('RequestAutomationService retry', () => {
   });
 
   it('does not retry when the operator turned retries off', async () => {
-    const { service, events, fulfillment, downloads } = makeService({ request: { status: 'failed' }, settings: { autoRetryEnabled: false } });
+    const { service, events, fulfillment, releases } = makeService({ request: { status: 'failed' }, settings: { autoRetryEnabled: false } });
 
     await fail(service, events);
 
-    expect(downloads.findById).not.toHaveBeenCalled();
+    expect(releases.search).not.toHaveBeenCalled();
     expect(fulfillment.grab).not.toHaveBeenCalled();
   });
 
@@ -979,7 +996,7 @@ describe('RequestAutomationService.sweepUnfulfilled', () => {
 
     await service.sweepUnfulfilled();
 
-    expect(requests.findDueForResearch).toHaveBeenCalledWith(24, 60, 8, 7 * 24 * 60 * 60 * 1000, 25);
+    expect(requests.findDueForResearch).toHaveBeenCalledWith(24, 60, 8, 7 * 24 * 60 * 60 * 1000, 25, []);
     expect(releases.search).toHaveBeenCalledTimes(2);
   });
 
@@ -1034,6 +1051,7 @@ describe('RequestAutomationService.sweepUnfulfilled', () => {
 
     const first = service.sweepUnfulfilled();
     await service.sweepUnfulfilled();
+    await settle();
     release();
     await first;
 
@@ -1054,5 +1072,74 @@ describe('RequestAutomationService.sweepUnfulfilled', () => {
     await service.sweepUnfulfilled();
 
     expect(fulfillment.setRequestStatus).not.toHaveBeenCalled();
+  });
+});
+
+/** Somebody is asked before anything is fetched for these, so automation must neither search nor grab. */
+describe('RequestAutomationService beside a module that asks first', () => {
+  it('leaves a request in care alone, even with automatic grabbing off', async () => {
+    const pickUp = vi.fn().mockResolvedValue(true);
+    const { service, releases, fulfillment } = makeService({ settings: { autoGrabEnabled: false }, confirmation: { pickUp } });
+
+    service.considerRequest(7, 'auto_approval');
+    await settle();
+
+    expect(pickUp).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
+    expect(releases.search).not.toHaveBeenCalled();
+    expect(fulfillment.setRequestStatus).not.toHaveBeenCalled();
+  });
+
+  it('hands over a request whose requester can be asked, just before it would grab', async () => {
+    const adopt = vi.fn().mockResolvedValue(true);
+    const { service, releases, fulfillment } = makeService({ confirmation: { adopt } });
+
+    service.considerRequest(7);
+    await settle();
+
+    expect(adopt).toHaveBeenCalledTimes(1);
+    expect(releases.search).not.toHaveBeenCalled();
+    expect(fulfillment.setRequestStatus).not.toHaveBeenCalled();
+  });
+
+  it('does not ask anybody about a request automation would not have touched', async () => {
+    const adopt = vi.fn().mockResolvedValue(true);
+    const { service } = makeService({ settings: { autoGrabEnabled: false }, confirmation: { adopt } });
+
+    service.considerRequest(7);
+    await settle();
+
+    expect(adopt).not.toHaveBeenCalled();
+  });
+
+  it('grabs as ever when nobody can be asked', async () => {
+    const { service, fulfillment } = makeService({ confirmation: {} });
+
+    service.considerRequest(7);
+    await settle();
+
+    expect(fulfillment.grab).toHaveBeenCalledWith(7, { indexerId: 9, releaseGuid: 'release-1' }, null);
+  });
+
+  it('leaves a failed download to whoever asked for it, also with retries switched off', async () => {
+    const downloadFailed = vi.fn().mockResolvedValue(true);
+    const { service, events, releases } = makeService({ settings: { autoRetryEnabled: false }, confirmation: { downloadFailed } });
+    service.onModuleInit();
+
+    (events.on.mock.calls[0]![1] as (id: number) => void)(11);
+    await settle();
+
+    expect(downloadFailed).toHaveBeenCalledWith(expect.objectContaining({ id: 11, requestId: 7 }));
+    expect(releases.search).not.toHaveBeenCalled();
+  });
+
+  it('keeps requests in care out of the hourly sweep', async () => {
+    const { service, requests } = makeService({
+      settings: { autoSearchEnabled: true },
+      confirmation: { requestIdsInCare: vi.fn().mockResolvedValue([3, 4]) },
+    });
+
+    await service.sweepUnfulfilled();
+
+    expect(requests.findDueForResearch.mock.calls[0]!.at(-1)).toEqual([3, 4]);
   });
 });

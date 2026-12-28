@@ -77,6 +77,7 @@ import { RequestUploadReceiver } from '../upload/request-upload-receiver';
 import { RequestSeedService } from './fulfillment/request-seed.service';
 import { RequestUserCleanupService } from './fulfillment/request-user-cleanup.service';
 import { RequestCompanionService } from './fulfillment/request-companion.service';
+import { RequestConfirmationService } from './fulfillment/request-confirmation.service';
 import { RequestVerificationService } from './fulfillment/request-verification.service';
 import { RequestWatchdogService } from './fulfillment/request-watchdog.service';
 
@@ -181,6 +182,7 @@ import { RequestWatchdogService } from './fulfillment/request-watchdog.service';
     // How a `book_request` upload session reaches this module without the upload module importing it.
     { provide: RequestUploadReceiver, useExisting: RequestUploadService },
     RequestCompanionService,
+    RequestConfirmationService,
     RequestVerificationService,
     RequestSeedService,
     RequestUserCleanupService,
@@ -190,6 +192,17 @@ import { RequestWatchdogService } from './fulfillment/request-watchdog.service';
     DownloadMonitorService,
     RequestWatchdogService,
   ],
-  exports: [BookRequestService],
+  exports: [
+    BookRequestService,
+    // For a module that asks somebody before anything is fetched, and then drives the same pipeline.
+    BookRequestRepository,
+    BookRequestDownloadRepository,
+    BookRequestGateway,
+    IndexerSearchService,
+    RequestFulfillmentService,
+    RequestAutomationSettingsService,
+    RequestAutomationSearchDelay,
+    RequestConfirmationService,
+  ],
 })
 export class BookRequestModule {}

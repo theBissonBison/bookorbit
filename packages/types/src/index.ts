@@ -48,6 +48,8 @@ export * from "./kobo";
 export * from "./koreader";
 export * from "./book-dock";
 export * from "./book-request";
+export * from "./edition-request";
+export * from "./push";
 export * from "./book-request-automation";
 export * from "./book-request-destination";
 export * from "./book-request-narrator";
