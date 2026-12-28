@@ -45,8 +45,8 @@ push service of the phone. On most phones that is Google's. If you have installe
 | Sees | That this phone uses Perigee, the address of your server's connection, and when a message comes and how long it is |
 | Does not see | What a message says, which book it is about, or who you are on your server. Your server encrypts each message for this phone alone, and only the app can open it |
 
-The app holds no code of Google for this. It asks the Google Play services on the phone for an address and gives that address to your server, which sends its
-messages there. When you sign out, the address is given back and your server is told to forget it.
+The app holds no code of Google for this. Soon after you sign in, before you order anything, it asks the Google Play services on the phone for an address
+and gives that address to your server, which sends its messages there. When you sign out, the address is given back and your server is told to forget it.
 
 **To switch it off,** open Settings > Notifications > How they arrive, and choose "Checked every 15 minutes". The app then gives the address back and asks your
 server by itself while you wait for a book. A phone without a push service does that anyway. If your server can't send push messages, the app never asks
