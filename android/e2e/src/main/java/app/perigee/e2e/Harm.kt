@@ -60,6 +60,7 @@ abstract class Harm {
             for (t in 0..4) { corner(t); Thread.sleep(700); Phone.down(); Phone.up() }
             for (p in listOf("Activity", "History", "Notebook", "Book requests", "Uploads", "Settings").take(if (short) 3 else 6)) { corner(4); if (soft(p)) { Thread.sleep(900); Phone.down(); if (p == "Activity") soft("Achievements", .5); Phone.back(); Thread.sleep(250) } }
             corner(3); if (soft("Books, authors and series")) { runCatching { Phone.type("harbour") }; Phone.enter(); Thread.sleep(1500); if (soft("Harbour Lights", 1.0, 1) || soft("Harbour Lights", .5)) { Thread.sleep(1500); Phone.down(); Phone.down(); Phone.up(); Phone.back() } }
+            if (!short) { corner(2); if (soft("Find a book or audiobook")) { runCatching { Phone.type("salt road") }; Phone.enter(); if (soft("Audiobook")) { Thread.sleep(2000); Phone.down(); if (soft("Pelham Studios", .8)) { Thread.sleep(700); Phone.back() }; Thread.sleep(300) }; Phone.back(); Thread.sleep(300) } }
             corner(1); Thread.sleep(600); val s = Phone.size(); Phone.tapAt(s.x / 5, s.y / 2); Thread.sleep(1400); if (soft("Read", .6) || soft("Continue reading", .3)) { Thread.sleep(2500); Phone.tapAt((s.x * .93).toInt(), s.y / 2); Thread.sleep(500); Phone.back(); Thread.sleep(400) }; Phone.back(); Thread.sleep(300)
             soft("Try again", .2); soft("Close book", .2)
         }

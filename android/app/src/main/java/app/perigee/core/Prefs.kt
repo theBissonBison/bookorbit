@@ -194,6 +194,17 @@ object Prefs {
     val storySort by lazy { text("storySort", "mentions") }
     val storyMark by lazy { flag("storyMark", false) }
 
+    // Notifications
+    /** "Is this the right one?" before something is downloaded. */
+    val noteOffers by lazy { flag("noteOffers", true) }
+    /** An ordered book is there, or something went wrong with it. */
+    val noteOrders by lazy { flag("noteOrders", true) }
+    /** The app that brings messages, by its package name. Empty for the best there is, "none" for looking at the server from time to time. */
+    val pushBy by lazy { text("pushBy", "") }
+    /** Whether the user was asked for the permission after ordering something, and whether Android has asked its own question. */
+    val notesAsked by lazy { flag("notesAsked", false) }
+    val notesRequested by lazy { flag("notesRequested", false) }
+
     // Search and requests
     val recentSearches by lazy { list("recentSearches") }
     val recentRequests by lazy { list("recentRequests") }

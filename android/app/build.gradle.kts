@@ -21,8 +21,8 @@ android {
         minSdk = 26
         // 37 brings a permission for the home network, which many servers are on. Raise this together with asking for it.
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.4.2"
+        versionCode = 11
+        versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // A build with the address filled in: ./gradlew assembleRelease -PserverUrl=https://books.example.com
         buildConfigField("String", "SERVER_URL", "\"${providers.gradleProperty("serverUrl").getOrElse("")}\"")
@@ -77,6 +77,11 @@ android {
 
 kotlin { jvmToolchain(21) }
 
+// The connector asks for the edition of Tink for servers, which brings a second copy of protobuf along. This one is made for Android and has it built in.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution { substitute(module("com.google.crypto.tink:tink")).using(module("com.google.crypto.tink:tink-android:1.24.0")).because("made for Android") }
+}
+
 dependencies {
     val media3 = "1.11.2"
     val camerax = "1.7.0"
@@ -111,6 +116,9 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
     implementation("io.coil-kt.coil3:coil-svg:3.7.0")
     implementation("io.legere:pdfiumandroid:2.0.3")
+    // Messages of the server through a push service. The first speaks to apps like ntfy and decrypts, the second to Google's service, without Google's code.
+    implementation("org.unifiedpush.android:connector:3.3.6")
+    implementation("org.unifiedpush.android:embedded-fcm-distributor:3.1.0")
     implementation("io.socket:socket.io-client:2.1.2") { exclude(group = "org.json", module = "json") }
 
     testImplementation("junit:junit:4.13.2")

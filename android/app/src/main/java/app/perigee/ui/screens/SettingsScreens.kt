@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.perigee.BuildConfig
 import app.perigee.core.*
 import app.perigee.data.Account
@@ -56,6 +58,9 @@ import app.perigee.data.Sort
 import app.perigee.net.Api
 import app.perigee.net.Server
 import app.perigee.net.Session
+import app.perigee.notify.Notify
+import app.perigee.notify.Push
+import app.perigee.notify.rememberNotePermission
 import app.perigee.reader.*
 import app.perigee.speech.VoiceInfo
 import app.perigee.speech.Voices
@@ -71,6 +76,7 @@ import app.perigee.ui.theme.pal
 import app.perigee.ui.theme.wallpaperColours
 import app.perigee.work.Ahead
 import app.perigee.work.Downloads
+import app.perigee.work.Notes
 import app.perigee.work.Uploads
 import coil3.SingletonImageLoader
 import kotlinx.coroutines.Dispatchers
@@ -129,6 +135,7 @@ private fun SettingsPage(e: Entry) {
             Line(); val auto = Prefs.autoDownload.now(); val heard = Prefs.keepHeard.now()
             ToggleRow("Download books when opened", auto) { Prefs.autoDownload.value = it }; Line(); ToggleRow("Download audiobooks when started", heard) { Prefs.keepHeard.value = it }; Line(); ToggleRow("Remove when finished", Prefs.autoRemove.now(), "Only those downloaded by themselves", enabled = auto || heard) { Prefs.autoRemove.value = it }
         }
+        NotificationRows()
         SectionTitle("Uploads"); Rows { ToggleRow("Upload over mobile data", Prefs.uploadMobile.now()) { Prefs.uploadMobile.value = it; Uploads.schedule(true) } }
         SectionTitle("AI"); Rows { LinkRow("Photo scans", icon = Lu.Camera) { nav.open(photoScansScreen()) }; Line(); LinkRow("Reading help", icon = Lu.MessageCircle) { nav.open(readingHelpScreen()) } }
         SectionTitle("Support"); Rows { ExternalRow("Feedback and support", icon = Lu.MessageCircle) { browse(context, ISSUES) } }
@@ -138,6 +145,30 @@ private fun SettingsPage(e: Entry) {
         }
     } }
     if (storage) StorageSheet(Downloads.all.nowState().values.filter { it.stored }) { storage = false }
+}
+/** Which messages this phone shows, and the way they take to it. */
+@Composable
+private fun NotificationRows() {
+    if (!Session.can("book_request_access")) return
+    val context = LocalContext.current; val scope = rememberCoroutineScope()
+    val editions = Session.has("edition-requests"); val push = Session.has("push")
+    var allowed by remember { mutableStateOf(Notes.allowed(context)) }; LifecycleResumeEffect(Unit) { allowed = Notes.allowed(context); onPauseOrDispose { } }
+    val ask = rememberNotePermission { allowed = Notes.allowed(context) }
+    SectionTitle("Notifications"); Rows {
+        if (!allowed) { ActionRow("Allow notifications", Lu.Bell, "Android holds them back", accent = true) { ask() }; Line() }
+        if (editions) { val on = Prefs.noteOffers.now(); ToggleRow("Downloads to confirm", on, if (on) null else "The question waits in the app") { Prefs.noteOffers.value = it; Notify.changed() }; Line() }
+        ToggleRow("Books that are ready", Prefs.noteOrders.now()) { Prefs.noteOrders.value = it; Notify.changed() }
+        if (push) {
+            var services by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }; val now by produceState(EMPTY) { withContext(Dispatchers.IO) { Push.now }.collect { value = it } }
+            LaunchedEffect(Unit) { services = withContext(Dispatchers.IO) { (Push.services() + Push.NONE).map { it to Push.name(it) } } }
+            val by = now.s("by"); val works = Push.works(now); val none = Prefs.pushBy.now() == Push.NONE || services.size == 1
+            Line(); DropdownRow("How they arrive", services, if (none) Push.NONE else by ?: services.firstOrNull()?.first.orEmpty(), when {
+                none -> "Only while you wait for a book"; !works -> "Not connected yet"; by == context.packageName -> "Google sees that a message comes, not what it says"; else -> null
+            }, enabled = services.size > 1) { Push.choose(it) }
+            var busy by remember { mutableStateOf(false) }
+            Line(); ActionRow("Send a test message", enabled = allowed && works && !busy) { busy = true; scope.launch { Toasts.show(try { Push.test() } catch (x: Exception) { x.say() }); busy = false } }
+        } else if (editions) { Line(); CardRow("How they arrive", "Only while you wait for a book", value = Push.name(null)) }
+    }
 }
 /** Comics keep nothing on the phone that the server does not know. */
 internal val Pref0 by lazy { Prefs.none }

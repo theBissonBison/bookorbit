@@ -1,10 +1,7 @@
 package app.perigee
 
 import app.perigee.core.*
-import app.perigee.data.Book
-import app.perigee.data.BookFile
-import app.perigee.data.Page
-import app.perigee.data.kindOf
+import app.perigee.data.*
 import app.perigee.net.KeyShape
 import app.perigee.net.Server
 import app.perigee.net.errorOf
@@ -34,6 +31,9 @@ class FuzzTest {
 
     @Test fun booksFromAnyJson() { val r = Random(1); repeat(20_000) { val t = json(r).let { if (it.startsWith("{")) it else "{\"files\":$it,\"authors\":$it,\"readStatus\":$it,\"collapsedSeries\":$it,\"title\":$it,\"id\":$it,\"seriesIndex\":$it}" }
         val j = parseObj(t); try { val b = Book.of(j); b.primary; b.hasAudio; b.readable; b.author; b.size; b.started; b.hashCode(); Page.of(j); BookFile.of(j) } catch (e: Throwable) { fail("$e for ${t.take(400)}") } } }
+    @Test fun versionsAndOrdersFromAnyJson() { val r = Random(12); repeat(20_000) { val t = "{" + ORDER_KEYS.filter { r.nextInt(3) > 0 }.joinToString { "\"$it\":" + json(r, 2) } + "}"; val j = parseObj(t)
+        try { val l = listOf(Edition(j), Edition(EMPTY)); for (x in l) { x.work; x.score; x.byAuthor; x.readBy; x.made; x.rated; lasts(x.seconds); app.perigee.ui.screens.facts(x) }; for (s in EditionSort.entries) apart(EditionFilter(r.nextBoolean(), r.nextBoolean(), null, s).of(l), l[0].work); Editions(l, emptyList()).languages
+            for (o in listOf(Order(j), Order(j.with("edition" to j, "offer" to j, "state" to listOf("offered", "waiting", "downloading", "", "odd").random(r))))) { o.headline; o.line(); if (o.nextAt == null) o.explain(); o.offer?.let { it.brief; it.same; it.doubts.map(Compared::line); it.match } } } catch (e: Throwable) { fail("$e for ${t.take(400)}") } } }
     @Test fun accessorsOnAnyJson() { val r = Random(2); repeat(20_000) { val t = json(r); try { val j = parseObj(t); for (k in KEYS) { j.s(k); j.str(k); j.i(k); j.int(k); j.l(k); j.long(k); j.d(k); j.dbl(k); j.b(k); j.o(k); j.obj(k); j.a(k); j.sl(k); j.dl(k); j.has(k) }; parseJson(t).objOrEmpty(); parseJson(t)?.objects() } catch (e: Throwable) { fail("$e for ${t.take(400)}") } } }
     @Test fun brokenJson() { val r = Random(3); repeat(20_000) { val t = json(r); val cut = t.take(r.nextInt(t.length + 1)) + word(r); try { parseObj(cut); parseJson(cut); errorOf(r.nextInt(600), cut).message } catch (e: Throwable) { fail("$e for ${cut.take(300)}") } }; parseObj("[".repeat(20_000)); parseObj("{\"a\":".repeat(20_000)); parseObj(null) }
     @Test fun texts() { val r = Random(4); for (l in listOf(Locale.US, Locale.GERMANY, Locale.forLanguageTag("tr"), Locale.forLanguageTag("ar-EG"), Locale.forLanguageTag("hi"), Locale.forLanguageTag("fa"))) { Locale.setDefault(l); repeat(2_000) {
@@ -54,5 +54,6 @@ class FuzzTest {
 
     @Test fun everyRowHasAKeyOfItsOwn() { val r = Random(11); repeat(5_000) { val l = List(r.nextInt(30)) { listOf("a", "a#1", "a#2", "a#1#2", "0", "", "a#1#2#3").random(r) }; val k = app.perigee.ui.kit.uniqueKeys(l) { it }; assertTrue("$l", k.size == l.size && k.toSet().size == l.size) }; val twice = listOf("x", "y", "x"); assertTrue(app.perigee.ui.kit.uniqueKeys(twice) { it }.take(2) == twice.take(2)) }
 
-    private companion object { val KEYS = listOf("id", "title", "authors", "files", "format", "role", "sizeBytes", "readStatus", "status", "readingProgress", "collapsedSeries", "bookCount", "seriesIndex", "seriesId", "items", "total", "name", "coverVersion", "hasCover", "rating", "ratingExact", "narrators", "audioMetadata", "mediaOverlay", "available", "durationSeconds", "linked", "count", "publishedYear", "publishedDate", "coverUrl") }
+    private companion object { val ORDER_KEYS = listOf("requestId", "state", "joined", "note", "progressPercent", "bookId", "title", "authors", "narrators", "kind", "recording", "computerVoice", "durationSeconds", "publishedYear", "publisher", "language", "rating", "ratingCount", "ratingFor", "id", "match", "others", "sizeBytes", "format", "seriesName", "pageCount", "compare", "createdAt")
+        val KEYS = listOf("id", "title", "authors", "files", "format", "role", "sizeBytes", "readStatus", "status", "readingProgress", "collapsedSeries", "bookCount", "seriesIndex", "seriesId", "items", "total", "name", "coverVersion", "hasCover", "rating", "ratingExact", "narrators", "audioMetadata", "mediaOverlay", "available", "durationSeconds", "linked", "count", "publishedYear", "publishedDate", "coverUrl") }
 }

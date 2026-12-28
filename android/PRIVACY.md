@@ -1,11 +1,14 @@
 # Privacy policy of Perigee
 
-Last changed: December 26, 2026
+Last changed: December 27, 2026
 
 Perigee is an Android app that reads and plays the books on a BookOrbit server you choose. The server is run by you or by somebody you know, not by the
 makers of Perigee.
 
 **The makers of Perigee receive nothing.** The app has no ads, no tracking, no statistics and no crash reports. It has no server of its own.
+
+The app talks to your server and to nobody else, with one exception: [messages about books you ordered](#messages-from-your-server) can come through a push
+service, usually Google's. It can't read them, and you can switch it off.
 
 ## What stays on your phone
 
@@ -23,7 +26,8 @@ The app sends this only to the server you signed in to:
 - your place in books, reading and listening times, highlights, notes, bookmarks, ratings, shelves and requests,
 - books and pictures you choose to upload,
 - words you look up,
-- text read from a photo when you scan a book or a page. The photo itself stays on the phone, unless you turn on "AI" for scans in the settings.
+- text read from a photo when you scan a book or a page. The photo itself stays on the phone, unless you turn on "AI" for scans in the settings,
+- the address at which a push service can reach this phone, a key to encrypt messages for it, and the phone's model.
 
 What the server does with it is up to whoever runs it. It may ask other services, for example dictionaries, book catalogues or an AI company its
 owner chose. Ask that person if you want to know more.
@@ -31,12 +35,29 @@ owner chose. Ask that person if you want to know more.
 The connection is encrypted when your server's address starts with `https`. Addresses in your home network may also use `http`, which is not encrypted. The
 app says so when you sign in.
 
+## Messages from your server
+
+When you order a book, your server asks you before it downloads something, and tells you when the book is there. It can only reach a closed app through the
+push service of the phone. On most phones that is Google's. If you have installed another app for this, such as ntfy, Perigee uses that instead.
+
+| The push service | |
+|---|---|
+| Sees | That this phone uses Perigee, the address of your server's connection, and when a message comes and how long it is |
+| Does not see | What a message says, which book it is about, or who you are on your server. Your server encrypts each message for this phone alone, and only the app can open it |
+
+The app holds no code of Google for this. It asks the Google Play services on the phone for an address and gives that address to your server, which sends its
+messages there. When you sign out, the address is given back and your server is told to forget it.
+
+**To switch it off,** open Settings > Notifications > How they arrive, and choose "Checked every 15 minutes". The app then gives the address back and asks your
+server by itself while you wait for a book. A phone without a push service does that anyway. If your server can't send push messages, the app never asks
+for an address.
+
 ## What the app may ask for
 
 | Permission | Why |
 |---|---|
 | Camera | Scanning barcodes, covers, pages and sign-in codes. Only when you open the scanner |
-| Notifications | Playback, downloads, uploads and books you asked for |
+| Notifications | Playback, downloads, uploads and books you asked for. Asked after you order a book for the first time |
 
 ## Links
 

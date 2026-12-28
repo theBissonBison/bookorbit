@@ -3,7 +3,7 @@
 ## In short
 
 One Android app module in Kotlin and Jetpack Compose. The ebook pages run in a WebView with the page engine of BookOrbit's own web client.
-Everything the app fetches goes through one place that knows only one server.
+Everything the app fetches goes through one place that knows only one server. Messages the server sends by itself come through the phone's push service.
 
 ```
 app/src/main/java/app/perigee
@@ -11,7 +11,8 @@ app/src/main/java/app/perigee
   net/      the server's addresses, sign-in, the API client, live updates
   sync/     changes waiting to be sent, places in audiobooks
   data/     books, highlights, words, queries
-  work/     the quick start, getting things ready, downloads, uploads, notifications, the widget
+  work/     the quick start, getting things ready, downloads, uploads, progress notifications, the widget
+  notify/   questions and news about ordered books: push messages, looking from time to time, the buttons in a notification
   reader/   opening files, the ebook model, PDF and comic pages, characters and places, reading help
   speech/   reading aloud
   audio/    the audiobook player and its service
@@ -32,7 +33,8 @@ tools/                        makes the icon set and the app icons
 | The web client's ebook engine in a WebView | A saved place is a CFI, an exact path to a letter in the book. Using the same engine as the web client is the only way for places and highlights to match on both. The files are taken from `client/public/assets` at build time, so there is one copy |
 | Corrections to that engine are made while it is loaded | The original can lock up when a chapter is interrupted while it loads, and skip a chapter on two quick jumps. `reader/Engine.kt` patches the text on its way to the page, so the web client's files stay untouched. A unit test fails when the engine changes and the patch no longer fits |
 | PDFs with PDFium, comics drawn directly | Sharp zoom, text search and outlines, without a second web page. DjVu and comic archives the phone cannot open are drawn from pages the server makes |
-| One made-up host for every request | Every call goes to `https://server.perigee/api/v1`. `ServerInterceptor` turns that into a real address, and refuses anything else. So the rule "nothing leaves for anywhere but the server" holds in one place, for pictures and sound as well |
+| One made-up host for every request | Every call goes to `https://server.perigee/api/v1`. `ServerInterceptor` turns that into a real address, and refuses anything else. So the rule "nothing leaves for anywhere but the server" holds in one place, for pictures and sound as well. The one exception is [the push service](#notifications), which the app reaches through another app on the phone and not over a connection of its own |
+| Standard Web Push instead of Firebase | Firebase needs a Google project whose keys the maker of the app holds, and every server would have to send through it. Web Push needs neither: each server has a key of its own, encrypts for one phone, and can reach any push service |
 | An address must prove itself before it gets the key | `192.168.1.20` can be someone else's machine on another network. Each address is first asked for the server's identity, without credentials, again after every change of network |
 | Redirects are not followed | A redirect could carry the key to another host |
 | The key is encrypted with the Android Keystore | It never lies readable on the phone, and backups leave it out |
@@ -43,7 +45,7 @@ tools/                        makes the icon set and the app icons
 | A way out when the app can't start | Saved answers are only copies. When the app stops twice within seconds of opening, `core/Rescue.kt` drops them. Downloads and waiting changes stay |
 | A refused key is asked about twice | A server that restarts, or a proxy, may refuse a good key for a moment. Nobody should have to type 53 characters because of that |
 | Plain SQLite instead of an ORM | Eleven small tables, one small change since the first version, and less to build |
-| Few libraries | Media3, OkHttp, Coil, CameraX, ML Kit, PDFium, Socket.IO, kotlinx. No analytics, no crash reporter |
+| Few libraries | Media3, OkHttp, Coil, CameraX, ML Kit, PDFium, Socket.IO, UnifiedPush, kotlinx. No analytics, no crash reporter |
 | ML Kit is bundled, and its reporting is removed | Text and barcodes are read on the phone, also offline. The services that would send usage data are taken out in the manifest, and `TrafficTest` proves that nothing is sent |
 | Plain http only for private addresses | Many home servers have no certificate. For any other address the app insists on https |
 | End-to-end tests outside the app | They stop the app, cut its network, use other apps and test the finished release build. Two faults showed only there: code removed by the optimiser, and requests that hung when the network vanished |
@@ -167,6 +169,45 @@ Android Auto and Android Automotive draw the screens. The app only hands over li
 | "Play" without a book | `Shelf.last` | The last book on this phone, also when its small player was closed, or else the newest one the server knows |
 
 A book chosen in the car silences the one before at once, and is shown as loading until it is there. Errors are sent to the car's screen as well.
+
+## Ordering a book
+
+The server does the work (its `docs/EDITION_REQUESTS.md`), and the app shows it. Only servers that list `edition-requests` have it. On all others the older way of requesting stays.
+
+| Part | Where | Why it is so |
+|---|---|---|
+| Finding something new starts in Downloads | `DownloadsScreen.kt`, `asked` | What waits for an answer comes first, then what is on its way, then the files on the phone |
+| The search of the library leads there | `FindToDownload` | It only searches the library itself. The button takes the text along |
+| The format is asked for before anything else | `EditionsPage` | An audiobook has a narrator and a length, an ebook has pages. One list for both can't be compared |
+| One line for each thing that tells versions apart | `EditionRow`, `EditionMarks` | Narrator, year and publisher, unabridged or not, length, rating. A computer voice is a warning |
+| What was asked for is said once, above the list | `EditionsModel.asked` | The server knows the book, not the version. Only that one is marked |
+| The comparison comes ready from the server | `Offer.compare`, `CompareTable` | The page, the card and the notification can't say different things |
+| An answer that came too late is no error | `answer`, `OFFER_GONE` | Another phone was faster |
+
+## Notifications
+
+The server finds a download for an ordered book and waits for a yes. The question must reach every phone of the user at once, also when the app is closed.
+
+| Part | Where | Why it is so |
+|---|---|---|
+| Push messages through [UnifiedPush](https://unifiedpush.org) | `notify/Push.kt` | One library for all push services. `embedded-fcm-distributor` speaks to Google Play services directly, with the server's own key and without Google's code. An installed app such as ntfy is preferred, because somebody put it there for this |
+| The address is arranged after Home is there | `Notify.arrived`, `Push.renew` | At each start, as push services may forget. The server is told only when something is new, and once a day in case it lost the phone. Another key of the server, another push service or another account means a new address |
+| A push service that does not work gets out of the way | `Push.refuse`, `pickService` | An address the server can't use, or a missing sign-in there: the next one is tried, unless somebody chose this one |
+| Looking from time to time | `notify/Rounds.kt`, `minutesUntilNextLook` | For phones without push, and for what got lost. Every 15 minutes while an order is under way, 1, 3 and 8 minutes after ordering, hours apart or never otherwise |
+| Everything is told once | `Told`, `Memory` | A push message, the live connection and a look may bring the same thing. The number of each offer and the last state of each order are kept in the database. A phone that signs in stays quiet about the past |
+| Differences first, in words | `facts` | The end of a long notification is cut off, and colours don't show there |
+| The buttons start a job | `notify/Answer.kt` | It outlives the app and waits for a connection. The first answer to an offer counts. The notification changes at once and shows later what came of it |
+| "Download it" needs an unlocked phone, "Not this one" does not | `Notify.button` | The first makes the server fetch something, and the lock screen offers no way back. The second starts nothing, and the next question follows |
+| A lock screen that hides private content names no book | `Notify.about` | It says only that a download waits. Whether it hides that is a setting of the phone |
+| No question over the page that asks the same | `Notify.onPage`, `Notify.left` | It would cover the buttons. It comes when the app is left without an answer |
+| A question goes when it was answered elsewhere | `Notify.look`, `Notify.answered` | At once while the app is open, otherwise with the next look. Pressed before that, it says "Already answered" |
+| The permission is asked for after the first order | `notify/Permission.kt` | Then everybody knows what it is for. Never at the start, and only once. After that there is a row in the settings |
+
+To try a notification without a push service, on an emulator that allows root and with the debug build:
+
+```bash
+adb shell su 0 am broadcast -n app.perigee.reader.debug/app.perigee.notify.Probe --es message "$(base64 -w0 message.json)"
+```
 
 ## Server versions
 

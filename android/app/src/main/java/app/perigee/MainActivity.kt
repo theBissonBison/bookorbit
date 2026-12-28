@@ -74,18 +74,24 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.lifecycleScope
 import app.perigee.audio.Player
 import app.perigee.core.AppScope
 import app.perigee.core.a
 import app.perigee.core.jo
 import app.perigee.data.Book
+import app.perigee.data.Orders
 import app.perigee.net.Api
 import app.perigee.net.FromCache
 import app.perigee.net.NotCached
 import app.perigee.net.Session
+import app.perigee.notify.AskForNotes
+import app.perigee.notify.Notify
+import app.perigee.ui.Ask
 import app.perigee.ui.BookSheets
 import app.perigee.ui.LocalNav
 import app.perigee.ui.Nav
+import app.perigee.ui.Screen
 import app.perigee.ui.Tab
 import app.perigee.ui.kit.*
 import app.perigee.ui.read
@@ -97,6 +103,7 @@ import app.perigee.work.Ahead
 import app.perigee.work.Start
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Page-turn keys go to the open reader first. Returns true when the reader used the key. */
 var keyListener: ((KeyEvent) -> Boolean)? = null
@@ -118,6 +125,8 @@ class MainActivity : ComponentActivity() {
         setContent { PerigeeTheme { Root(shell.nav) } }
     }
 
+    override fun onResume() { super.onResume(); val nav = shell.nav; Notify.onPage = { id -> !nav.player && (nav.top.screen.name == "order:$id" || nav.tab == Tab.Downloads && nav.stack.size == 1) } }
+    override fun onPause() { Notify.onPage = null; super.onPause() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean { Ahead.touched = SystemClock.uptimeMillis(); return super.dispatchTouchEvent(event) }
@@ -140,12 +149,17 @@ class MainActivity : ComponentActivity() {
     private fun go(target: String) {
         if (Session.state.value == Session.State.Out) return
         val nav = shell.nav
-        val id = target.substringAfter(':', "").toIntOrNull()
-        when (target.substringBefore(':')) {
+        val id = target.substringAfter(':', "").toIntOrNull(); val what = target.substringBefore(':')
+        // Nothing may lie over the page that is asked for. What reads or plays a book decides about the player itself.
+        if (what !in setOf("player", "read", "continue")) { nav.player = false; Ask.collections = null; Ask.newCollection = null; Ask.email = null; Ask.rate = null; Ask.delete = null }
+        when (what) {
             "player" -> if (Player.book != null) nav.player = true
             "downloads" -> nav.show(Tab.Downloads)
             "uploads" -> nav.show(Tab.You, uploadsScreen(emptyList()))
             "requests" -> nav.show(Tab.You, requestsScreen(part = "mine"))
+            "order" -> id?.let { nav.once(Tab.Downloads, orderScreen(it)) }
+            // The book an order became. Only the server knows which one, and when it can't say, the order's page is the next best.
+            "ordered" -> id?.let { nav.show(Tab.Downloads); lifecycleScope.launch { val book = withTimeoutOrNull(4000) { runCatching { Orders.get(it).book }.getOrNull() }; if (book != null) nav.once(Tab.Home, bookScreen(book, null)) else nav.once(Tab.Downloads, orderScreen(it)) } }
             "search" -> nav.show(Tab.Search)
             "scan" -> nav.show(Tab.Search, scannerScreen())
             "book" -> id?.let { nav.show(Tab.Home, bookScreen(it, null)) }
@@ -156,6 +170,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    /** The same notification tapped twice opens one page, not two. */
+    private fun Nav.once(tab: Tab, screen: Screen) { if (this.tab == tab && top.screen.name == screen.name) return; show(tab, screen) }
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -170,6 +186,7 @@ private fun Root(nav: Nav) {
                 Frame(nav)
                 BookSheets()
                 NewAchievements(nav.top.screen.full || nav.player || WindowInsets.isImeVisible)
+                AskForNotes()
                 if (state == Session.State.KeyRefused) KeyRefused()
             }
         }

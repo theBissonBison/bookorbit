@@ -166,7 +166,7 @@ private fun Scanner(pick: ((String, String?) -> Unit)?) {
     var list by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
     val modes = listOfNotNull(Seg("barcode", "Barcode"), if (Session.full && Session.has("visual-match")) Seg("cover", "Cover") else null, if (Session.full && Session.has("shelf-match")) Seg("shelf", "Shelf") else null)
-    fun request(title: String, author: String?) { if (pick != null) { nav.back(); pick(title, author) } else nav.replace(requestsScreen(title, author, kind)) }
+    fun request(title: String, author: String?) { if (pick != null) { nav.back(); pick(title, author) } else nav.replace(requestsScreen(title, author, kind.takeIf { mode == "barcode" })) }
     fun code(text: String) {
         val digits = text.filter { it.isDigit() || it == 'X' }
         if (busy != null || text == last || !(isbn13(digits) || isbn10(digits))) return

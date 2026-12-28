@@ -53,7 +53,7 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 | | Large books over a thin line, the download behind the sound, the change to the downloaded copy | Auto |
 | Offline | Downloads, automatic downloads, reading, changes made without a connection, places reset elsewhere | Auto |
 | Uploads | A file shared from another app, several files, waiting for Wi-Fi, going on after a restart | Auto, Hand |
-| Requests | Search, send, choose a release, download, review, magnet link, approving someone else's | Auto, Hand |
+| Getting books | Versions from the catalogues, choosing, changing, yes and no on the page and in the notification, answers from two phones, choosing a release by hand, download, review, magnet link, approving someone else's | Auto, Hand |
 | Activity | Reading, achievements, new ones, Year in Review, history, notebook | Auto (opens with content), Hand |
 | Settings | Every page | Auto (opens), Hand |
 | Nord | Only colours of the palette | Unit, Auto |
@@ -63,6 +63,14 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 ## Compatibility
 
 Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well.
+
+Version 1.5.0: choosing the version of a book, and the question before a download. The 123 older tests and the 41 destructive tests that ran passed on both
+systems. Of the ten new ones in `OrdersTest`, five of nine passed at first. They showed that the notification lay over the page that asks the same
+question, and covered its menu. It now waits until the app is left. The other failures were faults of the tests and their setup, and all ten passed on
+both systems after that. By hand, on Android 16: a message came through Google's push service within two seconds while the app was closed, "Download it" in
+the notification worked with the app closed, and a recording of 68 files from LibriVox went from the search to the library. Its last pieces were put in place by hand,
+because the torrent made for this test could not deliver them. The Android 17 image
+was tried with the automatic tests only. Not tried: a real phone, an app like ntfy as push service, and a phone without any.
 
 Version 1.4.2: a tap between two tabs, or just below one, went through the tab bar and opened the book that lay behind it. The bar only had a background,
 which takes no touches. The same held for the other bars that float over a page. A new test taps beside every tab and beside the title in the reader. It
@@ -102,7 +110,7 @@ Version 1.3.0: 91 of 91 tests on both. In an earlier run on Android 16 the syste
 
 | Server | Result |
 |---|---|
-| BookOrbit 3.13.0 with this fork's changes (release `v3.13.0-full-api.2`) | Everything. All groups ran against it |
+| BookOrbit 3.13.0 with this fork's changes (release `v3.13.0-full-api.4`) | Everything. All groups ran against it |
 | This fork's `main` with [pull request 1](https://github.com/theBissonBison/bookorbit/pull/1) | Everything. Last tried with 1.0.0 |
 | Original BookOrbit 3.13.0 | Everything that server opens to API keys, see [README.md](README.md#which-server). Last tried with 1.0.0 |
 

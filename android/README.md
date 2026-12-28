@@ -1,7 +1,8 @@
 # Perigee
 
 An Android app for a BookOrbit server. It reads ebooks, PDFs and comics, plays audiobooks, and works offline. It signs in with just
-an API key and talks to nothing but your own server.
+an API key and talks to nothing but your own server. The one exception: messages about books you ordered can come through a
+[push service](PRIVACY.md#messages-from-your-server), which can't read them.
 
 Perigee is powered by [BookOrbit](https://github.com/bookorbit/bookorbit). It is not made or supported by the BookOrbit project.
 
@@ -67,7 +68,7 @@ From January 2027 Google gradually asks, country by country, that the maker of a
 
 1. Open Perigee and type the server's address, such as `books.example.com`. At home, an address like `192.168.1.20:3000` works too.
 2. Paste the key, or tap **Scan a code**. Tap **Sign in**.
-3. Allow notifications when asked. They are used for downloads, uploads, playback and books you requested.
+3. After you order a book for the first time, the app asks for permission to show notifications. Allow it, so that it can ask you before it downloads something.
 
 If the server has two addresses, one at home and one for outside, add both under You > your name > Connection addresses.
 
@@ -100,6 +101,20 @@ Android Auto hides apps that did not come from the Play Store until you allow th
 The previous and next buttons on a steering wheel skip by those same times. To change chapters with them instead, open the player, then the menu,
 **Player settings**, **Headphones and car**.
 
+### Notifications
+
+When the server has found a download for a book you ordered, it asks first. The notification lists what differs from the version you want, and the buttons
+**Download it** and **Not this one** answer right there. A locked phone asks to be unlocked for the first one.
+
+| Where the message comes from | When |
+|---|---|
+| Google's push service | On phones with Google Play services, without a Google account or project for the server |
+| An app such as [ntfy](https://ntfy.sh) | When one is installed. With several, choose one in the settings |
+| The app itself, every 15 minutes while you wait for a book | On phones without either, when you choose it, and with servers that can't send push messages |
+
+Settings > Notifications shows which one is in use and sends a test message. If none arrives, look there first, then at whether Android restricts the app's
+battery use. What a push service can see is described in [PRIVACY.md](PRIVACY.md#messages-from-your-server).
+
 ### If something does not work
 
 | What you see | What to do |
@@ -117,6 +132,8 @@ The previous and next buttons on a steering wheel skip by those same times. To c
 |---|---|---|
 | Library, search, reading, listening, highlights, bookmarks, offline reading | Yes | Yes. Make the key with write access, and choose the permissions it needs, such as downloading |
 | Activity, Achievements, Year in Review, Notebook, book requests, live updates | Yes | No. That server does not open these to API keys |
+| Choosing the version of a book and being asked before a download | Yes, from release `v3.13.0-full-api.4` on | No. Requests by title work |
+| Push messages about ordered books | The same | No |
 | Word look-up from the internet | Yes | No. Your own dictionaries on the phone still work |
 
 The app asks the server what it can do and hides the rest. Under Account it says so when the key cannot do everything.
@@ -141,7 +158,8 @@ release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary ta
 | Comics | cbz, cbr, cb7. Paged, scroll and webtoon, right to left, crop, filters, automatic scrolling |
 | Audiobooks | Chapters, speed, sleep timer, Up Next, series that continue, bookmarks, history, voice boost, headset and car buttons, [Android Auto](#in-the-car), widget |
 | Activity | Week, year and time of day, calendar, 87 achievements, Year in Review, history of every read, notebook |
-| Requests | Find, request, approve, choose a release or a magnet link, follow the download, review what arrived |
+| Getting books | Find a book in Downloads, or go there from a search without a result. Choose audiobook or ebook, then the exact version: narrator, publisher, year, abridged or not, length, rating. The server searches by itself and asks before it downloads. For people who manage requests: approve, choose a release or a magnet link, review what arrived |
+| Notifications | "Is this the right one?" with the download compared to the version you ordered, and buttons to take it or to look for another. Also when a book is ready. [Encrypted push messages](#notifications), or a look at the server every 15 minutes |
 | Uploads | Several files with title and cover read on the phone, sent in pieces and resumed after a break |
 | Speed | Opens with what it showed last, without waiting for the server. Books and audiobooks you are in the middle of are fetched ahead over Wi-Fi, so they open at once. Switch and space used under Settings > Downloads |
 | Audiobooks from the server | They start within seconds, also on a weak connection. A book you start is downloaded behind that over Wi-Fi, and the copy on the phone takes over. Switch it off under Settings > Downloads |
@@ -236,7 +254,8 @@ address with `-e server`, test the release build with `-e app app.perigee.reader
 | `CarTest` | The car's library with a slow, silent or missing server, a connection that comes back, a download that finishes. Each list fills up without being asked for again |
 | `StreamTest` | A book of 321 MB on a line of one megabit: it starts within seconds, a choice in the car answers at once, the sound never stops for the download, and the copy takes over. An opened ebook is fetched once and stays. Needs the books of `big_books.py` |
 | `OfflineTest` | Downloading, reading and changing things without a connection, and the sync afterwards |
-| `SendingTest` | A file shared from another app reaches the library, and a request runs from search to delivery |
+| `SendingTest` | A file shared from another app reaches the library, and a release picked by hand is delivered |
+| `OrdersTest` | From the search to the book in the library: choosing a version, yes and no, changing it, answers from a second phone, the notification |
 | `ScannerTest` | A shelf, a cover and a printed page are recognised from photos, and the camera takes one |
 | `ReadyTest` | Home shows its books although the server is silent, a book and an audiobook in progress open without a connection and without a download, a place from another device is found late, nothing large over mobile data, Wiktionary and Wikipedia |
 | `WishesTest` | What the owner asked for since 1.4.0: the sky in the cover's colour, covers of one height, tabs that stay, the word wall, options for all books or one, the small player, the side bar, no goals, matte icons, one contents button in the reader |

@@ -46,9 +46,12 @@ services:
       BOOK_REQUEST_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       EMAIL_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       MIGRATION_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      # Versions of audiobooks come from the made-up catalogue in fakes.py, and phones on this computer may be sent messages.
+      EDITIONS_AUDIBLE_URL: ${EDITIONS_AUDIBLE_URL:-http://fakes:8886}
+      PUSH_ALLOW_PRIVATE: ${PUSH_ALLOW_PRIVATE:-true}
     volumes: ["books:/books", "downloads:/downloads", "data:/data"]
 
-  # Stands in for a speech service, an AI provider, a book index, a download program and a mail server.
+  # Stands in for a speech service, an AI provider, a book index, a download program, a mail server and a catalogue of audiobooks.
   fakes:
     build: *tools
     command: python3 /t/fakes.py /books/releases /downloads

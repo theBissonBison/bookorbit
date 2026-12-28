@@ -38,12 +38,13 @@ class SendingTest : Base() {
         eventually("The book on the server", 45) { Server.find(title) }; Phone.need("Added to", 20.0)
         Server.call("DELETE", "/books", JSONObject("""{"bookIds":[${Server.id(title)}]}""")); context.contentResolver.delete(uri, null, null)
     }
-    @Test fun requestFromSearchToLibrary() {
+    /** A request by name, for which somebody with the permission picks the release by hand. */
+    @Test fun aReleasePickedByHand() {
         assumeTrue(!Server.plain)
-        val name = "The Salt Road"; Server.get("/book-requests").getJSONArray("items").list().filter { it.optString("title") == name }.forEach { Server.call("POST", "/book-requests/${it.getInt("id")}/cancel", JSONObject("""{"deleteFiles":true}""")); Server.call("DELETE", "/admin/book-requests/${it.getInt("id")}?deleteFiles=true") }
-        tab("You"); Phone.reach("Book requests"); Phone.tap("Book requests"); Phone.tap("Title"); Phone.type(name); Phone.tap("Author (optional)"); Phone.type("Mara Ellison"); Phone.back(); Thread.sleep(500); Phone.tap("Audiobook")
-        Phone.tap("Search"); Phone.reach("Ask for"); Phone.tap("Ask for"); Phone.tap("Default"); Phone.tap("Books"); Phone.reach("Fulfil this request myself"); Phone.tap("Fulfil this request myself"); Phone.tap("Send"); 
-        Phone.need("Releases", 30.0); Phone.need("Best match", 30.0); Phone.tap("Mara Ellison - The Salt Road"); Phone.tap("Download"); Phone.need("Request", 20.0)
-        eventually("The download on the server", 60) { Server.get("/book-requests").getJSONArray("items").list().firstOrNull { it.optString("title") == name }?.optString("status")?.takeIf { it in setOf("importing", "needs_review", "available") } }
+        val name = "The Salt Road"; Server.forget(name)
+        Server.send("POST", "/book-requests", JSONObject("""{"title":"$name","authors":["Mara Ellison"],"mediaKind":"audiobook","selfServe":true,"targetLibraryId":${Server.get("/libraries").getJSONArray("items").list().first { it.getString("name") == "Books" }.getInt("id")}}"""))
+        tab("You"); Phone.reach("Book requests"); Phone.tap("Book requests"); Phone.tap("Mine"); Phone.reach(name); Phone.tap(name); Phone.reach("Find a release"); Phone.tap("Find a release")
+        Phone.need("Releases", 30.0); Phone.need("Best match", 30.0); Phone.reach("Mara Ellison - The Salt Road"); Phone.tap("Mara Ellison - The Salt Road"); Phone.tap("Download"); Phone.need("Request", 20.0)
+        eventually("The download on the server", 60) { Server.get("/book-requests").getJSONArray("items").list().firstOrNull { it.optString("title") == name }?.optString("status")?.takeIf { it in setOf("importing", "needs_review", "available") } }; Server.forget(name)
     }
 }

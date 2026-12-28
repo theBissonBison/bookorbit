@@ -29,7 +29,7 @@ YOUR LIBRARY
 
 PRIVATE
 • No ads, no tracking, no statistics, no crash reports
-• The app talks only to your server
+• The app talks only to your server. Messages from it can come through the phone's push service, encrypted, or not at all if you prefer
 • Open source under the AGPL-3.0
 
 WHAT YOUR SERVER NEEDS

@@ -134,6 +134,11 @@
             <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON" /></intent-filter>
         </receiver>
         <receiver android:name=".work.CancelReceiver" android:exported="false" />
+        <receiver android:name=".notify.Answer" android:exported="false" />
+        <!-- Messages of the server come through here, handed over by the push service of the phone. See ARCHITECTURE.md, "Notifications". -->
+        <service android:name=".notify.PushEvents" android:exported="false">
+            <intent-filter><action android:name="org.unifiedpush.android.connector.PUSH_EVENT" /></intent-filter>
+        </service>
         <receiver android:name=".system.Widget" android:exported="false" android:label="@string/widget_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />

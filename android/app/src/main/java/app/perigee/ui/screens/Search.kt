@@ -88,7 +88,7 @@ private class SearchModel(val e: Entry) {
                 val j = Api.obj("/search", "q" to t)
                 found = Found(j.obj("books").a("items").map { Hit(Book.of(it.obj("item")), it.str("matchedField"), it.s("matchedText")) }, j.obj("books").int("total"), j.obj("authors").a("items").map { it.obj("item") }, j.obj("authors").int("total"), j.obj("series").a("items").map { it.obj("item") }, j.obj("series").int("total"))
                 error = null; books.q = t; books.reload(); sources = null
-                if (found!!.let { it.bookTotal + it.authorTotal + it.seriesTotal } == 0 && canRequest()) { delay(700); ask(t) }
+                if (found!!.let { it.bookTotal + it.authorTotal + it.seriesTotal } == 0 && canRequest() && !canOrder()) { delay(700); ask(t) }
             } catch (x: CancellationException) { throw x } catch (x: Exception) { error = x.say() } finally { busy = false }
         }
     }
@@ -121,9 +121,9 @@ private fun SearchPage(m: SearchModel) {
             m.q.isBlank() -> item { Empty(Lu.Search, "Search your library", "Titles, authors and series. The button at the top scans the barcode or cover of a book.") }
             m.error != null && f == null -> item { Failed(m.error!!) { m.search(m.q) } }
             f == null -> item { Loading() }
-            m.tab == "books" -> bookResults(m.books, nav, m.q)
+            m.tab == "books" -> bookResults(m.books, nav, m.q) { m.remember() }
             m.tab == "authors" || m.tab == "series" -> people(m, f, nav)
-            f.bookTotal + f.authorTotal + f.seriesTotal == 0 -> item { Empty(Lu.Search, "Nothing matches “${m.q.trim()}”"); if (canRequest()) RequestIt(m, nav) }
+            f.bookTotal + f.authorTotal + f.seriesTotal == 0 -> item { Empty(Lu.Search, "Nothing matches “${m.q.trim()}”"); if (canOrder()) FindToDownload(m.q, true) { m.remember() } else if (canRequest()) RequestIt(m, nav) }
             else -> all(m, f, nav)
         }
     }
@@ -134,7 +134,7 @@ private fun LazyListScope.all(m: SearchModel, f: Found, nav: Nav) {
     if (f.books.isNotEmpty()) { item { SectionTitle("Books") { CountLink(count(f.bookTotal, "result")) { m.tab = "books" } } }; items(f.books, { "b${it.book.id}" }) { h -> HitRow(h, m, nav) } }
     if (f.authors.isNotEmpty()) { item { SectionTitle("Authors") { CountLink(count(f.authorTotal, "result")) { m.tab = "authors" } } }; items(f.authors.take(4), { "a${it.int("id")}" }) { a -> AuthorLine(a, m, nav) } }
     if (f.series.isNotEmpty()) { item { SectionTitle("Series") { CountLink(count(f.seriesTotal, "result")) { m.tab = "series" } } }; items(f.series.take(4), { "s${it.int("id")}" }) { s -> SeriesLine(s, m, nav) } }
-    if (canRequest()) item { Gap(16.dp); Rows(Modifier.clickable { m.remember(); nav.open(requestsScreen(m.q.trim(), null)) }) { CardRow("Request “${m.q.trim()}”", icon = Lu.Inbox) { Ic(Lu.ChevronRight, null, pal.text2, 19.dp) } } }
+    if (canOrder()) item { FindToDownload(m.q, false) { m.remember() } } else if (canRequest()) item { Gap(16.dp); Rows(Modifier.clickable { m.remember(); nav.open(requestsScreen(m.q.trim(), null)) }) { CardRow("Request “${m.q.trim()}”", icon = Lu.Inbox) { Ic(Lu.ChevronRight, null, pal.text2, 19.dp) } } }
 }
 
 @Composable
@@ -172,7 +172,7 @@ private fun People(m: SearchModel, f: Found, authors: Boolean, nav: Nav) {
     val list = (first + more.orEmpty().filter { x -> first.none { it.int("id") == x.int("id") } }).let { l -> when (sort) { "name" -> l.sortedBy { it.str("name").lowercase() }; "books" -> l.sortedByDescending { it.int("bookCount") }; else -> l } }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { CountText(count(if (authors) f.authorTotal else f.seriesTotal, "result")); MenuBtn(Lu.ArrowUpDown, "Sort", listOf(Block(listOf("match" to "Best match", "name" to "Name", "books" to "Most books").map { (id, n) -> Item(n, checked = sort == id) { sort = id } }))) }
     list.forEach { if (authors) AuthorLine(it, m, nav) else SeriesLine(it, m, nav) }
-    if (list.isEmpty()) Empty(if (authors) Lu.UserRound else Lu.Layers, "Nothing matches “${m.q.trim()}”")
+    if (list.isEmpty()) { Empty(if (authors) Lu.UserRound else Lu.Layers, "Nothing matches “${m.q.trim()}”"); FindToDownload(m.q, true) { m.remember() } }
 }
 
 @Composable
@@ -198,9 +198,9 @@ fun resultScreen(name: String, rules: List<J>): Screen = Screen("results:$name")
 }
 class ResultModel(e: Entry, rules: List<J>) { var sort by mutableStateOf(Sort("title", "asc")); val shelf: Shelf = Shelf(e.scope, { "/books/query" }, { sort }, base = rules) }
 
-private fun LazyListScope.bookResults(shelf: Shelf, nav: Nav, q: String, m: ResultModel? = null) {
+private fun LazyListScope.bookResults(shelf: Shelf, nav: Nav, q: String, m: ResultModel? = null, onFind: () -> Unit = {}) {
     item { ResultHead(shelf, m) }
-    if (shelf.books.isEmpty()) item { if (shelf.error != null) Failed(shelf.error!!.say()) { shelf.reload() } else if (shelf.total < 0 || shelf.busy) Loading() else Empty(Lu.Search, "No results", if (shelf.filters.count > 0) "No books fit these filters." else null, action = if (shelf.filters.count > 0) "Clear filters" else null) { shelf.filters = Filters(); shelf.reload() } }
+    if (shelf.books.isEmpty()) item { if (shelf.error != null) Failed(shelf.error!!.say()) { shelf.reload() } else if (shelf.total < 0 || shelf.busy) Loading() else Empty(Lu.Search, "No results", if (shelf.filters.count > 0) "No books fit these filters." else null, action = if (shelf.filters.count > 0) "Clear filters" else null) { shelf.filters = Filters(); shelf.reload() }; if (shelf.error == null && shelf.total >= 0 && !shelf.busy) FindToDownload(q, true, onFind) }
     items(shelf.books, { it.id }) { b -> var menu by remember { mutableStateOf(false) }; LaunchedEffect(b.id) { if (b === shelf.books.lastOrNull() || shelf.books.indexOf(b) > shelf.books.size - 12) shelf.more() }; Box(Modifier.padding(bottom = 10.dp)) { BookRowCard(b, if (q.isBlank()) null else marked(b.title, q), weak = q.isNotBlank() && q.trim().split(' ').none { w -> b.title.contains(w, true) || b.author.contains(w, true) || b.series?.contains(w, true) == true || b.narrators.any { it.contains(w, true) } }, onLong = { menu = true }) { nav.open(bookScreen(b.id, b)) }; Menu(menu, bookMenu(nav, b), 240) { menu = false } } }
     if (shelf.books.isNotEmpty()) item { if (shelf.busy && shelf.books.size < shelf.total) Loading() else if (shelf.books.size >= shelf.total) Text(if (shelf.total == 1) "The only result" else "All ${shelf.total} results shown", Modifier.padding(16.dp), style = T.small, color = pal.text2) }
 }

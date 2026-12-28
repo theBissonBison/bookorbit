@@ -8,7 +8,7 @@ class PagesTest : Base() {
     @Test fun activity() = more("Activity", "Achievements")
     @Test fun history() = more("History", "2026")
     @Test fun notebook() = more("Notebook", "All")
-    @Test fun requests() = more("Book requests", "Find")
+    @Test fun requests() { more("Book requests", "Find"); repeat(2) { Phone.up() }; Phone.tap("Find"); Phone.need(if (Server.versions) "Find a book or audiobook" else "Title"); noTrouble() }
     @Test fun uploads() = more("Uploads", "Choose files")
     @Test fun notifications() { tab("You"); Phone.tap("Notifications"); Thread.sleep(1200); noTrouble() }
     @Test fun account() { tab("You"); Phone.tap("@"); Phone.need("API key"); Phone.need("Full access"); noTrouble() }

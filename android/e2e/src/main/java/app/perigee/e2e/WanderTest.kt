@@ -30,5 +30,5 @@ class WanderTest : Harm() {
     @Test fun d_mostlyNonsense() = wander(104, .5)
     @Test fun e_onceMoreOtherwise() = wander(105, .09, 400)
 
-    private companion object { val HANDS_OFF = Regex("sign out|log out|delete|remove|reset|clear|merge|move|save|approve|decline|deny|cancel request|replace|write|fix|apply|restore|metadata|refresh|fetch|edit|lock", RegexOption.IGNORE_CASE) }
+    private companion object { val HANDS_OFF = Regex("sign out|log out|delete|remove|reset|clear|merge|move|save|approve|decline|deny|cancel request|replace|write|fix|apply|restore|metadata|refresh|fetch|edit|lock|get this version|download it|this version", RegexOption.IGNORE_CASE) }
 }

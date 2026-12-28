@@ -1,0 +1,5 @@
+New way to get books, on servers that support it:
+- Find a book in Downloads and pick the exact version: narrator, publisher, year, abridged or not, length, rating.
+- The server searches by itself. Before it downloads anything, your phone asks "Is this the right one?" and shows what differs. Works with the app closed.
+- Nothing in your library? Search takes you straight there.
+- Settings > Notifications: what you hear about, and how it reaches you.

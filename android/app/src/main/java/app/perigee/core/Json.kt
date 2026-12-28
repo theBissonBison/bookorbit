@@ -10,7 +10,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.longOrNull
 
 /** Server answers are read field by field, so a field a newer server adds or drops never breaks a screen. */
 typealias J = JsonObject
@@ -20,9 +19,10 @@ val EMPTY = JsonObject(emptyMap())
 
 fun J.s(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 fun J.str(key: String, default: String = ""): String = s(key) ?: default
-fun J.i(key: String): Int? = (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }
+// Read as text first: the library's own readers fail on a text that only begins like a number.
+fun J.i(key: String): Int? = s(key)?.let { it.toIntOrNull() ?: it.toDoubleOrNull()?.toInt() }
 fun J.int(key: String, default: Int = 0): Int = i(key) ?: default
-fun J.l(key: String): Long? = (this[key] as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() }
+fun J.l(key: String): Long? = s(key)?.let { it.toLongOrNull() ?: it.toDoubleOrNull()?.toLong() }
 fun J.long(key: String, default: Long = 0): Long = l(key) ?: default
 fun J.d(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
 fun J.dbl(key: String, default: Double = 0.0): Double = d(key) ?: default

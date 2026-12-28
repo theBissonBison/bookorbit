@@ -28,6 +28,16 @@ object Server {
     fun get(path: String): JSONObject = call("GET", path).let { (code, text) -> check(code == 200) { "GET $path -> $code ${text.take(300)}" }; if (text.startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text) }
     fun send(method: String, path: String, body: Any? = null): String = call(method, path, body).let { (code, text) -> check(code < 300) { "$method $path -> $code ${text.take(300)}" }; text }
 
+    /** Whether books are asked for by choosing a version, or by name as on older servers. */
+    val versions: Boolean by lazy { !plain && get("/app-info").optJSONArray("features").toString().contains("\"edition-requests\"") }
+
+    /** Takes back every request for a book and removes the book itself, so that it can be asked for again. */
+    fun forget(title: String) {
+        val l = JSONObject(send("GET", "/admin/book-requests?page=1&limit=100")).getJSONArray("items").list().filter { it.optString("title") == title }
+        for (r in l) { val id = r.getInt("id"); call("POST", "/book-requests/$id/cancel", JSONObject("""{"deleteFiles":true}""")); call("DELETE", "/admin/book-requests/$id?deleteFiles=true") }
+        repeat(6) { val b = find(title) ?: return; call("DELETE", "/books", JSONObject("""{"bookIds":[${b.getInt("id")}]}""")); Thread.sleep(400) }
+    }
+
     /** The right time, from the server. */
     fun now(): Long = (URL("$address/api/v1/server-identity").openConnection() as HttpURLConnection).run { responseCode; date / 1000 }
 

@@ -16,16 +16,12 @@ import app.perigee.core.Event
 import app.perigee.core.Prefs
 import app.perigee.core.Rescue
 import app.perigee.core.Secrets
-import app.perigee.core.a
-import app.perigee.core.b
-import app.perigee.core.int
-import app.perigee.core.o
 import app.perigee.core.s
-import app.perigee.core.str
 import app.perigee.net.Api
 import app.perigee.net.Live
 import app.perigee.net.Server
 import app.perigee.net.Session
+import app.perigee.notify.Notify
 import app.perigee.reader.Paper
 import app.perigee.speech.Speech
 import app.perigee.speech.Voices
@@ -74,10 +70,12 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         Downloads.init(this)
         Uploads.init(this)
         Player.init(this)
+        Notify.init()
+        app.perigee.data.afterOrder = Notify::ordered
         AppScope.launch(Dispatchers.IO) { Notes.channels(this@App); if (Session.state.value == Session.State.In) Queue.load(); Outbox.init(); Db.trimCache() }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = arrived()
-            override fun onStop(owner: LifecycleOwner) { AppScope.launch(Dispatchers.IO) { Looks.save() }; AppScope.launch { Outbox.flush(); delay(20_000); if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) { Live.close(); Ahead.stop() } } }
+            override fun onStop(owner: LifecycleOwner) { Notify.left(); AppScope.launch(Dispatchers.IO) { Looks.save() }; AppScope.launch { Outbox.flush(); delay(20_000); if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) { Live.close(); Ahead.stop() } } }
         })
     }
 
@@ -109,28 +107,16 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 }
                 withContext(Dispatchers.IO) { Live.connect(); Shortcuts.update(App.it) }
                 Widget.update(App.it)
-                notices()
+                Notify.arrived(first)
                 Ahead.go()
             }
         }
         private var met = false
 
-        /** The server has no push service, so a book that arrived is announced the next time the app looks. */
-        private suspend fun notices() {
-            if (!Session.can("notification_access")) return
-            runCatching {
-                val seen = Db.get("noticeSeen")?.toLongOrNull()
-                val items = Api.obj("/notifications", "limit" to 20).let { it.a("items").ifEmpty { it.a("notifications") } }
-                val top = items.maxOfOrNull { it.int("id") }?.toLong() ?: return
-                if (seen != null) for (n in items.filter { it.int("id") > seen && it.str("type") == "book_request_available" && !it.b("read") })
-                    Notes.show(App.it, 5000 + n.int("id"), Notes.REQUESTS, "Ready to read", n.o("meta")?.s("bookTitle") ?: n.s("message") ?: "A book you asked for has arrived", "requests")
-                Db.put("noticeSeen", "$top")
-            }
-        }
-
         /** Removes everything of the account from this phone. Recent searches and the Home layout stay. */
         suspend fun signOut() {
             Ahead.stop()
+            Notify.leave()
             Player.close()
             Speech.stop()
             app.perigee.audio.Shelf.forget()
@@ -150,6 +136,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             Queue.items.value = emptyList()
             Server.clear()
             Session.forget()
+            Notify.forget()
             Shortcuts.clear(App.it)
             Widget.update(App.it)
         }

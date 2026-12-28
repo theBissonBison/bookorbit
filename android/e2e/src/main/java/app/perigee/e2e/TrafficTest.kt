@@ -25,7 +25,9 @@ class TrafficTest : Base() {
             openPage("Night Trains"); Base.sound(); Phone.need("player-time", 20.0); Thread.sleep(2500); Phone.tap("Pause"); Phone.tap("Shrink player")
             // The photo reader is a library that would report its use if it could.
             tab("Search"); Phone.tap("Scan a book"); allowCamera(); Phone.find("Cover", 4.0)?.let { Phone.tap("Cover"); Thread.sleep(1500); Phone.tap("shutter"); Thread.sleep(6000) }; Phone.tap("Close")
-            tab("You"); Phone.reach("Book requests"); Phone.tap("Book requests"); Phone.tap("Title"); Phone.type("Dracula"); Phone.enter(); Thread.sleep(6000)
+            // The server asks the catalogues, and hands on their covers. The phone asks nobody but the server.
+            if (Server.versions) { tab("Downloads"); Phone.fill("Find a book or audiobook", "The Salt Road"); Phone.enter(); for (kind in listOf("Audiobook", "Ebook")) { Phone.tap(kind); Phone.gone("Asking the catalogues", 30.0); Thread.sleep(3000) } }
+            else { tab("You"); Phone.reach("Book requests"); Phone.tap("Book requests"); Phone.tap("Title"); Phone.type("Dracula"); Phone.enter(); Thread.sleep(6000) }
             val four = root("iptables -nvxL TESTAPP").lines().filter { "RETURN" in it }.map { it.trim().split(Regex("\\s+"))[0].toLong() }; val six = root("ip6tables -nvxL TESTAPP").lines().filter { "RETURN" in it }.map { it.trim().split(Regex("\\s+"))[0].toLong() }
             check(four.size == 3 && four[0] > 20) { "The firewall did not count: $four" }
             check(four[2] == 0L && six[1] == 0L) { "${four[2] + six[1]} packets went to somewhere other than $host" }

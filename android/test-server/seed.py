@@ -75,6 +75,8 @@ if not (api("GET", "/tts/admin/providers", ok=(403, 404)) or []):
     setup("POST", "/admin/download-clients", {"name": "qBittorrent", "adapterType": "qbittorrent", "baseUrl": "http://fakes:8883", "username": "a", "password": "b", "allowPrivateAddress": True, "category": "books", "pathMappings": [{"remotePath": "/downloads", "localPath": "/downloads"}]})
     mail = setup("POST", "/email/providers", {"name": "Lab mail", "host": "fakes", "port": 8884, "fromAddress": "books@example.test", "fromName": "Books", "auth": False, "startTls": False, "ssl": False, "tlsRejectUnauthorized": False})
     if mail: setup("PATCH", f"/email/providers/{mail['id']}/default", {}); setup("POST", "/email/recipients", {"name": "My e-reader", "email": "reader@example.test"})
+# Where books go that somebody asked for, so that nobody has to choose a library first.
+setup("PUT", "/admin/book-request-automation", {"destinations": {kind: {"libraryId": main["id"]} for kind in ("ebook", "audiobook")}})
 
 token = api("POST", "/auth/login", {"username": "reader", "password": "Lab-reader1", "clientKind": "native", "deviceLabel": "seed"})["accessToken"]
 keys["reader"] = raw(key(f"reader {stamp}"))

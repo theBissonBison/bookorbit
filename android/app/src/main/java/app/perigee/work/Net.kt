@@ -1,6 +1,5 @@
 package app.perigee.work
 
-import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,7 +7,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
@@ -16,7 +14,6 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import app.perigee.App
@@ -66,6 +63,7 @@ object Notes {
     const val DONE = "done"
     const val PLAYBACK = "playback"
     const val REQUESTS = "requests"
+    const val OFFERS = "offers"
 
     fun channels(context: Context) = context.getSystemService(NotificationManager::class.java).createNotificationChannels(
         listOf(
@@ -73,6 +71,7 @@ object Notes {
             NotificationChannel(DONE, "Finished uploads", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(PLAYBACK, "Listening", NotificationManager.IMPORTANCE_LOW).apply { description = "Controls while a book plays"; setShowBadge(false) },
             NotificationChannel(REQUESTS, "Book requests", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "When a book you asked for is ready" },
+            NotificationChannel(OFFERS, "Downloads to confirm", NotificationManager.IMPORTANCE_HIGH).apply { description = "Asks whether a download is the version you want"; enableVibration(true) },
         ),
     )
 
@@ -85,7 +84,8 @@ object Notes {
         .setContentIntent(open(context, target)).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .addAction(0, "Cancel", PendingIntent.getBroadcast(context, cancel.hashCode(), Intent(context, CancelReceiver::class.java).setAction(cancel), PendingIntent.FLAG_IMMUTABLE)).build()
 
-    fun allowed(context: Context): Boolean = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    /** By the permission of Android 13 and later, and by the switch in the system's settings. */
+    fun allowed(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
     @Suppress("MissingPermission")
     fun show(context: Context, id: Int, channel: String, title: String, text: String, target: String) {
@@ -106,6 +106,7 @@ class CancelReceiver : BroadcastReceiver() {
 
 /** Android refuses a foreground notice when the app was started in the background. The work itself still runs. */
 suspend fun CoroutineWorker.tryForeground(id: Int, note: Notification) {
-    runCatching { setForeground(ForegroundInfo(id, note, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)) }
+    runCatching { setForeground(foreground(id, note)) }
 }
+fun foreground(id: Int, note: Notification) = ForegroundInfo(id, note, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
 

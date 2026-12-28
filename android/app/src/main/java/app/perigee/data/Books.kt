@@ -28,6 +28,7 @@ import app.perigee.core.o
 import app.perigee.core.objects
 import app.perigee.net.Api
 import app.perigee.net.Server
+import app.perigee.net.Session
 import app.perigee.sync.Outbox
 import app.perigee.sync.PlaybackSync
 
@@ -42,7 +43,8 @@ object Covers {
     fun remote(url: String?): String? = when {
         url.isNullOrBlank() -> null
         url.startsWith("/api/") -> "https://${Server.HOST}$url"
-        else -> Api.url("/books/cover/proxy", "url" to url)
+        // The older way is only open to people who may edit books.
+        else -> Api.url(if (Session.has("edition-requests") && Session.can("book_request_access")) "/edition-requests/cover" else "/books/cover/proxy", "url" to url)
     }
 }
 
