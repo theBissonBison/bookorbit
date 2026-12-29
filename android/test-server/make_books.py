@@ -148,4 +148,6 @@ REL = OUT.parent / "releases"; REL.mkdir(parents=True, exist_ok=True)
 epub(REL / "Mara Ellison - The Salt Road.epub", "The Salt Road", "Mara Ellison", story(4, 5), art("sr.jpg", "The Salt Road", "Mara Ellison", (200, 160, 60), (60, 40, 30)), isbn="9781861972712")
 epub(REL / "Iris Kovac - Paper Harbour.epub", "Paper Harbour", "Iris Kovac", story(3, 5), art("ph.jpg", "Paper Harbour", "Iris Kovac", (70, 130, 120), (20, 50, 50)))
 m4b(REL / "Mara Ellison - The Salt Road.m4b", "The Salt Road", "Mara Ellison", "Jonah Reed", [(f"Chapter {i}", " ".join(paragraphs(1))) for i in range(1, 4)], art("srs.jpg", "The Salt Road", "Mara Ellison", (200, 160, 60), (60, 40, 30), size=(1000, 1000)))
+# Its name stands on a spine in the photo of ScannerTest. Only the name is that of the novel.
+epub(LIB / "Bram Stoker/Dracula/Dracula.epub", "Dracula", "Bram Stoker", story(4), art("dr.jpg", "Dracula", "Bram Stoker", (70, 10, 20), (20, 10, 20)))
 print("made", sum(1 for _ in LIB.rglob("*.*")), "files")

@@ -23,8 +23,10 @@ class WishesTest : Base() {
         val button = p.getPixel((s.x * .12).toInt(), b.centerY()); val beside = p.getPixel(6, b.centerY()); check(light(button) < light(beside) - 6) { "The button ${Integer.toHexString(button)} is not darker than the sky ${Integer.toHexString(beside)}" }
     }
     @Test fun b_allCoversAreOfOneHeight() {
-        allBooks(); Phone.tap("Audiobooks"); Thread.sleep(2500); val wide = Phone.need("Winter Signals"); val slim = Phone.need("The Lighthouse Atlas")
-        check(abs(wide.box.top - slim.box.top) < 4 || Phone.nodes().filter { it.text in listOf("Winter Signals", "The Lighthouse Atlas", "The Sleeper Car", "Night Trains") }.map { it.box.top }.distinct().size <= 2) { "Titles stand at ${wide.box.top} and ${slim.box.top}" }; Phone.tap("Audiobooks"); Thread.sleep(800)
+        allBooks(); Phone.tap("Audiobooks"); Thread.sleep(2500); Phone.need("The Lighthouse Atlas")
+        // Wide and slim covers stand side by side. Were one taller, the title below it would stand lower than its neighbour's.
+        val names = listOf("Winter Signals", "The Quiet Harbour", "A Year at Sea", "The Lighthouse Atlas", "Night Trains", "The Sleeper Car", "Cold Causeway"); val (left, right) = Phone.nodes().filter { it.text in names }.groupBy { it.text }.values.map { l -> l.maxBy { it.box.top }.box }.sortedBy { it.top }.partition { it.left < Phone.size().x * .4 }
+        val rows = left.zip(right); check(rows.size >= 2 && rows.all { (a, b) -> abs(a.top - b.top) < 4 }) { "Titles stand at ${rows.map { (a, b) -> a.top to b.top }}" }; Phone.tap("Audiobooks"); Thread.sleep(800)
     }
     @Test fun c_theTabsStay() { allBooks(); repeat(3) { Phone.down() }; val s = Phone.size(); for (t in listOf("Home", "Library", "Search", "Requests", "You")) check(Phone.nodes().any { it.text == t && it.box.centerY() > s.y * .85 }) { "$t is gone while scrolling" } }
     @Test fun d_homeIsAlwaysHome() { fresh(); val s = Phone.size(); Phone.tapAt(s.x / 2, (s.y * .28).toInt()); Phone.need("book-title", 15.0); tab("Library"); Thread.sleep(700); tab("Home"); Phone.need("Home screen settings", 5.0); check(!Phone.has("book-title")) { "Home still shows the book" } }
@@ -60,7 +62,7 @@ class WishesTest : Base() {
     private fun tabAtSide(name: String) { val n = Phone.nodes().first { it.text == name && it.box.centerX() < Phone.size().x * .25 }; Phone.tapAt(n.box.centerX(), n.box.centerY()) }
     @Test fun j_whatIsOnThisPhone() {
         openPage("Harbour Lights"); if (!Phone.has("Downloaded")) { Phone.tap("Download"); Phone.need("Downloaded", 40.0) }; tab("You"); tab("You"); Phone.need("Downloads"); check(Phone.nodes().any { Regex("\\d+ books? · .+").matches(it.text) }) { "You does not say what is on this phone: ${Phone.names()}" }
-        allBooks(); Phone.need("Coast Survey"); Phone.online(false); try { Phone.tap("On this phone"); Phone.need("Harbour Lights", 8.0); check(!Phone.has("Coast Survey")) { "It shows a book that is not here" }; noTrouble() } finally { Phone.online(true); Phone.tap("On this phone") }
+        allBooks(); Thread.sleep(1500); val other = listOf("Coast Survey", "Heron Road", "Opal Road", "Violet Road", "Dune Winter", "Zephyr Road").firstOrNull { Phone.has(it) } ?: error("No book that was never opened: ${Phone.names()}"); Phone.online(false); try { Phone.tap("On this phone"); Phone.need("Harbour Lights", 8.0); check(!Phone.has(other)) { "It shows a book that is not here" }; noTrouble() } finally { Phone.online(true); Phone.tap("On this phone") }
     }
     @Test fun k_noGoalsAnywhere() {
         fresh()

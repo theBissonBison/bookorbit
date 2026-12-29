@@ -16,7 +16,7 @@ class VersionsTest : Base() {
     private fun heard(name: String): Double = runCatching { Server.get("/audiobooks/${Server.id(name)}/playback-state").optDouble("percentage", 0.0) }.getOrDefault(0.0)
     /** As if nobody had ever linked, chosen or heard any of them, on a phone that never saw them. */
     private fun anew(link: Boolean) {
-        Phone.stop(); for (i in ids()) Server.call("DELETE", "/books/$i/link"); all.forEach(Server::reset)
+        Phone.stop(); for (i in ids()) Server.call("DELETE", "/books/$i/link"); all.forEach(Server::reset); check(linked(jonah).isEmpty()) { "The server still links them" }
         if (link) Server.send("POST", "/books/links", JSONObject().put("bookIds", org.json.JSONArray(ids()))); Phone.open(clear = true); home()
     }
     private fun together() = eventually("The three recordings becoming one book on the server", 90) { linked(jonah).size == 2 }
@@ -26,7 +26,7 @@ class VersionsTest : Base() {
     private fun quiet() { Phone.find("Pause", 3.0)?.let { Phone.tap("Pause") }; Phone.tap("Shrink player"); Thread.sleep(600) }
 
     @Test fun a_threeRecordingsBecomeOneBook() {
-        anew(link = false); check(linked(jonah).isEmpty()); together(); check(linked(selma).size == 2 && linked(cast).size == 2)
+        anew(link = false); together(); check(linked(selma).size == 2 && linked(cast).size == 2)
         eventually("One entry in the library", 40) { allBooks(); Phone.tap("Audiobooks"); Thread.sleep(2000); Phone.nodes().filter { it.text.startsWith(title) }.let { l -> l.isNotEmpty() && l.all { it.text == title } && l.size <= 2 } }; Phone.save("versions-library")
     }
     @Test fun b_itAsksOnceAndRemembers() {

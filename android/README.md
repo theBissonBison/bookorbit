@@ -257,6 +257,8 @@ adb install -r e2e/build/outputs/apk/debug/e2e-debug.apk
 adb shell am instrument -w -e key bok_... -e readKey bok_... app.perigee.e2e/androidx.test.runner.AndroidJUnitRunner
 ```
 
+`FormatsTest` also wants a cb7 and a djvu, which `more_formats.sh` makes, and an azw3 of your own.
+
 The keys are in `test-server/keys.json`, as `full` and `read`. An emulator reaches the test server at `http://10.0.2.2:3900`. Give another
 address with `-e server`, test the release build with `-e app app.perigee.reader`, and run one group with `-e class app.perigee.e2e.ReadTest`.
 
