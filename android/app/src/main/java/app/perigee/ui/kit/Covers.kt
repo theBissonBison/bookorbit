@@ -240,7 +240,7 @@ private fun BoxScope.Badges(book: Book, picking: Boolean) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             if (!picking && (audio || format != null)) Badge { if (audio) Ic(Lu.Headphones, "Audiobook", Color.White, 12.dp); if (format != null) Text(format.uppercase(), style = style, color = Color.White) }
-            if (no != null) Badge { Text(no, style = style, color = Color.White) } else if (book.editions > 1) Badge { Ic(Lu.Layers2, "Editions", Color.White, 11.dp); Text("${book.editions}", style = style, color = Color.White) }
+            if (no != null) Badge { Text(no, style = style, color = Color.White) } else if (book.editions > 1) Badge { Ic(Lu.Layers2, "Versions", Color.White, 11.dp); Text("${book.editions}", style = style, color = Color.White) }
         }
     }
     if (Prefs.badgeProgress.now() && book.started) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((book.progress!! / 100).toFloat().coerceIn(.02f, 1f)).height(3.dp).background(pal.accent))

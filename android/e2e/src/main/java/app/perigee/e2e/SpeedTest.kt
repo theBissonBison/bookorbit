@@ -32,7 +32,7 @@ class SpeedTest {
         val from = SystemClock.uptimeMillis()
         val said = Phone.shell("am start -W -n ${Phone.app}/app.perigee.MainActivity")
         Regex("TotalTime: (\\d+)").find(said)?.let { note(line, "$what, first picture", it.groupValues[1].toLong()) }
-        try { until("Home with books", if (line == "dead") 20 else 60) { Phone.nodes().let { l -> l.any { "% complete" in it.text } && l.any { it.text == "Downloads" } } }; note(line, "$what, books on Home", SystemClock.uptimeMillis() - from) } catch (e: IllegalStateException) { if (line != "dead") throw e; note(line, "$what, books on Home (99999: not at all)", 99999) }
+        try { until("Home with books", if (line == "dead") 20 else 60) { Phone.nodes().let { l -> l.any { "% complete" in it.text } && l.any { it.text == "Requests" } } }; note(line, "$what, books on Home", SystemClock.uptimeMillis() - from) } catch (e: IllegalStateException) { if (line != "dead") throw e; note(line, "$what, books on Home (99999: not at all)", 99999) }
     }
     private fun leave() { repeat(4) { if (Phone.has("Close book") || Phone.has("Shrink player") || Phone.exactly("Back")) { Phone.back(); Thread.sleep(500) } } }
     private fun heard(title: String, share: Double) {

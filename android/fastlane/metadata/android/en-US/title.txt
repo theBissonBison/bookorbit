@@ -1,1 +1,1 @@
-Perigee: self-hosted books
+Books: self-hosted library

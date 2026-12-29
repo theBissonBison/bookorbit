@@ -81,7 +81,7 @@ private fun YearReview(year: Int, l: Loader<J>) {
     Box(Modifier.fillMaxSize().background(s.ground)) {
         Box(Modifier.fillMaxSize().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }.background(s.ground).pointerInput(slides) { awaitEachGesture { val down = awaitFirstDown(); hold = true; val t = System.currentTimeMillis(); val up = waitForUpOrCancellation(); hold = false; if (up != null && System.currentTimeMillis() - t < 350) to(if (down.position.x < size.width * .33f) at - 1 else at + 1) } }) {
             AnimatedContent(at, label = "slide") { i -> Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(28.dp, 90.dp, 28.dp, 96.dp), Arrangement.Center, Alignment.CenterHorizontally) { Text(slides[i].title, style = T.rowBold, color = s.pop, textAlign = TextAlign.Center); Spacer(Modifier.height(18.dp)); slides[i].body(s) } }
-            Text("Perigee · $year", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 34.dp), style = T.tiny, color = s.ink.copy(alpha = .6f))
+            Text("Books · $year", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 34.dp), style = T.tiny, color = s.ink.copy(alpha = .6f))
         }
         Column(Modifier.statusBarsPadding().padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { slides.indices.forEach { i -> Box(Modifier.weight(1f).height(3.dp).clip(Pill).background(s.ink.copy(alpha = .25f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(if (i < at) 1f else if (i == at) time.value else 0f).background(s.ink)) } } }

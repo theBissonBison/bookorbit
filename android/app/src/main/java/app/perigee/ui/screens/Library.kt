@@ -182,7 +182,7 @@ private fun stored(shelf: Shelf, field: String?, dir: String?): List<Book> {
         "author" -> found.sortedBy { it.book.author.lowercase() }; "series" -> found.sortedBy { (it.book.series ?: "\uffff").lowercase() }; "rating" -> found.sortedBy { it.book.rating ?: 0.0 }; "readProgress" -> found.sortedBy { it.book.progress ?: 0.0 }
         "lastReadAt" -> found.sortedBy { it.opened ?: 0 }; "addedAt" -> found.sortedBy { it.book.raw.s("addedAt").orEmpty() }; "publishedYear" -> found.sortedBy { it.book.raw.i("publishedYear") ?: 0 }; else -> found.sortedBy { it.book.title.lowercase() }
     }
-    return (if (dir == "desc") sorted.asReversed() else sorted).map { it.book }
+    return (if (dir == "desc") sorted.asReversed() else sorted).map { it.book }.let { app.perigee.data.Versions.tidy(it, here = true) }
 }
 
 /** A page of what the Library shows when it opens. */

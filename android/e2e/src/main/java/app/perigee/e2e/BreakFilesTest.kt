@@ -9,7 +9,7 @@ import org.junit.runners.MethodSorters
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class BreakFilesTest : Harm() {
     /** Forgets kept copies, so that the damaged one is fetched. */
-    private fun forget() { Phone.stop(); Phone.shell("run-as ${Phone.app} rm -rf cache/reading cache/image_cache cache/narration"); Phone.open(); Phone.need("Downloads", 40.0) }
+    private fun forget() { Phone.stop(); Phone.shell("run-as ${Phone.app} rm -rf cache/reading cache/image_cache cache/narration"); Phone.open(); Phone.need("Requests", 40.0) }
     private fun open(title: String, file: String, listen: Boolean = false) {
         Server.reset(title); forget(); Base.openPage(title); chaos("file", "file" to "$damaged/$file")
         survives(file) {
@@ -17,7 +17,7 @@ class BreakFilesTest : Harm() {
             val s = Phone.size(); repeat(4) { Phone.tapAt((s.x * .93).toInt(), s.y / 2); Thread.sleep(450) }; Phone.tapAt(s.x / 2, (s.y * .46).toInt()); Thread.sleep(500); soft("Reading options", .3); Thread.sleep(300)
         }
         // Whatever it shows, there is a way out.
-        eventually("Leaving $file", 45) { if (Phone.has("Downloads") && !Phone.has("Close book")) true else { soft("Close options", .1); soft("Close book", .2) || soft("Shrink player", .1) || run { Phone.back(); true }; Thread.sleep(900); false } }
+        eventually("Leaving $file", 45) { if (Phone.has("Requests") && !Phone.has("Close book")) true else { soft("Close options", .1); soft("Close book", .2) || soft("Shrink player", .1) || run { Phone.back(); true }; Thread.sleep(900); false } }
         crash()?.let { throw AssertionError("$file crashed the app:\n$it") }; chaos("pass")
         // The book itself is fine, so it opens again without help once the good file can be had.
         if (!listen) { Base.openPage(title); (Phone.find("Continue reading", .6) ?: Phone.need("Read")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; eventually("$title opening after $file was replaced by the real one", 40) { soft("Try again", .2); Phone.nodes().any { Regex("Page \\d+ of \\d+").matches(it.text) } } }
@@ -55,7 +55,7 @@ class BreakFilesTest : Harm() {
                 Phone.need("Upload", 25.0); Thread.sleep(2500); Phone.down(); Phone.up()
             }
             // The swipe down may have closed the list already.
-            soft("Close", 1.0); Phone.need("Downloads", 10.0)
+            soft("Close", 1.0); Phone.need("Requests", 10.0)
         } finally { made.forEach { files.delete(it, null, null) } }
     }
     /** The saved copy of a book is damaged or gone behind the app's back. */
@@ -64,7 +64,7 @@ class BreakFilesTest : Harm() {
         for (harm in listOf("head -c 900 /dev/urandom > \$f", ": > \$f", "rm \$f")) {
             // The copy before this one was spoiled as well, and is fetched again beside the reading.
             eventually("A whole copy", 40) { Phone.inside("find files -name '*.epub' -size +1k").endsWith(".epub") }
-            Phone.spoil("files -name '*.epub'", harm); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); Base.openPage(book)
+            Phone.spoil("files -name '*.epub'", harm); Phone.stop(); Phone.open(); Phone.need("Requests", 30.0); Base.openPage(book)
             survives("A stored file after '$harm'") { (Phone.find("Continue reading", .6) ?: Phone.need("Read")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }; Thread.sleep(4000) }
             eventually("Reading $book although its stored copy was spoiled by '$harm'", 40) { soft("Try again", .2); Phone.nodes().any { Regex("Page \\d+ of \\d+").matches(it.text) } }
         }
@@ -75,11 +75,11 @@ class BreakFilesTest : Harm() {
         Server.reset(book); Base.openPage(book); if (!Phone.has("Downloaded")) { Phone.tap("Download"); soft("Download now", 2.5) }; Phone.need("Downloaded", 40.0)
         fun again(harm: String) { eventually("A whole copy before '$harm'", 60) { "ftyp" in Phone.inside(whole) }; Phone.spoil("files -name '*.m4b'", harm); Phone.stop(); Server.reset(book) }
         for (harm in listOf(noise, ": > \$f", "head -c 90000 \$f > \$f.x; mv \$f.x \$f", "rm \$f")) {
-            again(harm); Phone.open(); Phone.need("Downloads", 30.0); Base.openPage(book); Base.sound(); eventually("Sound of $book although its stored copy was spoiled by '$harm'", 25) { ReadyTest.playing() }; Phone.shell("input keyevent 127"); Phone.tap("Shrink player"); Thread.sleep(1500)
+            again(harm); Phone.open(); Phone.need("Requests", 30.0); Base.openPage(book); Base.sound(); eventually("Sound of $book although its stored copy was spoiled by '$harm'", 25) { ReadyTest.playing() }; Phone.shell("input keyevent 127"); Phone.tap("Shrink player"); Thread.sleep(1500)
         }
         // Without a connection there is nothing to compare it with. The app says what is wrong and mends it later.
-        again(noise); Phone.open(); Phone.need("Downloads", 30.0); Phone.online(false)
+        again(noise); Phone.open(); Phone.need("Requests", 30.0); Phone.online(false)
         try { Base.openPage(book); Base.sound(); Phone.need("The download of this book is damaged", 20.0) } finally { Phone.online(true) }
-        Phone.tap("Shrink player"); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); Base.openPage(book); Base.sound(); eventually("Sound once there is a connection", 25) { ReadyTest.playing() }; eventually("A whole copy in the end", 60) { "ftyp" in Phone.inside(whole) }; Phone.shell("input keyevent 127")
+        Phone.tap("Shrink player"); Phone.stop(); Phone.open(); Phone.need("Requests", 30.0); Base.openPage(book); Base.sound(); eventually("Sound once there is a connection", 25) { ReadyTest.playing() }; eventually("A whole copy in the end", 60) { "ftyp" in Phone.inside(whole) }; Phone.shell("input keyevent 127")
     }
 }

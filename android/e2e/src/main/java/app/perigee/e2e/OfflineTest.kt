@@ -16,8 +16,8 @@ class OfflineTest : Base() {
         Phone.need("Downloaded", 40.0)
     }
     @Test fun b_readingWithoutAConnectionAndSyncingLater() {
-        Server.reset(book); Phone.stop(); Phone.open(); home(); tab("Downloads"); Phone.reach(book); Phone.online(false); Phone.stop(); Phone.open(); Phone.need("Downloads", 20.0)
-        tab("Downloads"); Phone.need("Offline", 15.0); Phone.reach(book); Phone.tap(book); Phone.find("Close book", 3.0) ?: run { Phone.find("Continue reading", 1.0)?.let { Phone.tap("Continue reading") } ?: Phone.tap("Read") }; Phone.need("Close book", 20.0); Thread.sleep(2500); hide(); repeat(2) { forward(); Thread.sleep(700) }; show(); Phone.tap("Close book")
+        Server.reset(book); Phone.stop(); Phone.open(); home(); downloads(); Phone.reach(book); Phone.online(false); Phone.stop(); Phone.open(); Phone.need("Requests", 20.0)
+        downloads(); Phone.need("Offline", 15.0); Phone.reach(book); Phone.tap(book); Phone.find("Close book", 3.0) ?: run { Phone.find("Continue reading", 1.0)?.let { Phone.tap("Continue reading") } ?: Phone.tap("Read") }; Phone.need("Close book", 20.0); Thread.sleep(2500); hide(); repeat(2) { forward(); Thread.sleep(700) }; show(); Phone.tap("Close book")
         Phone.online(true); eventually("The place on the server", 40) { Server.percent(book) > 1.0 }
     }
     @Test fun c_changesMadeOfflineArrive() {
@@ -29,7 +29,7 @@ class OfflineTest : Base() {
     @Test fun d_pagesSeenBeforeStayReadable() { tab("Library"); Thread.sleep(1500); Phone.online(false); Phone.stop(); Phone.open(); Phone.need("Library", 20.0); Phone.need("Offline", 20.0); tab("Library"); Thread.sleep(1500); check(Phone.nodes().count { it.text.isNotEmpty() } > 12) { "The library is empty offline" } }
     /** Other books may be here too, because those that are opened are kept. */
     @Test fun e_removing() {
-        openPage(book); removeDownload(); tab("Downloads"); Thread.sleep(1200); noTrouble()
+        openPage(book); removeDownload(); downloads(); Thread.sleep(1200); noTrouble()
         openPage(book); Thread.sleep(700); check(Phone.exactly("Download") && !Phone.exactly("Downloaded")) { "It is still on the phone" }
         read(book); Thread.sleep(5000); show(); Phone.tap("Close book"); Phone.need("book-title"); Thread.sleep(700); check(!Phone.exactly("Downloaded")) { "It came back by itself" }
     }

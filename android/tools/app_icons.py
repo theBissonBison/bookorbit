@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Draws the app's launcher icons: an open book with a moon at the closest point of its orbit. Seven glossy sets and nine matte ones.
+"""Draws the app's launcher icons: an open book with a moon at the closest point of its orbit. Eight glossy sets and nine matte ones.
 
 Usage: app_icons.py <res folder>
 """
 import os, sys
 RES = sys.argv[1]
 SETS = {  # background from, to; pages; orbit; moon
-    "blue": ("#1B3FA8", "#0A1440", "#F4F8FF", "#7FB4FF", "#FFE7A8"), "gilded": ("#2A2110", "#0B0905", "#F3DCA0", "#E6C275", "#FFF3CE"),
+    "blue": ("#1B3FA8", "#0A1440", "#F4F8FF", "#7FB4FF", "#FFE7A8"), "nord": ("#4C566A", "#2E3440", "#ECEFF4", "#88C0D0", "#EBCB8B"), "gilded": ("#2A2110", "#0B0905", "#F3DCA0", "#E6C275", "#FFF3CE"),
     "aurora": ("#13506B", "#2B1B5A", "#EAFBF6", "#7BE0C3", "#F7B7E8"), "eclipse": ("#1C1C22", "#000000", "#D7D9E0", "#8A8E9C", "#FFB35C"),
     "rose": ("#A33A6B", "#3A1038", "#FFF1F5", "#FFB3CF", "#FFE3C2"), "emerald": ("#12734F", "#06281D", "#F0FFF7", "#7FE3B0", "#FFE9A6"), "silver": ("#8C97A6", "#3B4350", "#FFFFFF", "#E2E8F0", "#FFFFFF"),
 }
@@ -54,7 +54,7 @@ line = 'android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLine
 write("drawable/ic_note.xml", n("M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z", line))
 write("drawable/ic_play.xml", n("M8 5v14l11-7z", 'android:fillColor="#FFFFFF"')); write("drawable/ic_pause.xml", n("M7 5h3.5v14H7zM13.5 5H17v14h-3.5z", 'android:fillColor="#FFFFFF"'))
 write("drawable/ic_back.xml", n("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5", line)); write("drawable/ic_forward.xml", n("M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5", line))
-write("drawable/ic_search.xml", n("M21 21l-4.34-4.34M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", line)); write("drawable/ic_download.xml", n("M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5", line)); write("drawable/ic_headphones.xml", n("M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3", line)); write("drawable/ic_scan.xml", n("M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10M12 7v10M17 7v10", line))
-for i in ("play", "back", "search", "download", "headphones", "scan", "note"):
+write("drawable/ic_search.xml", n("M21 21l-4.34-4.34M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", line)); write("drawable/ic_drive.xml", n("M22 12H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.450-6.890A2 2 0 0 0 16.760 4H7.240a2 2 0 0 0-1.790 1.110zM6 16h.01M10 16h.01", line)); write("drawable/ic_headphones.xml", n("M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3", line)); write("drawable/ic_scan.xml", n("M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10M12 7v10M17 7v10", line))
+for i in ("play", "back", "search", "drive", "headphones", "scan", "note"):
     src = open(f"{RES}/drawable/ic_{i}.xml").read().replace("#FFFFFF", "#1B3FA8"); write(f"drawable/shortcut_{i}.xml", src)
 print("icons written")

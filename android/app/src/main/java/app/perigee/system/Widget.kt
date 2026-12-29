@@ -74,7 +74,7 @@ class Widget : AppWidgetProvider() {
             }
         }
 
-        private suspend fun current(): Book? = Api.query("/dashboard/scrollers/batch", app.perigee.core.jo("items" to listOf("continue-reading", "continue-listening").map { app.perigee.core.jo("id" to it, "type" to it, "limit" to 1) })).a("items").flatMap { it.a("books") }.firstOrNull()?.let(Book::of)
+        private suspend fun current(): Book? = Api.query("/dashboard/scrollers/batch", app.perigee.core.jo("items" to listOf("continue-reading", "continue-listening").map { app.perigee.core.jo("id" to it, "type" to it, "limit" to 1) })).a("items").flatMap { it.a("books") }.map(Book::of).let(app.perigee.data.Versions::tidy).firstOrNull()
     }
 }
 
@@ -87,7 +87,7 @@ object Shortcuts {
         runCatching {
             ShortcutManagerCompat.setDynamicShortcuts(
                 context,
-                listOf(one(context, "continue", "Continue", R.drawable.shortcut_play, "continue"), one(context, "search", "Search", R.drawable.shortcut_search, "search"), one(context, "scan", "Scan a book", R.drawable.shortcut_scan, "scan"), one(context, "downloads", "Downloads", R.drawable.shortcut_download, "downloads")),
+                listOf(one(context, "continue", "Continue", R.drawable.shortcut_play, "continue"), one(context, "search", "Search", R.drawable.shortcut_search, "search"), one(context, "scan", "Scan a book", R.drawable.shortcut_scan, "scan"), one(context, "downloads", "Downloads", R.drawable.shortcut_drive, "downloads")),
             )
         }
     }

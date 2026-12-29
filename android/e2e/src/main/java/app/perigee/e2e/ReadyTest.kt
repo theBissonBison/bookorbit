@@ -41,7 +41,7 @@ class ReadyTest : Harm() {
     }
     @Test fun f_switchedOff() {
         corner(4); Phone.tap("Settings"); Phone.reach("Prepare books"); Phone.tap("Prepare books"); Phone.reach("Clear prepared books"); Phone.tap("Clear prepared books"); Thread.sleep(1500); started(book, 40.0)
-        chaos("pass"); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); Thread.sleep(12_000); val files = seen().filter { it.endsWith("/serve") || "/assets/" in it }; check(files.isEmpty()) { "Still fetched: $files" }
+        chaos("pass"); Phone.stop(); Phone.open(); Phone.need("Requests", 30.0); Thread.sleep(12_000); val files = seen().filter { it.endsWith("/serve") || "/assets/" in it }; check(files.isEmpty()) { "Still fetched: $files" }
         corner(4); if (!Phone.has("Prepare books")) { soft("Settings"); Phone.reach("Prepare books") }; Phone.tap("Prepare books"); Phone.back()
     }
     @Test fun g_wiktionaryAndWikipedia() {
@@ -78,6 +78,6 @@ class ReadyTest : Harm() {
         fun fromHome(title: String) { corner(0); Thread.sleep(500); Phone.up(); val n = eventually("$title on Home", 20) { Phone.nodes().firstOrNull { it.label == title && it.box.centerY() in (Phone.size().y / 2)..(Phone.size().y * .84).toInt() } ?: run { Phone.down(.2); null } }; Phone.tapAt(n.box.centerX(), n.box.centerY()); Phone.need("book-title", 20.0) }
         fun open(title: String) { Base.openPage(title); tapRead() }
         fun playing() = Phone.shell("dumpsys media_session").substringAfter(Phone.app, "").contains(Regex("state=PLAYING|state=3"))
-        fun signIn() { Phone.open(clear = true); Phone.need("Server address", 40.0); Base.typeIn(address, Server.key); Phone.need("Downloads", 30.0); ready = true }
+        fun signIn() { Phone.open(clear = true); Phone.need("Server address", 40.0); Base.typeIn(address, Server.key); Phone.need("Requests", 30.0); ready = true }
     }
 }

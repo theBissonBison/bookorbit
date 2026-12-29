@@ -20,6 +20,7 @@ import app.perigee.data.Books
 import app.perigee.data.Covers
 import app.perigee.data.Kind
 import app.perigee.data.Marks
+import app.perigee.data.Versions
 import app.perigee.net.Api
 import app.perigee.net.FromCache
 import app.perigee.net.Offline
@@ -93,11 +94,11 @@ object Ahead {
         if (toRead.drop(1).any { it.primary?.kind == Kind.Ebook }) page()
         toHear.forEachIndexed { i, b -> hearing(b.id, if (i == 0) 20 * MINUTE else 5 * MINUTE) }
         step { libraryFirst().let { covers(it, 60) } }
-        // The car's list. Whoever drives off may have no connection by the time it is asked for.
-        if (System.currentTimeMillis() - carAt > HOUR) step { Shelf.everything(); carAt = System.currentTimeMillis() }
+        // The car's list, and which books are versions of one another. Whoever drives off may have no connection by the time it is asked for.
+        if (System.currentTimeMillis() - carAt > HOUR) step { Versions.sync(); carAt = System.currentTimeMillis() }
         for (b in home.rows.values.flatMap { it.take(6) }.distinctBy { it.id }.filter { it.id > 0 && it.id !in first }.take(if (plenty()) 30 else 8)) step { if ((Api.age("/books/${b.id}") ?: Long.MAX_VALUE) > DAY) Books.detail(b.id) }
         for (path in listOf("/libraries", "/collections", "/smart-scopes")) step { fresh(path) }
-        if (Session.can("notification_access")) step { fresh("/notifications/unread-count") }
+        if (Session.can("notification_access")) step { fresh("/notifications", "limit" to 50) }
         withContext(Dispatchers.IO) { Looks.save() }
         toHear.forEachIndexed { i, b -> if (plenty()) hearing(b.id, if (i == 0) 3 * HOUR else HOUR) }
         // Once a day is enough for these.

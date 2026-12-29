@@ -16,25 +16,25 @@ class BreakReadyTest : Harm() {
 
     @Test fun a_killedWhileGettingReady() {
         begun(); ready = false; ReadyTest.signIn(); chaos("far", "seconds" to .05, "rate" to 400_000)
-        for (ms in listOf(900L, 1500, 2200, 3000, 4200, 6000)) { Phone.stop(); Phone.open(); Thread.sleep(ms) }; Phone.stop(); chaos("pass"); Phone.open(); Phone.need("Downloads", 30.0); all()
+        for (ms in listOf(900L, 1500, 2200, 3000, 4200, 6000)) { Phone.stop(); Phone.open(); Thread.sleep(ms) }; Phone.stop(); chaos("pass"); Phone.open(); Phone.need("Requests", 30.0); all()
     }
     @Test fun b_whatWasKeptWentBad() {
         begun(); Thread.sleep(9000)
         for ((name, harm) in listOf("noise of the same length" to "n=\$(stat -c %s \$f); head -c \$n /dev/urandom > \$f", "half of it" to "n=\$(stat -c %s \$f); truncate -s \$((n/2)) \$f", "nothing in it" to ": > \$f", "no file" to "rm \$f")) {
-            Phone.stop(); Phone.spoil("cache/reading cache/pages cache/sound ! -name '*.uid'", harm); Phone.open(); Phone.need("Downloads", 30.0); survives("What was kept, now $name") { all() }
+            Phone.stop(); Phone.spoil("cache/reading cache/pages cache/sound ! -name '*.uid'", harm); Phone.open(); Phone.need("Requests", 30.0); survives("What was kept, now $name") { all() }
         }
     }
     @Test fun c_emptiedWhileInUse() {
         begun(); Thread.sleep(6000); Base.openPage(sound); Base.sound(); eventually("Sound", 25) { ReadyTest.playing() }
         survives("Everything kept deleted while it plays") { repeat(3) { app("rm -rf cache/sound cache/reading cache/pages cache/covers"); Thread.sleep(1200); Phone.tap("Next chapter"); Thread.sleep(1200) } }
-        Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); all()
+        Phone.stop(); Phone.open(); Phone.need("Requests", 30.0); all()
     }
     @Test fun d_clearedWhileInUse() {
         begun(); Thread.sleep(4000); survives("Clear, again and again") { corner(4); Phone.reach("Settings"); Phone.tap("Settings"); Phone.reach("Clear prepared books"); repeat(6) { Phone.tap("Clear prepared books"); Thread.sleep(250) } }; Phone.back(); all()
     }
     @Test fun e_noRoomToGetReady() {
         begun(); val free = Regex("\\d+").findAll(Phone.shell("df -k /data/local/tmp").lines()[1]).map { it.value.toLong() }.toList().let { it[it.size - 2] }; Phone.shell("fallocate -l ${(free - 2500).coerceAtLeast(1) * 1024} /data/local/tmp/fill")
-        try { Phone.stop(); Phone.open(); Phone.need("Downloads", 40.0); survives("Getting ready on a full phone") { Thread.sleep(7000); tour(true) } } finally { Phone.shell("rm -f /data/local/tmp/fill") }; Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); all()
+        try { Phone.stop(); Phone.open(); Phone.need("Requests", 40.0); survives("Getting ready on a full phone") { Thread.sleep(7000); tour(true) } } finally { Phone.shell("rm -f /data/local/tmp/fill") }; Phone.stop(); Phone.open(); Phone.need("Requests", 30.0); all()
     }
     /** The book is on its way already when somebody opens it. It is not fetched a second time. */
     @Test fun f_openedWhileItArrives() {
@@ -44,7 +44,7 @@ class BreakReadyTest : Harm() {
     }
     /** Whatever the server does while things are being got ready, nobody notices. */
     @Test fun g_badMoodsWhileGettingReady() {
-        begun(); for (mood in listOf("mutate", "garbage", "truncate", "status", "empty")) { ready = false; chaos("pass"); ReadyTest.signIn(); chaos(mood, "code" to 500, "seed" to 5, "rate" to .3); survives("Getting ready from a server in the mood '$mood'") { Thread.sleep(6000); corner(1); Thread.sleep(600); corner(0) }; Phone.stop(); chaos("pass"); Phone.open(); Phone.need("Downloads", 30.0); Thread.sleep(2500) }; all()
+        begun(); for (mood in listOf("mutate", "garbage", "truncate", "status", "empty")) { ready = false; chaos("pass"); ReadyTest.signIn(); chaos(mood, "code" to 500, "seed" to 5, "rate" to .3); survives("Getting ready from a server in the mood '$mood'") { Thread.sleep(6000); corner(1); Thread.sleep(600); corner(0) }; Phone.stop(); chaos("pass"); Phone.open(); Phone.need("Requests", 30.0); Thread.sleep(2500) }; all()
     }
     /** Android's web engine runs beside the app, and Android may end it at any time. The book is one touch away, at the same page. */
     @Test fun h_theWebEngineDies() {

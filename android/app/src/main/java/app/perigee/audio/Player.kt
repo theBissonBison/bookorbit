@@ -53,6 +53,7 @@ import app.perigee.core.with
 import app.perigee.data.Book
 import app.perigee.data.Books
 import app.perigee.data.Marks
+import app.perigee.data.Versions
 import app.perigee.net.Api
 import app.perigee.net.FromCache
 import app.perigee.sync.Outbox
@@ -286,6 +287,8 @@ object Player {
         exo.playWhenReady = false
         asleep = false
         Prefs.lastPlayed.value = jo("id" to id); Prefs.lastHeard.value = id; app.perigee.data.used(b, true)
+        // The version that is heard stands for the book. Getting the last one ready at the start of the app decides nothing.
+        if (!quiet) Versions.choose(id)
         // How long ago it was stopped counts for the smart resume, also when the app was closed since.
         pausedAt = if (at != null || place <= 0) 0 else latest(mine, quick?.getOrNull() ?: before)?.let { instant(it.s("capturedAt")) }?.toEpochMilli() ?: 0
         face.changed()
@@ -309,7 +312,7 @@ object Player {
     /** What the book is made of. */
     private suspend fun look(id: Int): Known = withContext(Dispatchers.Default) {
         val m = Api.obj("/audiobooks/$id/manifest")
-        val b = runCatching { Books.detail(id) }.getOrNull()?.let(Book::of) ?: Book.light(id, m.obj("book").s("title"), m.obj("book").sl("authors"))
+        val b = runCatching { Books.detail(id) }.getOrNull()?.let(Book::of)?.let(Versions::named) ?: Book.light(id, m.obj("book").s("title"), m.obj("book").sl("authors"))
         var start = 0L
         val list = m.a("assets").sortedBy { it.int("sequence") }.map { a -> Asset(a.str("assetId"), a.int("fileId"), start, a.l("durationMs") ?: 0, a.str("format")).also { start += it.length } }
         val total = m.long("totalDurationMs").takeIf { it > 0 } ?: start
@@ -537,7 +540,7 @@ object Player {
     private suspend fun nextInSeries(b: Book): Book? {
         val series = b.seriesId ?: return null
         val n = runCatching { Api.obj("/series/$series/books/${b.id}/next", "formatGroup" to "audio").obj("next") }.getOrNull() ?: return null
-        val id = n.i("bookId") ?: return null
+        val id = n.i("bookId")?.let(Versions::current) ?: return null
         return runCatching { Book.of(Books.detail(id)) }.getOrNull() ?: Book.light(id, n.s("title"))
     }
     fun cancelUpcoming() { coming?.cancel(); coming = null; upcoming = null }

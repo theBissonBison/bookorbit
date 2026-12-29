@@ -5,15 +5,16 @@ import org.junit.Test
 /** Every page that has no test of its own opens with real content and without an error. */
 class PagesTest : Base() {
     private fun more(name: String, expect: String) { tab("You"); Phone.reach(name); Phone.tap(name); Phone.need(expect, 20.0); Thread.sleep(700); noTrouble(); Phone.down(); noTrouble() }
-    @Test fun activity() = more("Activity", "Achievements")
+    @Test fun activity() = more("Activity", "Days read")
     @Test fun history() = more("History", "2026")
     @Test fun notebook() = more("Notebook", "All")
-    @Test fun requests() { more("Book requests", "Find"); repeat(2) { Phone.up() }; Phone.tap("Find"); Phone.need(if (Server.versions) "Find a book or audiobook" else "Title"); noTrouble() }
+    @Test fun requests() { tab("Requests"); Phone.need("Mine", 20.0); Phone.tap("Mine"); Thread.sleep(900); noTrouble(); Phone.tap("Find"); Phone.need(if (Server.versions) "Find a book or audiobook" else "Title"); noTrouble() }
+    @Test fun downloadsPage() { downloads(); noTrouble(); check(Phone.nodes().any { "free" in it.text } || Phone.has("No downloads")) { "Nothing about the phone: ${Phone.names()}" } }
     @Test fun uploads() = more("Uploads", "Choose files")
     @Test fun notifications() { tab("You"); Phone.tap("Notifications"); Thread.sleep(1200); noTrouble() }
     @Test fun account() { tab("You"); Phone.tap("@"); Phone.need("API key"); Phone.need("Full access"); noTrouble() }
     @Test fun settings() {
-        for (page in listOf("Home screen", "Appearance", "Book covers", "Ebook reader", "PDF reader", "Comic reader", "Text to speech", "Photo scans", "Reading help", "Perigee")) {
+        for (page in listOf("Home screen", "Appearance", "Book covers", "Ebook reader", "PDF reader", "Comic reader", "Text to speech", "Photo scans", "Reading help", "About Books")) {
             Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.reach(page); Phone.tap(page); Phone.need("Back"); Thread.sleep(500); check(!Phone.has("Personalisation")) { "$page did not open" }; noTrouble()
         }
     }

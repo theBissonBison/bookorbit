@@ -1,5 +1,6 @@
 package app.perigee.e2e
 
+import org.json.JSONObject
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runners.MethodSorters
@@ -39,7 +40,9 @@ class CarTest : Harm() {
     }
     /** The app was opened at home, but never the car's library. On the road there is no connection. */
     @Test fun e_readyBeforeAnybodyDrives() {
-        ready = false; chaos("pass"); ReadyTest.signIn(); Thread.sleep(12_000); val all = Server.send("POST", "/books/query", """{"filter":{"type":"group","join":"AND","rules":[{"type":"rule","field":"format","operator":"includesAny","value":["m4b","mp3","m4a","opus","ogg","flac"]}]},"pagination":{"page":0,"size":100}}""").let { org.json.JSONObject(it).getInt("total") }
+        // Three of them are recordings of one book, which the car shows once.
+        Server.send("POST", "/books/links", JSONObject().put("bookIds", org.json.JSONArray(listOf("Cold Causeway", "Cold Causeway (Selma Ward)", "Cold Causeway - A Full-Cast Dramatisation").map(Server::id))))
+        ready = false; chaos("pass"); ReadyTest.signIn(); Thread.sleep(12_000); val all = Server.send("POST", "/books/query", """{"collapseLinked":true,"filter":{"type":"group","join":"AND","rules":[{"type":"rule","field":"format","operator":"includesAny","value":["m4b","mp3","m4a","opus","ogg","flac"]}]},"pagination":{"page":0,"size":100}}""").let { org.json.JSONObject(it).getInt("total") }
         chaos("hang", "seconds" to 60, "spare" to "^$"); Phone.stop()
         drive { car -> val from = System.currentTimeMillis(); val l = car.list("all").map { it.title }; val took = System.currentTimeMillis() - from; check(audiobooks(l).size == all && silent !in l) { "Of $all audiobooks the car shows $l" }; check(took < 4000) { "It took $took ms" } }
     }

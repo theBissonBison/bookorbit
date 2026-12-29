@@ -27,7 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Tab(val label: String, val icon: ImageVector) { Home("Home", Lu.House), Library("Library", Lu.Library), Downloads("Downloads", Lu.Download), Search("Search", Lu.Search), You("You", Lu.CircleUser) }
+enum class Tab(val label: String, val icon: ImageVector) { Home("Home", Lu.House), Library("Library", Lu.Library), Search("Search", Lu.Search), Requests("Requests", Lu.Download), You("You", Lu.CircleUser) }
 
 /** A screen. Its [content] is drawn while it is on top of its tab. Full-screen ones hide the bottom bar. */
 @Stable

@@ -15,25 +15,28 @@ abstract class Base {
 
     companion object {
         fun home() {
-            val at = eventually("The app opening", 40) { if (Phone.has("Server address")) "out" else if (Phone.all("Library").isNotEmpty() && Phone.all("Downloads").isNotEmpty()) "in" else null }
+            val at = eventually("The app opening", 40) { if (Phone.has("Server address")) "out" else if (Phone.all("Library").isNotEmpty() && Phone.all("Requests").isNotEmpty()) "in" else null }
             if (at == "out") signIn()
         }
 
         /** On a phone that has just started, the keyboard may swallow Enter. The buttons do the same. */
         fun typeIn(address: String, key: String) {
             Phone.fill("books.example.com", address); Phone.enter(); if (Phone.find("bok_…", 5.0) == null && Phone.has("Continue")) Phone.tap("Continue")
-            Phone.fill("bok_…", key); Phone.enter(); if (Phone.find("Downloads", 6.0) == null && Phone.has("Scan a code")) Phone.tap("Sign in")
+            Phone.fill("bok_…", key); Phone.enter(); if (Phone.find("Requests", 6.0) == null && Phone.has("Scan a code")) Phone.tap("Sign in")
         }
         fun signIn(key: String = Server.key) {
             typeIn(Server.address, key)
             Phone.find("Sign in to this server?", 1.5)?.let { Phone.tap("Sign in", nth = 0) }
-            Phone.need("Downloads", 30.0)
+            Phone.need("Requests", 30.0)
         }
 
         fun tab(name: String) { Phone.find(name, 6.0); val n = Phone.nodes().lastOrNull { it.text == name && it.box.centerY() > Phone.size().y * .8 } ?: Phone.need(name); Phone.tapAt(n.box.centerX(), n.box.centerY()) }
 
         /** Plays the book whose page is open. The button says what it will do: start, or go on. */
         fun sound() = (Phone.find("Resume", 1.5) ?: Phone.find("Continue listening", 1.0) ?: Phone.need("Listen")).let { Phone.tapAt(it.box.centerX(), it.box.centerY()) }
+
+        /** What is on this phone: a page under You. */
+        fun downloads() { tab("You"); Thread.sleep(400); tab("You"); Phone.reach("Downloads"); Phone.tap("Downloads"); Phone.need("Back", 6.0); Thread.sleep(500) }
 
         /** Finds a book by its name and opens its page. */
         fun openPage(title: String) {

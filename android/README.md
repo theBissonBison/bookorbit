@@ -1,10 +1,11 @@
-# Perigee
+# Books
 
 An Android app for a BookOrbit server. It reads ebooks, PDFs and comics, plays audiobooks, and works offline. It signs in with just
 an API key and talks to nothing but your own server. The one exception: messages about books you ordered can come through a
 [push service](PRIVACY.md#messages-from-your-server), which can't read them.
 
-Perigee is powered by [BookOrbit](https://github.com/bookorbit/bookorbit). It is not made or supported by the BookOrbit project.
+Books is powered by [BookOrbit](https://github.com/bookorbit/bookorbit). It is not made or supported by the BookOrbit project. Until version 1.5 it was
+called Perigee. Its package and the code still are, because a phone only takes an update from an app of the same package.
 
 | | |
 |---|---|
@@ -66,7 +67,7 @@ From January 2027 Google gradually asks, country by country, that the maker of a
 
 ### 4. Connect
 
-1. Open Perigee and type the server's address, such as `books.example.com`. At home, an address like `192.168.1.20:3000` works too.
+1. Open Books and type the server's address, such as `books.example.com`. At home, an address like `192.168.1.20:3000` works too.
 2. Paste the key, or tap **Scan a code**. Tap **Sign in**.
 3. After you order a book for the first time, the app asks for permission to show notifications. Allow it, so that it can ask you before it downloads something.
 
@@ -86,7 +87,7 @@ Android Auto hides apps that did not come from the Play Store until you allow th
 
 1. On the phone, open Settings and search for **Android Auto**. Scroll down to **Version** and tap it ten times. Agree to the developer settings.
 2. Tap the three dots at the top right, then **Developer settings**, and turn on **Unknown sources** near the bottom.
-3. Connect the phone to the car again. If Perigee is missing, turn it on under Android Auto's settings, **Customize launcher**.
+3. Connect the phone to the car again. If Books is missing, turn it on under Android Auto's settings, **Customize launcher**.
 
 | In the car | What it does |
 |---|---|
@@ -96,7 +97,7 @@ Android Auto hides apps that did not come from the Play Store until you allow th
 | **Downloads** | Audiobooks on this phone, which play without a signal |
 | Play | Goes on with the last book, however long ago you stopped it |
 | Buttons beside play | Back and forward by the times set under Player settings, and the chapter before and after |
-| Voice | "Play The Salt Road on Perigee" |
+| Voice | "Play The Salt Road on Books". Google may take this for its own Play Books. Then say it while this app plays, or choose the book on the screen |
 
 The previous and next buttons on a steering wheel skip by those same times. To change chapters with them instead, open the player, then the menu,
 **Player settings**, **Headphones and car**.
@@ -115,6 +116,21 @@ When the server has found a download for a book you ordered, it asks first. The 
 Settings > Notifications shows which one is in use and sends a test message. If none arrives, look there first, then at whether Android restricts the app's
 battery use. What a push service can see is described in [PRIVACY.md](PRIVACY.md#messages-from-your-server).
 
+### Versions of an audiobook
+
+When the library holds two recordings of the same book, the app links them on the server, and everybody there sees one book. It looks for the same title and
+an author in common. What only describes a recording does not count, such as "(Unabridged)", "- A Full-Cast Dramatisation" or a narrator in brackets. Numbers of
+parts do count. This needs a key that may edit books, and a server that lists `book-links` and `book-editions`.
+
+| You want to | Do this |
+|---|---|
+| Play another version | Tap the line with the narrator, under the title on the book's page. In the player it is **Change version** in the menu |
+| Take a recording out | Open the versions, tap the three dots beside it, then **Not the same book**. The app does not put it back |
+| Add one the app did not find | Book menu > **Add another version** |
+| Keep all recordings apart | Turn off Settings > **Group versions of an audiobook**. What is linked already stays linked |
+
+Files of two recordings in **one** folder are one book with many parts to BookOrbit, and play one after the other. Give each recording a folder of its own.
+
 ### If something does not work
 
 | What you see | What to do |
@@ -131,7 +147,7 @@ battery use. What a push service can see is described in [PRIVACY.md](PRIVACY.md
 | Feature | This fork | Original BookOrbit 3.13.0 |
 |---|---|---|
 | Library, search, reading, listening, highlights, bookmarks, offline reading | Yes | Yes. Make the key with write access, and choose the permissions it needs, such as downloading |
-| Activity, Achievements, Year in Review, Notebook, book requests, live updates | Yes | No. That server does not open these to API keys |
+| Activity, Year in Review, Notebook, book requests, live updates | Yes | No. That server does not open these to API keys |
 | Choosing the version of a book and being asked before a download | Yes, from release `v3.13.0-full-api.4` on | No. Requests by title work |
 | Push messages about ordered books | The same | No |
 | Word look-up from the internet | Yes | No. Your own dictionaries on the phone still work |
@@ -145,10 +161,10 @@ release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary ta
 
 | Area | |
 |---|---|
-| Home | Ten sections to switch and reorder, four looks for the current book, three for reading figures, pinned shelves |
+| Home | Eleven sections to switch and reorder, four looks for the current book, three for reading figures, pinned shelves |
 | Library | Books, series, authors, genres, tags, collections and smart scopes. Grid or list, filters, sorting, several books at once |
 | Search | Books, authors, series and narrators while typing. Barcode, cover and shelf scanner |
-| Book page | Status, rating, private note, chapters, community ratings, files, editions, similar books, timeline, sharing, email |
+| Book page | Status, rating, private note, chapters, community ratings, files, versions, similar books, timeline, sharing, email |
 | Editing | Every field with locks, covers, auto-fill and a search on the book sites with a side by side comparison |
 | Ebooks | epub, kepub, mobi, azw, azw3, fb2. 13 themes with a night theme, fonts, spacing, page curl, columns, print page numbers |
 | In the book | Highlights in ten colours, notes, bookmarks, search, look-up, the word wall, finding the page from a photo, automatic page turning |
@@ -157,15 +173,16 @@ release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary ta
 | PDFs and DjVu | Page, vertical and horizontal, spreads, zoom, margins cropped, search, outline, thumbnails |
 | Comics | cbz, cbr, cb7. Paged, scroll and webtoon, right to left, crop, filters, automatic scrolling |
 | Audiobooks | Chapters, speed, sleep timer, Up Next, series that continue, bookmarks, history, voice boost, headset and car buttons, [Android Auto](#in-the-car), widget |
-| Activity | Week, year and time of day, calendar, 87 achievements, Year in Review, history of every read, notebook |
-| Getting books | Find a book in Downloads, or go there from a search without a result. Choose audiobook or ebook, then the exact version: narrator, publisher, year, abridged or not, length, rating. The server searches by itself and asks before it downloads. For people who manage requests: approve, choose a release or a magnet link, review what arrived |
+| Versions | Several recordings of one audiobook are one book in every list. The app asks once which one to play, remembers it, and changes it when you do. Each keeps its own place. [How they find each other](#versions-of-an-audiobook) |
+| Activity | Week, year and time of day, calendar, Year in Review, history of every read, notebook |
+| Getting books | Find a book in Requests, or go there from a search without a result. Choose audiobook or ebook, then the exact version: narrator, publisher, year, abridged or not, length, rating. The server searches by itself and asks before it downloads. For people who manage requests: approve, choose a release or a magnet link, review what arrived |
 | Notifications | "Is this the right one?" with the download compared to the version you ordered, and buttons to take it or to look for another. Also when a book is ready. [Encrypted push messages](#notifications), or a look at the server every 15 minutes |
 | Uploads | Several files with title and cover read on the phone, sent in pieces and resumed after a break |
 | Speed | Opens with what it showed last, without waiting for the server. Books and audiobooks you are in the middle of are fetched ahead over Wi-Fi, so they open at once. Switch and space used under Settings > Downloads |
 | Audiobooks from the server | They start within seconds, also on a weak connection. A book you start is downloaded behind that over Wi-Fi, and the copy on the phone takes over. Switch it off under Settings > Downloads |
 | Books you open | They come to the phone by themselves over Wi-Fi, behind the reading. A download you remove stays away. Switch it off under Settings > Downloads |
 | Offline | Downloads by hand or automatically. Places, highlights, notes, ratings and status changes made offline are sent later |
-| Looks | 20 sets of colours including **Nord**, light and dark, wallpaper colours, seven app icons, nine drawn covers |
+| Looks | 20 sets of colours including **Nord**, light and dark, wallpaper colours, 17 app icons, nine drawn covers |
 
 Nord uses the official palette: Polar Night, one step darker for more contrast, with Snow Storm text in the dark, the reverse in the light, Frost
 for everything that can be tapped, and Aurora for states. Choose it under Settings > Appearance > Colours.
@@ -259,6 +276,7 @@ address with `-e server`, test the release build with `-e app app.perigee.reader
 | `ScannerTest` | A shelf, a cover and a printed page are recognised from photos, and the camera takes one |
 | `ReadyTest` | Home shows its books although the server is silent, a book and an audiobook in progress open without a connection and without a download, a place from another device is found late, nothing large over mobile data, Wiktionary and Wikipedia |
 | `WishesTest` | What the owner asked for since 1.4.0: the sky in the cover's colour, covers of one height, tabs that stay, the word wall, options for all books or one, the small player, the side bar, no goals, matte icons, one contents button in the reader |
+| `VersionsTest` | Three recordings become one book by themselves, the app asks once and remembers, each keeps its place, one taken out stays out, all of it without a connection. Also the tabs, the pages that moved, and the word on Home |
 | `MoreTest` | The menu on covers, several books at once, sorting, Up Next, the sleep timer, notes, the word wall, automatic downloads, widget |
 | `PagesTest` | Every other page opens with content and without an error, and Nord shows only its own colours |
 | `TrafficTest` | The phone's firewall counts what the app sends: everything to the server, nothing to anywhere else |

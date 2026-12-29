@@ -61,7 +61,7 @@ class MoreTest : Base() {
     }
     @Test fun j_theHomeScreenIcons() { val s = Phone.shell("dumpsys shortcut").substringAfter("Package: ${Phone.app} ", "").substringBefore("Package: "); check(s.contains("ShortcutInfo")) { "No launcher shortcuts were made" } }
     @Test fun k_theWidgetIsOffered() = check(Phone.shell("dumpsys appwidget").contains(Phone.app)) { "The widget is not known to the phone" }
-    @Test fun l_shakingAndSideways() { for (t in listOf("Library", "Search", "Downloads", "You", "Home")) { Phone.turn(true); tab(t); Thread.sleep(700); noTrouble() }; Phone.turn(false) }
+    @Test fun l_shakingAndSideways() { for (t in listOf("Library", "Search", "Requests", "You", "Home")) { Phone.turn(true); tab(t); Thread.sleep(700); noTrouble() }; Phone.turn(false) }
     @Test fun m_aDictionaryOfOnesOwn() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
         Server.reset("The Drowned Bell"); read("The Drowned Bell"); hide(); val s = Phone.size(); var spot = .5

@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -159,6 +160,31 @@ private fun passage(w: Word): androidx.compose.ui.text.AnnotatedString { val c =
     append(t); val i = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(w.word) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).find(t)?.range?.first ?: t.indexOf(w.word, ignoreCase = true)
     if (i >= 0) addStyle(androidx.compose.ui.text.SpanStyle(color = c, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), i, i + w.word.length)
 } }
+
+/** One word for Home: another one every day, and one more with every tap on the button. Words that are known already come last. */
+fun wordOfTheDay(all: List<Word>, day: Long, turn: Int): Word? {
+    val learning = all.filter { !it.known }.ifEmpty { all }; if (learning.isEmpty()) return null
+    // The same mix all day, however many words are added at the other end of the wall.
+    val mixed = learning.sortedBy { java.util.Random(day * 31 + it.word.lowercase().hashCode()).nextInt() }
+    return mixed[turn % mixed.size]
+}
+
+@Composable
+fun WordCard() {
+    val nav = LocalNav.current; val changed = WordWall.changed.nowState()
+    val all by androidx.compose.runtime.produceState<List<Word>>(emptyList(), changed) { value = WordWall.all() }
+    var turn by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    val w = remember(all, turn) { wordOfTheDay(all, java.time.LocalDate.now().toEpochDay(), turn) } ?: return
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        SectionTitle("Word wall", line = true) { if (all.size > 1) IconBtn(Lu.Shuffle, "Another word", size = 20.dp) { turn++ }; CountLink(count(all.size, "word")) { nav.open(wordWallScreen()) } }
+        Card(Modifier.testTag("word-card").clickable(onClickLabel = "Open the word wall") { nav.open(wordWallScreen()) }, androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Text(w.word, style = T.bookTitle.copy(fontSize = androidx.compose.ui.unit.TextUnit(21f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp)))
+            Text(w.meaning ?: "No meaning saved", Modifier.padding(top = 2.dp), color = if (w.meaning == null) pal.text2 else pal.text, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (!w.passage.isNullOrBlank()) Row(Modifier.padding(top = 11.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) { Box(Modifier.width(2.dp).fillMaxHeight().background(pal.accent.copy(alpha = .6f))); Text(passage(w), Modifier.padding(start = 12.dp), style = T.body.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif), color = pal.text2, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+            w.bookTitle?.let { Text(it, Modifier.padding(top = 10.dp), style = T.small, color = pal.text2) }
+        }
+    }
+}
 
 @Composable
 private fun Wall() {

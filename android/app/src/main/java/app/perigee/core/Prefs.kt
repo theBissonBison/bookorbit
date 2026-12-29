@@ -209,14 +209,18 @@ object Prefs {
     val recentSearches by lazy { list("recentSearches") }
     val recentRequests by lazy { list("recentRequests") }
     val requestKind by lazy { text("requestKind", "ebook") }
+    /** Which version of an audiobook was chosen, and when. */
+    val versions by lazy { json("versions") }
+    /** Versions are put together by themselves, except those somebody took apart. */
+    val groupVersions by lazy { flag("groupVersions", true) }
+    val versionsApart by lazy { list("versionsApart") }
     /** The word wall with passages and meanings, or the bare words. */
     val wallCards by lazy { flag("wallCards", true) }
     val providerSearchOnOpen by lazy { flag("providerSearchOnOpen", false) }
-    val achievementsSeen by lazy { long("achievementsSeen", 0L) }
 
     /** Signing out keeps recent searches and the Home layout, and nothing that belongs to the account. */
     fun clearAccount() {
-        listOf(voice, bookSpeeds, lastPlayed, lastHeard, ways, libraryId, uploadTargets, webPlaceholder, homePinned, achievementsSeen).forEach { it.reset() }
+        listOf(voice, bookSpeeds, lastPlayed, lastHeard, ways, libraryId, uploadTargets, webPlaceholder, homePinned, versions, versionsApart).forEach { it.reset() }
     }
 
     fun raw(): SharedPreferences = store

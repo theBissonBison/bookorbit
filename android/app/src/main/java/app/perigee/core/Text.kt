@@ -76,6 +76,8 @@ fun LocalDate.weekdayFull(): String = format(pattern("yMMMEd"))
 fun LocalDate.weekdayShort(): String = format(pattern("MMMEd"))
 fun LocalDate.monthYear(): String = format(pattern("yMMMM"))
 fun LocalDate.weekday(style: TextStyle = TextStyle.FULL): String = dayOfWeek.getDisplayName(style, Locale.getDefault())
+/** "Jan", "Feb": three letters in every language that has as many. */
+fun monthShort(m: Int): String = monthName(m, TextStyle.SHORT_STANDALONE).trimEnd('.').let { s -> s.take(s.offsetByCodePoints(0, minOf(3, s.codePointCount(0, s.length)))) }
 fun monthName(m: Int, style: TextStyle = TextStyle.FULL_STANDALONE): String = java.time.Month.of(m.coerceIn(1, 12)).getDisplayName(style, Locale.getDefault())
 fun Instant.time(): String = atZone(ZoneId.systemDefault()).toLocalTime().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
 fun millisTime(ms: Long): String = Instant.ofEpochMilli(ms).time()

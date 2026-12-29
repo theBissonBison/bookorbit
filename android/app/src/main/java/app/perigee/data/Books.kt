@@ -83,16 +83,18 @@ data class Sort(val field: String, val dir: String)
 object Books {
     const val PAGE = 60
 
-    fun body(page: Int, sort: Sort?, rules: List<J> = emptyList(), q: String? = null, size: Int = PAGE, collapse: Boolean = false): J = joSet(
+    fun body(page: Int, sort: Sort?, rules: List<J> = emptyList(), q: String? = null, size: Int = PAGE, collapse: Boolean = false, each: Boolean = false): J = joSet(
         "filter" to if (rules.isEmpty()) null else group(rules),
         "sort" to listOfNotNull(sort?.let { jo("field" to it.field, "dir" to it.dir) }),
         "pagination" to jo("page" to page, "size" to size),
         "collapseSeries" to if (collapse) true else null,
+        // Versions of one book are one row, unless [each] is asked for.
+        "collapseLinked" to if (!each && Versions.able) true else null,
         "q" to q?.trim()?.ifEmpty { null },
     )
 
     suspend fun page(path: String, body: J): Page {
-        val page = Api.query(path, body).also { if ("items" !in it) throw Api.unreadable() }.let { withContext(Dispatchers.Default) { Page.of(it) } }
+        val page = Api.query(path, body).also { if ("items" !in it) throw Api.unreadable() }.let { withContext(Dispatchers.Default) { Page.of(it).let { p -> if (body.b("collapseLinked")) p.copy(items = Versions.tidy(p.items)) else p } } }
         val changed = withContext(Dispatchers.IO) { Outbox.waiting("status") }.associate { it.dedupe.orEmpty().substringAfter(':').toIntOrNull() to Status.of(it.json.s("status")) }
         return if (changed.isEmpty()) page else page.copy(items = page.items.map { b -> changed[b.id]?.let { b.copy(status = it) } ?: b })
     }

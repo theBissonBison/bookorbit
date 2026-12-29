@@ -50,12 +50,12 @@ class BreakInputTest : Harm() {
         Phone.stop(); Phone.open(); recovers()
     }
     /** A link in a web page must not move a signed-in phone to another server. */
-    @Test fun l_aLinkCannotTakeOverTheAccount() { start("-a android.intent.action.VIEW -d 'perigee://signin?server=https://evil.example&key=bok_${"x".repeat(49)}' ${Phone.app}"); Thread.sleep(2500); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); corner(4); Phone.tap("@"); Phone.need("10.0.2.2:3902", 10.0); check(!Phone.has("evil")) { "The link changed the server" } }
+    @Test fun l_aLinkCannotTakeOverTheAccount() { start("-a android.intent.action.VIEW -d 'perigee://signin?server=https://evil.example&key=bok_${"x".repeat(49)}' ${Phone.app}"); Thread.sleep(2500); Phone.stop(); Phone.open(); Phone.need("Requests", 30.0); corner(4); Phone.tap("@"); Phone.need("10.0.2.2:3902", 10.0); check(!Phone.has("evil")) { "The link changed the server" } }
     @Test fun m_buttonsWithoutABook() { Phone.shell("pm clear ${Phone.app}"); ready = false; for (k in listOf(85, 126, 127, 87, 88, 86, 79)) Phone.shell("input keyevent $k"); Phone.shell("am broadcast -a android.intent.action.MEDIA_BUTTON -p ${Phone.app}"); Phone.shell("am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -p ${Phone.app}"); Phone.shell("am broadcast -a android.intent.action.BOOT_COMPLETED -p ${Phone.app}"); Phone.shell("am start-foreground-service -n ${Phone.app}/app.perigee.audio.PlaybackService"); Thread.sleep(36_000); crash()?.let { throw AssertionError("Buttons without a book crashed the app:\n$it") }; Phone.open(); Phone.need("Server address", 30.0) }
     /** Android waits half a minute for the notification of a service that was started to play, and then ends the app. */
     @Test fun o_playWithNothingToGoOnWith() {
         val other = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("readerKey"); org.junit.Assume.assumeTrue(other != null)
-        Phone.open(clear = true); ready = false; Phone.need("Server address", 40.0); Base.typeIn(address, other!!); Phone.need("Downloads", 30.0); Thread.sleep(2500)
+        Phone.open(clear = true); ready = false; Phone.need("Server address", 40.0); Base.typeIn(address, other!!); Phone.need("Requests", 30.0); Thread.sleep(2500)
         // Android hands the key to the app that made sound last. A voice did, and no audiobook was ever heard.
         Base.read("Amber Road"); Base.show(); Phone.tap("Listen"); Phone.need("Next sentence", 30.0); Thread.sleep(5000); Phone.tap("Close book"); Thread.sleep(1500); Phone.key(3); Thread.sleep(1500); Phone.shell("am kill ${Phone.app}"); Thread.sleep(1500)
         for (start in listOf("input keyevent 126", "am start-foreground-service -n ${Phone.app}/app.perigee.audio.PlaybackService")) { Phone.shell(start); Thread.sleep(1500); check("PlaybackService" in Phone.shell("dumpsys activity services ${Phone.app}")) { "'$start' did not reach the app" }; Thread.sleep(34_500); crash()?.let { throw AssertionError("Ended after '$start':\n$it") } }
@@ -64,7 +64,7 @@ class BreakInputTest : Harm() {
         Thread.sleep(33_000); crash()?.let { throw AssertionError("Ended after many presses:\n$it") }
         // Android's own media controls may still be connected to it. What counts is that the app doesn't keep it running.
         val left = Phone.shell("dumpsys activity services ${Phone.app}").lines().filter { "PlaybackService" in it || "startRequested" in it || "isForeground" in it }; check(left.none { "startRequested=true" in it || "isForeground=true" in it }) { "The service stayed although nothing plays: ${left.joinToString(" / ") { it.trim() }.take(600)}" }
-        Phone.open(); Phone.need("Downloads", 30.0)
+        Phone.open(); Phone.need("Requests", 30.0)
     }
     /** The same promise, with a book to go on with that can't be had: the server is silent or broken and nothing of it is on the phone. */
     @Test fun p_playWhenTheBookCannotBeOpened() {
@@ -75,7 +75,7 @@ class BreakInputTest : Harm() {
         Base.openPage("The Lighthouse Atlas"); Base.sound(); Phone.need("player-time", 20.0); until("Sound") { playing() }; until("Its download") { Phone.has("Downloaded") }; Phone.tap("Pause"); until("Silence") { !playing() }; Thread.sleep(1200); Phone.key(3); Thread.sleep(1500)
         chaos("hang"); Phone.shell("run-as ${Phone.app} rm -rf cache/sound"); Phone.shell("am stop-app ${Phone.app}"); Thread.sleep(1500); Phone.shell("input keyevent 126"); until("Sound from the copy on the phone") { playing() && Phone.shell("dumpsys audio").contains(Regex("state:started")) }; Phone.shell("input keyevent 127")
         for (mode in listOf("hang", "status")) {
-            chaos("pass"); Phone.stop(); Phone.open(); Phone.need("Downloads", 40.0); Base.openPage("The Lighthouse Atlas"); Base.sound(); Phone.need("player-time", 20.0); until("Sound") { playing() }
+            chaos("pass"); Phone.stop(); Phone.open(); Phone.need("Requests", 40.0); Base.openPage("The Lighthouse Atlas"); Base.sound(); Phone.need("player-time", 20.0); until("Sound") { playing() }
             Phone.tap("Pause"); until("Silence") { !playing() }; Thread.sleep(1200); Phone.key(3); Thread.sleep(1500)
             chaos(mode); Phone.shell("run-as ${Phone.app} rm -rf cache/sound files/books"); Phone.shell("am stop-app ${Phone.app}"); Thread.sleep(1500)
             check(Phone.shell("pidof ${Phone.app}").isBlank()) { "The app was still there" }
@@ -84,7 +84,7 @@ class BreakInputTest : Harm() {
             // The same key once more, now that the server is back, and it plays.
             chaos("pass"); if (mode == "status") { Thread.sleep(1500); Phone.shell("input keyevent 126"); until("Sound after the trouble") { playing() && Phone.shell("dumpsys audio").contains(Regex("state:started")) }; Phone.shell("input keyevent 127") }
         }
-        chaos("pass"); Phone.open(); Phone.need("Downloads", 40.0)
+        chaos("pass"); Phone.open(); Phone.need("Requests", 40.0)
     }
     @Test fun n_theCarAsksForNonsense() = try { Phone.trusted(true); nonsense() } finally { Phone.trusted(false) }
     private fun nonsense() {
@@ -105,7 +105,7 @@ class MonkeyTest : Harm() {
         val out = Phone.shell("monkey -p ${Phone.app} -s $seed --throttle 25 --pct-touch 55 --pct-motion 22 --pct-nav 4 --pct-majornav 4 --pct-syskeys 0 --pct-appswitch 3 --pct-rotation ${if (android.os.Build.VERSION.SDK_INT >= 37) 0 else 2} --pct-trackball 0 --pct-flip 0 --pct-anyevent 0 --pct-pinchzoom 6 -v $n 2>&1")
         crash()?.let { throw AssertionError("Monkey $seed crashed the app:\n$it") }; check("CRASH" !in out && "NOT RESPONDING" !in out) { out.lines().filter { "//" in it }.take(20).joinToString("\n") }
         // It may have signed out, which is allowed.
-        Phone.shell("input keyevent 127"); Phone.stop(); Phone.open(); eventually("The app after monkey $seed", 40) { Phone.has("Downloads") || Phone.has("Server address") }; if (Phone.has("Server address")) ready = false
+        Phone.shell("input keyevent 127"); Phone.stop(); Phone.open(); eventually("The app after monkey $seed", 40) { Phone.has("Requests") || Phone.has("Server address") }; if (Phone.has("Server address")) ready = false
     }
     @Test fun a_one() = monkey(1)
     @Test fun b_two() = monkey(22)

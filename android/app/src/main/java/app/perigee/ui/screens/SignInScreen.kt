@@ -99,7 +99,7 @@ fun SignInScreen() {
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.padding(top = 26.dp).size(80.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)), Alignment.Center) { Image(painterResource(R.drawable.ic_bg_blue), null, Modifier.size(122.dp)); Image(painterResource(R.drawable.ic_fg_blue), null, Modifier.size(122.dp)) }
-                Text("Perigee", Modifier.padding(top = 16.dp, bottom = 22.dp), style = T.page)
+                Text("Books", Modifier.padding(top = 16.dp, bottom = 22.dp), style = T.page)
                 val f = found
                 if (f == null) {
                     Card(fill = pal.field) {
@@ -156,7 +156,7 @@ fun SignInScreen() {
                 }
                 if (problem != null) { Gap(14.dp); Notice(problem!!, Lu.TriangleAlert, onClose = { problem = null }) }
                 if (offer) Row(Modifier.fillMaxWidth(), Arrangement.Center) { TextBtn("Try again") { if (found == null) check() else problem = null }; TextBtn("Change address") { found = null; problem = null; offer = false } }
-                Text("Perigee is not an official BookOrbit app.", Modifier.padding(vertical = 24.dp), style = T.small, color = pal.text2, textAlign = TextAlign.Center)
+                Text("This is not an official BookOrbit app.", Modifier.padding(vertical = 24.dp), style = T.small, color = pal.text2, textAlign = TextAlign.Center)
             }
         }
     }

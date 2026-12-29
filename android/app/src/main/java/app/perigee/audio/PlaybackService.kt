@@ -195,7 +195,7 @@ class PlaybackService : MediaLibraryService() {
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
 
-        private fun signedOut() = SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED, "Open Perigee on your phone and sign in")
+        private fun signedOut() = SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED, "Open Books on your phone and sign in")
         private fun list(browser: MediaSession.ControllerInfo, items: List<MediaItem>, page: Int, size: Int, params: LibraryParams?): LibraryResult<ImmutableList<MediaItem>> {
             val from = (page.toLong() * size).coerceIn(0, items.size.toLong()).toInt(); val part = items.subList(from, (from + size.toLong()).coerceAtMost(items.size.toLong()).toInt())
             it?.let { s -> CoverProvider.allow(s, browser.packageName, part.mapNotNull { i -> i.mediaMetadata.artworkUri?.takeIf { u -> u.scheme == "content" } }) }

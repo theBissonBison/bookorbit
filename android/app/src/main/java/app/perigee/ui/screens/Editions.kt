@@ -84,8 +84,8 @@ fun canOrder(): Boolean = canRequest() && Session.has("edition-requests")
 /** Finds the versions of a book. Nothing is asked before the format is known. [change] is an order that gets another version. */
 fun editionsScreen(text: String, author: String? = null, audio: Boolean? = null, change: Order? = null): Screen = Screen("editions") { e -> EditionsPage(e.hold { EditionsModel(e, text, author, audio, change) }) }
 
-/** Shows a page in the Downloads tab, with nothing from earlier left between. */
-fun Nav.inDownloads(screen: Screen) { show(Tab.Downloads); while (back()) Unit; show(Tab.Downloads, screen) }
+/** Shows a page in the Requests tab, with nothing from earlier left between. */
+fun Nav.inRequests(screen: Screen) { show(Tab.Requests); while (back()) Unit; show(Tab.Requests, screen) }
 
 class EditionsModel(val e: Entry, text: String, author: String?, audio: Boolean?, val change: Order?) {
     var text by mutableStateOf(text); var author by mutableStateOf(author?.ifBlank { null }); var audio by mutableStateOf(audio); val blank = text.isBlank()
@@ -272,6 +272,6 @@ fun facts(x: Edition): List<Pair<String, String?>> = listOfNotNull(
 @Composable
 fun FindToDownload(q: String, strong: Boolean, onGo: () -> Unit = {}) {
     val nav = LocalNav.current; val t = q.trim(); if (t.isEmpty() || !canOrder()) return
-    val name = "Find “${if (t.length > 40) t.take(38) + "…" else t}” to download"; val go = { onGo(); nav.inDownloads(editionsScreen(t)) }
+    val name = "Find “${if (t.length > 40) t.take(38) + "…" else t}” to download"; val go = { onGo(); nav.inRequests(editionsScreen(t)) }
     if (strong) PrimaryBtn(name, Modifier.fillMaxWidth(), Lu.Download, onClick = go) else QuietBtn(name, Modifier.padding(top = 18.dp).fillMaxWidth(), Lu.Download, onClick = go)
 }

@@ -72,34 +72,30 @@ import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
-class ActivityModel(val e: Entry, first: String) {
-    var part by mutableStateOf(first); var libraries by mutableStateOf<Set<Int>>(emptySet()); var year by mutableIntStateOf(LocalDate.now().year)
+class ActivityModel(val e: Entry) {
+    var libraries by mutableStateOf<Set<Int>>(emptySet()); var year by mutableIntStateOf(LocalDate.now().year)
     fun filter() = "libraryIds" to libraries.toList().ifEmpty { null }
     val data = Loader(e.scope, { it is Event.Progress || it == Event.Resume }) { Api.obj("/user-statistics/activity-overview", filter()) }
     val calendar = Loader(e.scope, { it is Event.Progress }) { Api.obj("/user-statistics/activity-calendar/$year", filter()) }
     val finished = Loader(e.scope, { it is Event.Books || it is Event.Progress }) { Api.obj("/reading-history", "year" to year, "limit" to 200, "sort" to "oldest", "outcomes" to listOf("completed")).a("items") }
     val open = Loader(e.scope, { it is Event.Progress }) { Books.page("/books/query", Books.body(0, Sort("lastReadAt", "desc"), listOf(rule("readStatus", "includesAny", listOf("reading", "rereading"))), size = 12)).items }
     val libs = Loader(e.scope) { Books.libraries() }
-    val awards = Loader(e.scope, { it is Event.Progress || it == Event.Resume }) { coroutineScope { val a = async { Api.obj("/achievements") }; val h = async { runCatching { Api.obj("/achievements/hints") }.getOrDefault(EMPTY) }; a.await().with("hints" to h.await().a("hints")) } }
     /** The seconds read on each day of the year that is shown. */
     fun days(d: J): Map<String, Long> = (calendar.data?.takeIf { it.int("year") == year }?.a("days") ?: if (year == LocalDate.now().year) d.obj("calendar").a("days") else emptyList()).associate { it.str("day") to it.long("totalSeconds") }.filterKeys { it.startsWith("$year") }
     fun reload() { data.refresh(); calendar.refresh(); finished.refresh() }
 }
 
-fun activityScreen(part: String = "insights"): Screen = Screen("activity") { e -> ActivityPage(e.hold { ActivityModel(e, part) }) }
+fun activityScreen(): Screen = Screen("activity") { e -> ActivityPage(e.hold { ActivityModel(e) }) }
 
 @Composable
 private fun ActivityPage(m: ActivityModel) {
-    val nav = LocalNav.current; var libs by remember { mutableStateOf(false) }; var day by remember { mutableStateOf<String?>(null) }; var award by remember { mutableStateOf<J?>(null) }; Session.access.nowState()
-    Page("Activity", { nav.back() }, onRefresh = { m.data.refresh(pull = true); m.calendar.refresh(); m.finished.refresh(); m.awards.refresh() }, refreshing = m.data.pulled, actions = { if (m.part == "insights") Box { IconBtn(Lu.ListFilter, "Libraries", tint = if (m.libraries.isNotEmpty()) pal.accent else pal.text) { libs = true }; if (m.libraries.isNotEmpty()) Badge(m.libraries.size) } else IconBtn(Lu.LayoutGrid, "All achievements") { nav.open(allAchievementsScreen()) } }) {
-        item { Segmented(listOf(Seg("insights", "Reading"), Seg("achievements", "Achievements")), m.part) { m.part = it } }
-        if (m.part == "achievements") achievements(m) { award = it }
-        else if (m.data.data == null) item { val x = m.data.error; if (x == null) Loading() else if (Session.access.value != Access.Full) Empty(Lu.KeyRound, "Activity needs a full access key", "See Account under You.") else Failed(x.say()) { m.data.refresh() } }
+    val nav = LocalNav.current; var libs by remember { mutableStateOf(false) }; var day by remember { mutableStateOf<String?>(null) }; Session.access.nowState()
+    Page("Activity", { nav.back() }, onRefresh = { m.data.refresh(pull = true); m.calendar.refresh(); m.finished.refresh() }, refreshing = m.data.pulled, actions = { Box { IconBtn(Lu.ListFilter, "Libraries", tint = if (m.libraries.isNotEmpty()) pal.accent else pal.text) { libs = true }; if (m.libraries.isNotEmpty()) Badge(m.libraries.size) } }) {
+        if (m.data.data == null) item { val x = m.data.error; if (x == null) Loading() else if (Session.access.value != Access.Full) Empty(Lu.KeyRound, "Activity needs a full access key", "See Account under You.") else Failed(x.say()) { m.data.refresh() } }
         else item { Insights(m) { day = it } }
     }
     if (libs) Sheet({ libs = false }, "Libraries") { Rows { CheckRow("All libraries", m.libraries.isEmpty()) { m.libraries = emptySet(); m.reload() }; m.libs.data.orEmpty().forEach { l -> Line(); val id = l.int("id"); CheckRow(l.str("name"), id in m.libraries) { m.libraries = m.libraries.let { if (id in it) it - id else it + id }; m.reload() } } } }
     day?.let { DaySheet(it, m) { day = null } }
-    award?.let { AwardSheet(m, it) { award = null } }
 }
 
 @Composable
@@ -153,12 +149,12 @@ private fun Wheel(m: ActivityModel, d: J, read: Map<String, Long>, onDay: (Strin
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.size(minOf(maxWidth, 420.dp)), Alignment.Center) {
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Reading in $year, day by day. ${count(done, "book")} finished" }.pointerInput(year) { detectTapGestures { p ->
             val x = p.x - size.width / 2f; val y = p.y - size.height / 2f
-            if (kotlin.math.hypot(x, y) > size.width * .29f) { val a = (kotlin.math.atan2(x, -y) + 2 * PI) % (2 * PI); val on = LocalDate.of(year, 1, 1).plusDays((a / (2 * PI) * length).toLong().coerceAtMost(length - 1L)); if (!on.isAfter(now)) onDay("$on") }
+            if (kotlin.math.hypot(x, y) > size.width * .28f) { val a = (kotlin.math.atan2(x, -y) + 2 * PI) % (2 * PI); val on = LocalDate.of(year, 1, 1).plusDays((a / (2 * PI) * length).toLong().coerceAtMost(length - 1L)); if (!on.isAfter(now)) onDay("$on") }
         } }) {
-            val c = center; val inner = size.width * .335f; val room = size.width * .105f
+            val c = center; val inner = size.width * .325f; val room = size.width * .1f
             fun at(day: Int, r: Float): Offset { val a = 2 * PI * (day - .5) / length; return Offset(c.x + (kotlin.math.sin(a) * r).toFloat(), c.y - (kotlin.math.cos(a) * r).toFloat()) }
             for (i in 1..length) { val s = got[i] ?: 0; val share = s.toFloat() / max; drawLine(if (s > 0) lerpColor(quiet, ink, .35f + .65f * share) else quiet, at(i, inner), at(i, inner + if (s > 0) (.12f + .88f * share) * room else 2.5f), 2.1.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
-            for (i in 1..12) { val t = measure.measure(monthName(i, java.time.format.TextStyle.NARROW_STANDALONE), letters); val p = at(LocalDate.of(year, i, 15).dayOfYear, size.width * .475f); drawText(t, topLeft = Offset(p.x - t.size.width / 2, p.y - t.size.height / 2)) }
+            for (i in 1..12) { val t = measure.measure(monthShort(i), letters); val p = at(LocalDate.of(year, i, 15).dayOfYear, size.width * .47f); drawText(t, topLeft = Offset(p.x - t.size.width / 2, p.y - t.size.height / 2)) }
             books.forEach { drawCircle(dot, 3.6.dp.toPx(), at(it.dayOfYear, inner - 9.dp.toPx())) }
             if (year == now.year) { val p = at(now.dayOfYear, inner - 9.dp.toPx()); drawCircle(ink.copy(alpha = .25f), 9.dp.toPx(), p); drawCircle(top, 4.dp.toPx(), p) }
         }

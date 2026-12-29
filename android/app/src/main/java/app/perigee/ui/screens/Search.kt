@@ -48,6 +48,7 @@ import app.perigee.core.toJson
 import app.perigee.data.AUDIO
 import app.perigee.data.Book
 import app.perigee.data.Books
+import app.perigee.data.Versions
 import app.perigee.data.COMICS
 import app.perigee.data.Filters
 import app.perigee.data.Sort
@@ -86,7 +87,7 @@ private class SearchModel(val e: Entry) {
             busy = true; delay(230)
             try {
                 val j = Api.obj("/search", "q" to t)
-                found = Found(j.obj("books").a("items").map { Hit(Book.of(it.obj("item")), it.str("matchedField"), it.s("matchedText")) }, j.obj("books").int("total"), j.obj("authors").a("items").map { it.obj("item") }, j.obj("authors").int("total"), j.obj("series").a("items").map { it.obj("item") }, j.obj("series").int("total"))
+                found = Found(j.obj("books").a("items").map { Hit(Book.of(it.obj("item")), it.str("matchedField"), it.s("matchedText")) }.let { l -> val t = Versions.tidy(l.map { it.book }).toMutableList(); val shown = HashSet<Any>(); l.mapNotNull { h -> if (shown.add(Versions.of(h.book.id) ?: h.book.id)) h.copy(book = t.removeAt(0)) else null } }, j.obj("books").int("total"), j.obj("authors").a("items").map { it.obj("item") }, j.obj("authors").int("total"), j.obj("series").a("items").map { it.obj("item") }, j.obj("series").int("total"))
                 error = null; books.q = t; books.reload(); sources = null
                 if (found!!.let { it.bookTotal + it.authorTotal + it.seriesTotal } == 0 && canRequest() && !canOrder()) { Session.look(); if (!canOrder()) { delay(700); ask(t) } }
             } catch (x: CancellationException) { throw x } catch (x: Exception) { error = x.say() } finally { busy = false }
@@ -183,7 +184,7 @@ private fun RequestIt(m: SearchModel, nav: Nav) {
         if (m.asking || s == null) Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Busy(20.dp); Text("Asking the book sites", Modifier.padding(start = 12.dp), color = pal.text2) }
         else if (s.isEmpty()) Text("No sources know “${m.q.trim()}”. Book requests can still take it by name.", Modifier.padding(16.dp), color = pal.text2)
         else s.take(3).forEach { r -> Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) { RemoteCover(r.s("coverUrl"), r.str("title"), r.sl("authors").firstOrNull(), Modifier.size(42.dp, 62.dp)); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(r.str("title"), style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(r.sl("authors").joinToString(", "), style = T.small, color = pal.text2, maxLines = 1) }; SheetAction("Request", true) { m.remember(); nav.open(requestsScreen(r.str("title"), r.sl("authors").firstOrNull())) } }; Line() }
-        Line(0.dp); LinkRow("More in Book requests") { m.remember(); nav.open(requestsScreen(m.q.trim(), null)) }
+        Line(0.dp); LinkRow("More in Requests") { m.remember(); nav.open(requestsScreen(m.q.trim(), null)) }
     }
 }
 

@@ -54,6 +54,7 @@ import app.perigee.core.*
 import app.perigee.data.Account
 import app.perigee.data.Book
 import app.perigee.data.Books
+import app.perigee.data.Versions
 import app.perigee.data.Sort
 import app.perigee.net.Api
 import app.perigee.net.Server
@@ -111,6 +112,7 @@ private fun SettingsPage(e: Entry) {
             LinkRow("Book covers", icon = Lu.BookImage) { nav.open(coversScreen()) }
         }
         SectionTitle("Library"); Rows {
+            if (Versions.mayLink) { ToggleRow("Group versions of an audiobook", Prefs.groupVersions.now(), "Two recordings of one book become one entry, for everybody on your server") { on -> Prefs.groupVersions.value = on; if (on) scope.launch { runCatching { Versions.sync() } } }; Line() }
             ToggleRow("Community ratings", Prefs.communityRatings.now()) { Prefs.communityRatings.value = it }; Line()
             ToggleRow("Show book requests", requests) { v -> requests = v; scope.launch { try { Account.save(jo("showBookRequests" to v)) } catch (x: Exception) { requests = !v; Toasts.show(x.say()) } } }
         }
@@ -140,7 +142,7 @@ private fun SettingsPage(e: Entry) {
         SectionTitle("AI"); Rows { LinkRow("Photo scans", icon = Lu.Camera) { nav.open(photoScansScreen()) }; Line(); LinkRow("Reading help", icon = Lu.MessageCircle) { nav.open(readingHelpScreen()) } }
         SectionTitle("Support"); Rows { ExternalRow("Feedback and support", icon = Lu.MessageCircle) { browse(context, ISSUES) } }
         SectionTitle("About"); Rows {
-            LinkRow("Perigee", "Build ${BuildConfig.VERSION_CODE}", Lu.Orbit, BuildConfig.VERSION_NAME) { nav.open(aboutScreen()) }; Line()
+            LinkRow("About Books", "Build ${BuildConfig.VERSION_CODE}", Lu.Info, BuildConfig.VERSION_NAME) { nav.open(aboutScreen()) }; Line()
             CardRow("BookOrbit server", Server.current.nowState()?.label, Lu.Server, "v${info.str("version").removePrefix("v")}"); if (info.b("updateAvailable")) { Line(); LinkRow("BookOrbit ${info.str("latestVersion").removePrefix("v")} is out", "What's new", Lu.Rocket) { nav.open(releaseNotesScreen()) } }
         }
     } }
@@ -404,7 +406,7 @@ fun releaseNotesScreen(): Screen = Screen("release-notes") { e ->
 fun aboutScreen(): Screen = Screen("about") { _ ->
     val nav = LocalNav.current; val context = LocalContext.current; var licences by remember { mutableStateOf(false) }
     Page("About", { nav.back() }) { item {
-        Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) { AppIconArt(Prefs.appIcon.now(), 92.dp); Text("Perigee", Modifier.padding(top = 14.dp), style = T.page); Text("${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}", color = pal.text2) }
+        Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) { AppIconArt(Prefs.appIcon.now(), 92.dp); Text("Books", Modifier.padding(top = 14.dp), style = T.page); Text("${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}", color = pal.text2) }
         Body { Text("A reader and player for your own BookOrbit server. It is not made or supported by the BookOrbit project."); Gap(); Text("It only talks to your server. It has no ads and collects nothing.", color = pal.text2) }
         SectionTitle("Legal"); Rows { ExternalRow("Privacy", null, Lu.Eye) { browse(context, "https://github.com/theBissonBison/bookorbit/blob/main/android/PRIVACY.md") }; Line(); ExternalRow("Source code", "GNU Affero General Public License, version 3", Lu.FileText) { browse(context, "https://github.com/theBissonBison/bookorbit") }; Line(); ExternalRow("BookOrbit", "The server this app is for", Lu.Orbit) { browse(context, "https://github.com/bookorbit/bookorbit") }; Line(); LinkRow("Open source parts", "What this app is built with", Lu.Library) { licences = true } }
     } }

@@ -3570,9 +3570,6 @@ Lapp/perigee/ui/kit/OverlaysKt$ToastHost$2$1;
 Lapp/perigee/ui/kit/OverlaysKt;
 Lapp/perigee/ui/kit/PageKt$nowState$v$2$1;
 Lapp/perigee/ui/kit/PageKt;
-Lapp/perigee/ui/screens/AchievementsKt$Celebration$1$1;
-Lapp/perigee/ui/screens/AchievementsKt$Celebration$2$1;
-Lapp/perigee/ui/screens/AchievementsKt;
 Lapp/perigee/ui/screens/BrowseList;
 Lapp/perigee/ui/screens/ComposableSingletons$DownloadsScreenKt;
 Lapp/perigee/ui/screens/ComposableSingletons$HomeKt;
@@ -12425,12 +12422,6 @@ SPLapp/perigee/ui/kit/PageKt;->getLocalBottomRoom()Landroidx/compose/runtime/Pro
 SPLapp/perigee/ui/kit/PageKt;->getWIDE()F
 SPLapp/perigee/ui/kit/PageKt;->nowState$lambda$1(Landroidx/compose/runtime/State;)Ljava/lang/Object;
 SPLapp/perigee/ui/kit/PageKt;->nowState(Lkotlinx/coroutines/flow/StateFlow;Landroidx/compose/runtime/Composer;I)Ljava/lang/Object;
-SPLapp/perigee/ui/screens/AchievementsKt$Celebration$1$1;-><init>(Landroidx/compose/runtime/MutableState;Landroidx/compose/runtime/State;Lkotlin/coroutines/Continuation;)V
-SPLapp/perigee/ui/screens/AchievementsKt$Celebration$1$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-SPLapp/perigee/ui/screens/AchievementsKt$Celebration$2$1;-><init>(ZLandroidx/compose/runtime/MutableState;Landroidx/compose/runtime/State;Lkotlin/coroutines/Continuation;)V
-SPLapp/perigee/ui/screens/AchievementsKt$Celebration$2$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-SPLapp/perigee/ui/screens/AchievementsKt;->Celebration$lambda$2(Landroidx/compose/runtime/MutableState;)Lkotlinx/serialization/json/JsonObject;
-SPLapp/perigee/ui/screens/AchievementsKt;->Celebration(ZLandroidx/compose/runtime/Composer;I)V
 SPLapp/perigee/ui/screens/BrowseList;-><clinit>()V
 SPLapp/perigee/ui/screens/BrowseList;-><init>(Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/graphics/vector/ImageVector;Ljava/util/List;)V
 SPLapp/perigee/ui/screens/ComposableSingletons$DownloadsScreenKt;-><clinit>()V

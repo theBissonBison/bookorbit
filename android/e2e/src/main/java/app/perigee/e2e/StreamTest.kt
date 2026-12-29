@@ -59,7 +59,7 @@ class StreamTest : Harm() {
     @Test fun g_aBookThatIsOpenedStays() {
         val book = "Salt and Timber"; fresh(); Server.reset(book); Base.openPage(book); Thread.sleep(1500); thin(250_000); ReadyTest.tapRead(); val took = ms(60_000, "The first page") { ReadyTest.number() != null }; android.util.Log.i("PerigeeTest", "ebook on a thin line: $took ms")
         Thread.sleep(6000); val asked = ReadyTest.seen(); check(asked.count { it.endsWith("/serve") } == 1 && asked.none { it.endsWith("/download") }) { "Fetched more than once: ${asked.filter { "/files/" in it }}" }
-        chaos("reset", "spare" to "^$"); Phone.back(); Phone.need("Downloaded", 10.0); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); corner(2); Phone.reach(book); check(Phone.nodes().any { "· Opened " in it.text }) { "Not marked as opened" }; Phone.tap(book); if (!Phone.has("Close book")) Phone.find("Close book", 3.0) ?: ReadyTest.tapRead(); eventually("The book without the server", 15) { ReadyTest.number() != null }; chaos("pass"); Phone.back()
+        chaos("reset", "spare" to "^$"); Phone.back(); Phone.need("Downloaded", 10.0); Phone.stop(); Phone.open(); Phone.need("Requests", 30.0); Base.downloads(); Phone.reach(book); check(Phone.nodes().any { "· Opened " in it.text }) { "Not marked as opened" }; Phone.tap(book); if (!Phone.has("Close book")) Phone.find("Close book", 3.0) ?: ReadyTest.tapRead(); eventually("The book without the server", 15) { ReadyTest.number() != null }; chaos("pass"); Phone.back()
     }
     /** The pages of a comic come one by one, and its file behind them. */
     @Test fun h_aComicComesBehindItsPages() {

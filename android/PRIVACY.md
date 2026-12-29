@@ -1,11 +1,13 @@
-# Privacy policy of Perigee
+# Privacy policy of Books
 
-Last changed: December 27, 2026
+This is the app for BookOrbit servers that was called Perigee until version 1.5.
 
-Perigee is an Android app that reads and plays the books on a BookOrbit server you choose. The server is run by you or by somebody you know, not by the
-makers of Perigee.
+Last changed: December 28, 2026
 
-**The makers of Perigee receive nothing.** The app has no ads, no tracking, no statistics and no crash reports. It has no server of its own.
+Books is an Android app that reads and plays the books on a BookOrbit server you choose. The server is run by you or by somebody you know, not by the
+makers of the app.
+
+**The makers of the app receive nothing.** The app has no ads, no tracking, no statistics and no crash reports. It has no server of its own.
 
 The app talks to your server and to nobody else, with one exception: [messages about books you ordered](#messages-from-your-server) can come through a push
 service, usually Google's. It can't read them, and you can switch it off.
@@ -38,11 +40,11 @@ app says so when you sign in.
 ## Messages from your server
 
 When you order a book, your server asks you before it downloads something, and tells you when the book is there. It can only reach a closed app through the
-push service of the phone. On most phones that is Google's. If you have installed another app for this, such as ntfy, Perigee uses that instead.
+push service of the phone. On most phones that is Google's. If you have installed another app for this, such as ntfy, the app uses that instead.
 
 | The push service | |
 |---|---|
-| Sees | That this phone uses Perigee, the address of your server's connection, and when a message comes and how long it is |
+| Sees | That this phone uses the app, the address of your server's connection, and when a message comes and how long it is |
 | Does not see | What a message says, which book it is about, or who you are on your server. Your server encrypts each message for this phone alone, and only the app can open it |
 
 The app holds no code of Google for this. Soon after you sign in, before you order anything, it asks the Google Play services on the phone for an address

@@ -1,4 +1,6 @@
-# How Perigee is built
+# How Books is built
+
+The app was called Perigee until version 1.5. The package, the classes and the files keep that name.
 
 ## In short
 
@@ -95,7 +97,7 @@ The first version followed the look of the original iPhone app closely. Since 1.
 | Labels on covers stand along the lower edge, because titles are at the top. EPUB is not labelled | `Badges` |
 | Numbers are numbers, bars or a calendar, and the year is a wheel. No goals and no forecasts: only what was read | `Activity.kt` |
 | Settings with a clear name stand alone. A second line shows a value, such as the colours in use | `SettingsScreens.kt` |
-| New achievements are one line at the bottom, however many there are | `NewAchievements` |
+| The server's achievements are not shown, and its messages about them are left out of the bell | `notices` |
 
 ## Getting around
 
@@ -107,6 +109,20 @@ The first version followed the look of the original iPhone app closely. Since 1.
 | What a page looks like is set in one place, "View". The menu beside it only does things | `ViewSheet` |
 | The reader's options open with what people change at night: size, page colour, brightness. A change counts for all books, and "Only this book" is offered once | `ReadingPanel`, `ReaderPrefs.fresh` |
 | Nothing that closes stands beside "play". The small player is pushed down to close it | `swipeAway` |
+
+## Versions of an audiobook
+
+BookOrbit keeps every recording as a book of its own, and can link books that are the same work. The app makes one book of them.
+
+| Part | Where | Why it is so |
+|---|---|---|
+| The server folds linked books into one row | `Books.body`, `collapseLinked` | Counting and paging stay right. It shows the edition read last |
+| The version chosen on the phone takes its place | `Versions.tidy` | A version that was chosen but not heard yet is unknown to the server. Rows of Home and the car, which the server does not fold, go through the same function |
+| Which books belong together is kept on the phone, with their cards | `Versions.groups` | Lists are right at the first look and without a connection |
+| The app links recordings by itself | `Versions.sync`, `together`, `workTitle` | Titles differ in what describes the recording. Only that is taken away, never a number of a part. The author must agree, and two numbers of one series are two books |
+| What was taken apart stays apart | `Prefs.versionsApart` | Otherwise the next look would link it again |
+| Asked only when nobody has decided | `Versions.toPlay` | Decided means chosen here, or begun on any device. The version that plays is the chosen one |
+| No place is carried over | `VersionSheet` | Two recordings run at different speeds and cut their chapters differently. A wrong place is worse than an old one |
 
 ## The word wall
 
@@ -176,7 +192,7 @@ The server does the work (its `docs/EDITION_REQUESTS.md`), and the app shows it.
 
 | Part | Where | Why it is so |
 |---|---|---|
-| Finding something new starts in Downloads | `DownloadsScreen.kt`, `asked` | What waits for an answer comes first, then what is on its way, then the files on the phone |
+| Finding something new starts in Requests | `Requests.kt`, `versionPart` | What waits for an answer comes first, then what is on its way. Files on the phone are a page of their own under You |
 | The search of the library leads there | `FindToDownload` | It only searches the library itself. The button takes the text along |
 | The format is asked for before anything else | `EditionsPage` | An audiobook has a narrator and a length, an ebook has pages. One list for both can't be compared |
 | One line for each thing that tells versions apart | `EditionRow`, `EditionMarks` | Narrator, year and publisher, unabridged or not, length, rating. A computer voice is a warning |

@@ -110,7 +110,7 @@ data class Book(
                 hasCover = if (j.containsKey("hasCover")) j.b("hasCover") else j.containsKey("coverSource") && j.s("coverSource") != null,
                 square = j.s("coverAspectRatio") == "1/1",
                 stack = collapsed?.i("bookCount") ?: 0,
-                editions = j.o("linked")?.i("count") ?: 0,
+                editions = j.o("linked")?.let { it.i("memberCount") ?: (it.a("books").size + 1) } ?: 0,
                 raw = j,
             )
         }

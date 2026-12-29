@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import app.perigee.ui.kit.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import app.perigee.core.*
 import app.perigee.data.AUDIO
 import app.perigee.data.Book
 import app.perigee.data.Books
+import app.perigee.data.Order
 import app.perigee.data.Orders
 import app.perigee.net.Api
 import app.perigee.net.Session
@@ -63,7 +65,7 @@ class RequestsModel(val e: Entry, title: String?, author: String?, kind: String?
     var view by mutableStateOf("active"); var picked by mutableStateOf<Set<Int>?>(null)
     private val on = { x: Event -> x == Event.Requests || x == Event.Resume }
     val mine = Loader(e.scope, on) { load("/book-requests") }
-    val queue = Loader(e.scope, on) { load("/admin/book-requests") }
+    val queue by lazy { Loader(e.scope, on) { load("/admin/book-requests") } }
     val counts = Loader(e.scope, on) { Api.obj("/book-requests/view-counts") }
     /** The requests with a chosen version, which have a page of their own. */
     val orders = if (canOrder()) Loader(e.scope, on) { Orders.mine() } else null
@@ -89,7 +91,16 @@ class RequestsModel(val e: Entry, title: String?, author: String?, kind: String?
     }
     /** Which results are owned or asked for already. */
     private suspend fun check() { val l = works(found).take(50); if (l.isEmpty()) return; val k = if (kind == "both") "ebook" else kind; runCatching { val r = Api.post("/book-requests/availability", jo("items" to l.map { w -> joSet("title" to w.title, "author" to w.authors.firstOrNull(), "isbn13" to w.isbn13, "mediaKind" to k, "providerKey" to w.head.s("provider"), "providerId" to w.head.s("providerId")) })); val a = (r as? JsonArray)?.filterIsInstance<J>() ?: (r as J).a("items"); l.zip(a).forEach { (w, x) -> known[w.key] = x } } }
-    fun reload() { mine.refresh(); queue.refresh(); counts.refresh(); orders?.refresh() }
+    fun reload() { mine.refresh(); if (manager) queue.refresh(); counts.refresh(); orders?.refresh() }
+    /** The order that is being answered, and how. */
+    var busy by mutableStateOf<Pair<Int, String>?>(null)
+    fun reply(o: Order, yes: Boolean) {
+        val all = orders ?: return; if (busy != null) return; busy = o.id to if (yes) "yes" else "no"
+        e.scope.launch {
+            try { answer(o, yes)?.let { n -> all.data = all.data?.map { if (it.id == n.id) n else it }; Toasts.show(if (yes) "Download started" else if (n.asks) "Here is the next one" else "Looking further") }; all.refresh() }
+            catch (x: CancellationException) { throw x } catch (x: Exception) { Toasts.show(x.say()) } finally { busy = null }
+        }
+    }
 }
 
 /** With a title this looks for the book. A server that knows versions does that on a page of its own, unless [old] asks for the way by name. */
@@ -97,12 +108,22 @@ fun requestsScreen(title: String? = null, author: String? = null, kind: String? 
     if (!title.isNullOrBlank() && part == "find" && !old && canOrder()) editionsScreen(title, author, when (kind) { "audiobook" -> true; "ebook" -> false; else -> null })
     else Screen("requests") { e -> RequestsPage(e.hold { RequestsModel(e, title, author, kind, forBook, part, old) }) }
 
+/** The first page of the Requests tab. A server may learn to order versions while the app runs, and somebody may sign in to another one. */
+fun requestsTab(): Screen = Screen("requests-tab") { e ->
+    Session.info.nowState(); Session.user.nowState()
+    if (canRequest()) RequestsPage(e.hold("${canOrder()} $manager") { RequestsModel(e, null, null, null, null, "find") }, root = true)
+    else Page("Requests") { item { Empty(Lu.Download, "Requests are switched off", if (Session.can("book_request_access")) "To turn them on, open You > Settings and tap Show book requests." else "Your account can't ask for books on this server.") } }
+}
+
 @Composable
-private fun RequestsPage(m: RequestsModel) {
-    val nav = LocalNav.current; val scope = rememberCoroutineScope(); var send by remember { mutableStateOf<Work?>(null) }
+private fun RequestsPage(m: RequestsModel, root: Boolean = false) {
+    val list = rememberLazyListState()
+    if (m.orders != null) Again(30_000, m.orders.data.orEmpty().any { it.open }) { if (m.busy == null) m.orders.refresh() }
+    val nav = LocalNav.current; if (root) LaunchedEffect(nav.again[Tab.Requests]) { if ((nav.again[Tab.Requests] ?: 0) > 0) list.animateScrollToItem(0) }
+    val scope = rememberCoroutineScope(); var send by remember { mutableStateOf<Work?>(null) }
     fun bulk(path: String, done: String) { val ids = m.picked.orEmpty().toList(); scope.launch { try { val r = Api.post(path, jo("ids" to ids)) as? J; Toasts.show(r?.a("failed")?.firstOrNull()?.let { "${it.str("title")}: ${it.str("reason")}" } ?: done); m.picked = null; m.reload(); Bus.send(Event.Requests) } catch (e: Exception) { Toasts.show(e.say()) } } }
     val p = m.picked
-    Page(if (p == null) "Book requests" else "${p.size} selected", { if (p != null) m.picked = null else nav.back() }, close = p != null, onRefresh = { m.reload() }, refreshing = m.mine.pulled, actions = {
+    Page(if (p == null) "Requests" else "${p.size} selected", if (root && p == null) null else ({ if (p != null) m.picked = null else nav.back() }), close = p != null, state = list, onRefresh = { m.reload() }, refreshing = m.mine.pulled, actions = {
         if (p != null) { val rows = m.mine.data.orEmpty().filter { it.int("id") in p }; IconBtn(Lu.EyeOff, "Hide", rows.isNotEmpty()) { bulk("/book-requests/dismiss", "Hidden") }; IconBtn(Lu.CircleX, "Cancel requests", rows.any { it.str("status") !in DONE }, tint = pal.danger) { bulk("/book-requests/cancel", "Cancelled") } }
         else if (m.part == "mine") { val c = m.counts.data ?: EMPTY; MenuBtn(Lu.EllipsisVertical, "Show and select", listOf(Block(REQUEST_VIEWS.map { (id, n) -> Item(n, desc = c.i(id)?.let { "$it" }, checked = m.view == id) { m.view = id; m.mine.refresh() } }, "Show"), block(Item("Select", Lu.CircleCheck, enabled = !m.mine.data.isNullOrEmpty()) { m.picked = emptySet() })), width = 230) }
     }) {
@@ -116,17 +137,23 @@ private val REQUEST_VIEWS = listOf("active" to "Everything open", "all" to "All"
 
 // Find
 
-/** The search of a server that knows versions, with what was asked for lately. */
+/** Looking for something new, and what became of it so far. For servers that know versions. */
 private fun LazyListScope.versionPart(m: RequestsModel, nav: Nav) {
     item {
         fun go() { if (m.title.isNotBlank()) { nav.open(editionsScreen(m.title.trim())); m.title = "" } }
         val scan = remember { scannerScreen { t, a -> nav.open(editionsScreen(t, a)) } }
         SearchBox(m.title, { m.title = it }, FIND, onSearch = ::go, trailing = { if (m.title.isBlank()) IconBtn(Lu.ScanBarcode, "Scan a book", size = 21.dp) { nav.open(scan) } else IconBtn(Lu.ArrowRight, "Look for “${m.title.trim().take(60)}”", tint = pal.accent) { go() } })
     }
-    val open = m.orders?.data.orEmpty().filter { it.open }; if (open.isNotEmpty()) { item { SectionTitle("Your open requests") { CountText("${open.size}") } }; items(open.take(6), { "o${it.id}" }) { o -> OrderRow(o, m.moving) { nav.open(orderScreen(o.id, o)) } } }
+    val l = m.orders?.data.orEmpty(); val ask = l.filter { it.asks }; val going = l.filter { it.open && !it.asks || it.state == "failed" && fresh(it) }; val came = l.filter { it.state == "available" && fresh(it) }
+    if (m.orders?.data == null && m.orders?.error != null && !Api.offline.value) item { Text("Your requests did not load. Pull down to try once more.", Modifier.padding(top = 14.dp), style = T.small, color = pal.warn) }
+    if (ask.isNotEmpty()) { item { SectionTitle("Waits for your answer") { CountText("${ask.size}") } }; items(ask, { "ask${it.id}" }) { o -> Box(Modifier.padding(bottom = 12.dp)) { AskCard(o, m.busy?.let { (id, how) -> if (id == o.id) how else "other" }, { nav.open(orderScreen(o.id, o)) }) { m.reply(o, it) } } } }
+    if (going.isNotEmpty()) { item { SectionTitle("On its way") { CountText("${going.size}") } }; items(going, { "go${it.id}" }) { o -> OrderRow(o, m.moving) { nav.open(orderScreen(o.id, o)) } } }
+    if (came.isNotEmpty()) { item { SectionTitle("New in your library") { CountText("${came.size}") } }; items(came, { "came${it.id}" }) { o -> OrderRow(o, null) { nav.open(o.book?.let { bookScreen(it, null) } ?: orderScreen(o.id, o)) } } }
     item { val recent = Prefs.recentRequests.now().filterIsInstance<J>(); if (recent.isNotEmpty()) { SectionTitle("Recent") { TextBtn("Clear") { Prefs.recentRequests.reset() } }; Chips { recent.forEach { r -> Chip(r.str("title").take(60), icon = Lu.Clock, round = true) { nav.open(editionsScreen(r.str("title"), r.s("author"))) } } } } }
-    arrived(m, nav)
+    arrived(m, nav, came.map { it.id }.toSet())
 }
+/** Finished or failed not long ago, so it is still worth a line. */
+private fun fresh(o: Order) = (instant(o.updated)?.toEpochMilli() ?: 0) > System.currentTimeMillis() - 2 * 86_400_000L
 
 private fun LazyListScope.findPart(m: RequestsModel, nav: Nav, onSend: (Work) -> Unit) {
     item {
@@ -154,8 +181,8 @@ private fun LazyListScope.findPart(m: RequestsModel, nav: Nav, onSend: (Work) ->
 }
 
 /** What came lately, as covers. */
-private fun LazyListScope.arrived(m: RequestsModel, nav: Nav) {
-    val came = m.mine.data.orEmpty().filter { it.str("status") == "available" && it.has("matchedBookId") }; if (came.isNotEmpty()) item { SectionTitle("Arrived"); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) { came.take(12).forEach { r -> val b = Book.light(r.int("matchedBookId"), r.str("title"), r.sl("authors")); Column(Modifier.width(112.dp).clickable { nav.open(bookScreen(b.id, null)) }) { Cover(b, Modifier.fillMaxWidth(), badges = false); Text(b.title, Modifier.padding(top = 7.dp), style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (r.str("mediaKind") == "audiobook") "Ready to listen" else "Ready to read", style = T.small, color = pal.good) } } } }
+private fun LazyListScope.arrived(m: RequestsModel, nav: Nav, above: Set<Int> = emptySet()) {
+    val came = m.mine.data.orEmpty().filter { it.str("status") == "available" && it.has("matchedBookId") && it.int("id") !in above }; if (came.isNotEmpty()) item { SectionTitle("Arrived"); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) { came.take(12).forEach { r -> val b = Book.light(r.int("matchedBookId"), r.str("title"), r.sl("authors")); Column(Modifier.width(112.dp).clickable { nav.open(bookScreen(b.id, null)) }) { Cover(b, Modifier.fillMaxWidth(), badges = false); Text(b.title, Modifier.padding(top = 7.dp), style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (r.str("mediaKind") == "audiobook") "Ready to listen" else "Ready to read", style = T.small, color = pal.good) } } } }
 }
 
 private val BOOK_FORMATS = listOf("epub", "mobi", "azw3", "azw", "fb2", "pdf", "kepub", "djvu", "cbz", "cbr", "cb7", "cbx")

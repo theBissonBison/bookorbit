@@ -27,10 +27,10 @@ import app.perigee.data.Book
 import app.perigee.data.Books
 import app.perigee.data.Sort
 import app.perigee.data.Status
+import app.perigee.data.Versions
 import app.perigee.data.rule
 import app.perigee.net.Api
 import app.perigee.net.FromCache
-import app.perigee.net.NotCached
 import app.perigee.net.Session
 import app.perigee.system.CoverProvider
 import app.perigee.ui.screens.libraryFirst
@@ -92,11 +92,11 @@ internal object Shelf {
         if (group != null) putString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, group)
     }
 
-    private fun tabs() = listOf(folder(LISTEN, "Listen", R.drawable.ic_headphones), folder(CHAPTERS, "Chapters", R.drawable.ic_chapters), folder(LIBRARY, "Library", R.drawable.ic_library), folder(PHONE, "Downloads", R.drawable.ic_download))
+    private fun tabs() = listOf(folder(LISTEN, "Listen", R.drawable.ic_headphones), folder(CHAPTERS, "Chapters", R.drawable.ic_chapters), folder(LIBRARY, "Library", R.drawable.ic_library), folder(PHONE, "Downloads", R.drawable.ic_drive))
 
     /** The list behind a number. Media3 looks it up before it lets a car follow the changes of a list, and without an answer the car never hears of any. */
     fun list(id: String): MediaItem? = when {
-        id == ROOT -> folder(ROOT, "Perigee")
+        id == ROOT -> folder(ROOT, "Books")
         id == "authors" -> folder(id, "Authors", R.drawable.ic_person)
         id == "series" -> folder(id, "Series", R.drawable.ic_series)
         id == AGAIN -> silent()
@@ -157,11 +157,11 @@ internal object Shelf {
         }
     }
 
-    private fun stored() = Downloads.all.value.values.filter { it.stored && it.audio }.sortedByDescending { it.opened ?: it.done ?: 0 }.map { it.book }
+    private fun stored() = Downloads.all.value.values.filter { it.stored && it.audio }.sortedByDescending { it.opened ?: it.done ?: 0 }.map { it.book }.let { Versions.tidy(it, here = true) }
     private val audio get() = rule("format", "includesAny", AUDIO.toList())
 
     private suspend fun started(limit: Int): List<Book>? = known("started$limit", Book::id) { hearing(limit) }
-    private suspend fun hearing(limit: Int) = Api.obj("/dashboard/scrollers/continue-listening", "limit" to limit).a("books").map(Book::of)
+    private suspend fun hearing(limit: Int) = Api.obj("/dashboard/scrollers/continue-listening", "limit" to limit).a("books").map(Book::of).let(Versions::tidy)
 
     /** What to go on with, and then what could be started. Without a connection the books on this phone come first. */
     private suspend fun listen(): List<MediaItem> = coroutineScope {
@@ -208,16 +208,11 @@ internal object Shelf {
     private suspend fun all(): All {
         known("all", Book::id) { everything() }?.let { return All(it, true) }
         val seen = withContext(FromCache()) { buildList { for (p in 0..4) addAll(attempt { libraryFirst(p) } ?: break) } + attempt { hearing(12) }.orEmpty() }
-        return All((stored() + seen.filter { it.hasAudio && it.stack < 2 }).distinctBy { it.id }.sortedBy { it.title.lowercase() }, false)
+        return All((stored() + seen.filter { it.hasAudio && it.stack < 2 }).distinctBy { it.id }.let { Versions.tidy(it, here = true) }.sortedBy { it.title.lowercase() }, false)
     }
 
-    /** The audiobooks by name, a hundred at a time. The app does this ahead, so the car has its list before anybody drives. */
-    suspend fun everything(): List<Book> = buildList {
-        for (p in 0..9) {
-            val page = try { Books.page("/books/query", Books.body(p, Sort("title", "asc"), listOf(audio), size = 100)) } catch (e: NotCached) { if (p == 0) throw e; break }
-            addAll(page.items); if (size >= page.total || page.items.isEmpty()) break
-        }
-    }
+    /** The audiobooks by name, each once. The app does this ahead, so the car has its list before anybody drives. */
+    suspend fun everything(): List<Book> = Versions.tidy(Versions.audiobooks())
 
     /** The server knows best what is meant. When it is silent, the words are looked for in the books that are known. */
     suspend fun search(q: String): List<Book> = withTimeoutOrNull(PATIENCE) { attempt { Books.page("/books/query", Books.body(0, Sort("relevance", "desc"), listOf(audio), q, 30)).items } } ?: run {

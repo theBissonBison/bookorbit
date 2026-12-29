@@ -139,6 +139,7 @@ private fun OnHome(home: HomeData?, libs: List<J>, shelves: List<J>) {
         chosen = ids
         scope.launch { try { Account.save(jo("dashboardConfig" to config.with("libraryIds" to ids.toList()))); app.perigee.core.Bus.send(Event.Books(null)) } catch (e: Exception) { Toasts.show(e.say()) } }
     }
+    val words = wallCount()
     Column(Modifier.fillMaxWidth()) {
         SectionTitle("Libraries")
         Rows {
@@ -148,7 +149,7 @@ private fun OnHome(home: HomeData?, libs: List<J>, shelves: List<J>) {
         SectionTitle("Sections")
         Rows {
             Reorder(homeOrder(), { it.id }, { l -> Prefs.homeOrder.value = JsonArray(l.map { JsonPrimitive(it.id) }) }) { s, handle ->
-                val empty = home?.empty(s.id) == true
+                val empty = if (s.id == WALL) words == 0 else home?.empty(s.id) == true
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { ToggleRow(s.name, s.id !in off, if (empty) "Empty now" else s.text) { on -> Prefs.homeOff.value = JsonArray((if (on) off - s.id else off + s.id).map(::JsonPrimitive)) } }
                     handle()

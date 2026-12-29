@@ -73,6 +73,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         Live.init()
         Notify.init()
         app.perigee.data.afterOrder = Notify::ordered
+        AppScope.launch(Dispatchers.Default) { app.perigee.data.Versions.watch() }
         AppScope.launch(Dispatchers.IO) { Notes.channels(this@App); if (Session.state.value == Session.State.In) Queue.load(); Outbox.init(); Db.trimCache() }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = arrived()
@@ -133,7 +134,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 Api.forget(); Looks.forget(); Start.forget()
                 CookieManager.getInstance().removeAllCookies(null)
             }
-            Prefs.clearAccount()
+            Prefs.clearAccount(); app.perigee.data.Versions.forget()
             Queue.items.value = emptyList()
             Server.clear()
             Session.forget()

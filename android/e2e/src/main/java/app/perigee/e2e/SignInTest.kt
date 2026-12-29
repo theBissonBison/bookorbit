@@ -30,7 +30,7 @@ class SignInTest {
     }
     @Test fun d_theKeyAloneIsEnough() {
         fresh(); Base.signIn(); Phone.need("Home screen settings", 15.0); Base.noTrouble()
-        Phone.stop(); Phone.open(); Phone.need("Downloads", 20.0); check(!Phone.has("Server address")) { "The app forgot the key" }
+        Phone.stop(); Phone.open(); Phone.need("Requests", 20.0); check(!Phone.has("Server address")) { "The app forgot the key" }
     }
     @Test fun e_signingOutAsksFirst() {
         Phone.stop(); Phone.open(); Base.home(); Base.tab("You"); Phone.tap("@"); Phone.reach("Sign out"); Phone.tap("Sign out"); Phone.need("Sign out?")
@@ -41,6 +41,6 @@ class SignInTest {
         val name = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("password") ?: return
         fresh(); Phone.fill("books.example.com", Server.address); Phone.enter(); Phone.tap("Password", 25.0)
         Phone.tap("Username", nth = 1); Phone.type("admin"); Phone.back(); Thread.sleep(400); val field = Phone.nodes().last { it.editable }; Phone.tapAt(field.box.centerX(), field.box.centerY()); Phone.type(name); Phone.back(); Thread.sleep(400)
-        Phone.tap("Sign in"); Phone.need("Downloads", 30.0); Phone.stop(); Phone.open(); Phone.need("Downloads", 20.0); check(!Phone.has("Server address")) { "The app forgot the sign-in" }
+        Phone.tap("Sign in"); Phone.need("Requests", 30.0); Phone.stop(); Phone.open(); Phone.need("Requests", 20.0); check(!Phone.has("Server address")) { "The app forgot the sign-in" }
     }
 }

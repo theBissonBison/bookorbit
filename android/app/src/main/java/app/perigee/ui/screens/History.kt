@@ -149,5 +149,5 @@ private suspend fun poster(context: android.content.Context, l: List<J>, title: 
         c.save(); c.clipPath(android.graphics.Path().apply { addRoundRect(to, 12f, 12f, android.graphics.Path.Direction.CW) })
         if (pic != null) { val s = maxOf(cw / pic.width.toFloat(), ch / pic.height.toFloat()); val sw = (cw / s).toInt(); val sh = (ch / s).toInt(); c.drawBitmap(pic, Rect((pic.width - sw) / 2, (pic.height - sh) / 2, (pic.width + sw) / 2, (pic.height + sh) / 2), to, p) }
         else { p.color = 0xFF4D412A.toInt(); c.drawRect(to, p); p.color = 0xFFF6E7C6.toInt(); p.textSize = cw / 9f; var ty = y + cw / 5f; r.str("title").split(' ').chunked(2).take(5).forEach { t -> c.drawText(t.joinToString(" ").take(17), x + cw / 14f, ty, p); ty += cw / 7f } }; c.restore() }
-    p.color = 0xFF8A8172.toInt(); p.textSize = 28f; c.drawText("Perigee", pad.toFloat(), h - 46f, p); b
+    p.color = 0xFF8A8172.toInt(); p.textSize = 28f; c.drawText("Books", pad.toFloat(), h - 46f, p); b
 }

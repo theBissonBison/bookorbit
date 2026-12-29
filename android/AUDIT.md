@@ -54,7 +54,7 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 | Offline | Downloads, automatic downloads, reading, changes made without a connection, places reset elsewhere | Auto |
 | Uploads | A file shared from another app, several files, waiting for Wi-Fi, going on after a restart | Auto, Hand |
 | Getting books | Versions from the catalogues, choosing, changing, yes and no on the page and in the notification, answers from two phones, choosing a release by hand, download, review, magnet link, approving someone else's | Auto, Hand |
-| Activity | Reading, achievements, new ones, Year in Review, history, notebook | Auto (opens with content), Hand |
+| Activity | Reading, Year in Review, history, notebook | Auto (opens with content), Hand |
 | Settings | Every page | Auto (opens), Hand |
 | Nord | Only colours of the palette | Unit, Auto |
 | Privacy | Nothing is sent to anyone but the server, also while scanning | Auto |

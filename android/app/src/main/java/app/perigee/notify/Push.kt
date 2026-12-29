@@ -93,7 +93,7 @@ object Push {
                 saved = jo("by" to by, "key" to key, "old" to (old.s("url") ?: old.s("old")), "refused" to old.sl("refused"), "tries" to old.int("tries"))
             }
             UnifiedPush.saveDistributor(App.it, by)
-            UnifiedPush.register(App.it, messageForDistributor = "Perigee", vapid = key)
+            UnifiedPush.register(App.it, messageForDistributor = "Books", vapid = key)
             send()
         }
     }

@@ -45,6 +45,7 @@ object Start {
     fun begin() {
         if (Session.state.value != Session.State.In) return
         home = AppScope.async(Dispatchers.Default) {
+            async(Dispatchers.IO) { app.perigee.data.Versions.groups.value }.await()
             val looks = async(Dispatchers.IO) { runCatching { Looks.load() } }
             val data = runCatching { withContext(FromCache()) { loadHome() } }.getOrNull()
             looks.await()

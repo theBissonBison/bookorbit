@@ -79,7 +79,7 @@ def speech(text, out, extra=()):
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"flite=textfile={t}:voice=slt", *extra, str(out)], check=True)
 
 def m4b(path, title, author, narrator, chapters, art, series=None, year="2021"):
-    path.parent.mkdir(parents=True, exist_ok=True); wavs, meta, at = [], [";FFMETADATA1", f"title={title}", f"album={title}", f"artist={author}", f"composer={narrator}", f"date={year}", "genre=Fantasy"], 0
+    path.parent.mkdir(parents=True, exist_ok=True); wavs, meta, at = [], [";FFMETADATA1", f"title={title}", f"album={title}", f"artist={author}", *([f"composer={narrator}"] if narrator else []), f"date={year}", "genre=Fantasy"], 0
     if series: meta += [f"series={series[0]}", f"series-part={series[1]}", f"show={series[0]}"]
     for i, (name, text) in enumerate(chapters):
         w = TMP / f"b{i}.wav"; speech(text, w); ms = int(float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(w)])) * 1000)
@@ -126,6 +126,9 @@ epub(LIB / "Oskar Lind/Read Along with Me/Read Along with Me.epub", "Read Along 
 for n, name in enumerate(["Night Trains", "The Sleeper Car"], 1):
     sq = art(f"n{n}.jpg", name, "Iris Kovac", (90, 40, 120), (20, 20, 50), size=(1000, 1000))
     m4b(LIB / f"Iris Kovac/{name}/{name}.m4b", name, "Iris Kovac", "Selma Ward", [(f"Chapter {i}", " ".join(paragraphs(1))) for i in range(1, 5)], sq, ("Night Trains", n))
+# One book in three recordings, filed the way they come from different places.
+for n, (name, who) in enumerate([("Cold Causeway", "Jonah Reed"), ("Cold Causeway (Selma Ward)", "Selma Ward"), ("Cold Causeway - A Full-Cast Dramatisation", "")]):
+    m4b(LIB / f"Edith Crane/{name}/{name}.m4b", name, "Edith Crane", who, [(f"Chapter {i}", " ".join(paragraphs(1))) for i in range(1, 4 + n)], art(f"cc{n}.jpg", "Cold Causeway", "Edith Crane", [(60, 110, 130), (150, 90, 60), (100, 60, 110)][n], (20, 40, 50), size=(1000, 1000)), year=str(2016 + n * 3))
 d = LIB / "Tom Hale/Winter Signals"; d.mkdir(parents=True, exist_ok=True); ws = art("ws.jpg", "Winter Signals", "Tom Hale", (120, 160, 190), (40, 50, 80), size=(1000, 1000))
 for i in range(1, 4): speech(" ".join(paragraphs(2)), d / f"{i:02d} - Part {i}.mp3", ["-i", str(ws), "-map", "0:a", "-map", "1:v", "-c:v", "copy", "-id3v2_version", "3", "-b:a", "48k", "-metadata", "album=Winter Signals", "-metadata", "artist=Tom Hale", "-metadata", f"title=Part {i}", "-metadata", f"track={i}/3"])
 pdf(LIB / "Ines Marlowe/Field Notes on Tides/Field Notes on Tides.pdf", "Field Notes on Tides", [(f"Section {i}: {t}", [s[:88] for p in paragraphs(4) for s in textwrap.wrap(p, 84)][:30]) for i, t in enumerate(["Moon and water", "Neap tides", "Spring tides", "Reading a table", "Harbours", "Estuaries", "Currents", "Storm surge", "Instruments", "Logs", "Errors", "Index"], 1)])

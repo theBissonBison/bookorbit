@@ -61,17 +61,15 @@ private fun YouPage(e: Entry) {
     val nav = LocalNav.current; val list = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(nav.again[Tab.You]) { if ((nav.again[Tab.You] ?: 0) > 0) list.animateScrollToItem(0) }
     val waiting = Outbox.pending.nowState(); val access = Session.access.nowState()
-    val unread = if (Session.can("notification_access")) e.hold("notes") { Loader(e.scope, { it == Event.Notifications || it == Event.Resume }) { (Api.get("/notifications/unread-count") as? J) ?: EMPTY } }.data?.let { it.i("count") ?: it.i("unreadCount") } ?: 0 else 0
+    val unread = if (Session.can("notification_access")) e.hold("notes") { Loader(e.scope, { it == Event.Notifications || it == Event.Resume }) { notices() } }.data.orEmpty().count { !it.b("read") } else 0
     Page("You", state = list, actions = { if (Session.can("notification_access")) Box { IconBtn(Lu.Bell, "Notifications") { nav.open(notificationsScreen()) }; if (unread > 0) Badge(unread.coerceAtMost(99)) } }) {
         item {
             ProfileCard { nav.open(accountScreen()) }
             if (access != Access.Full) { Gap(); Notice(if (access == Access.OldServer) "This server has no full access keys, so Activity, Notebook and the AI features are empty." else "Activity, Notebook and the AI features need a key with full access.", Lu.KeyRound, action = "Account", onAction = { nav.open(accountScreen()) }) }
-            // What is on this phone comes first: it is what works without a connection.
             val stored = app.perigee.work.Downloads.all.nowState().values.filter { it.stored }
-            Gap(8.dp); Rows { LinkRow("Downloads", icon = Lu.Download, value = if (stored.isEmpty()) "None" else "${count(stored.size, "book")} · ${app.perigee.core.bytes(stored.sumOf { it.size })}") { nav.select(Tab.Downloads) } }
             val words = wallCount()
             SectionTitle("Reading"); Rows { LinkRow("Activity", icon = Lu.Activity) { nav.open(activityScreen()) }; Line(); LinkRow("History", icon = Lu.History) { nav.open(historyScreen()) }; Line(); LinkRow("Notebook", icon = Lu.NotebookPen) { nav.open(notebookScreen()) }; Line(); LinkRow("Word wall", icon = Lu.BookA, value = if (words == 0) null else "$words") { nav.open(wordWallScreen()) } }
-            if (canRequest() || Session.can("library_upload")) { SectionTitle("Library"); Rows { if (canRequest()) LinkRow("Book requests", icon = Lu.Inbox) { nav.open(requestsScreen(part = if (canOrder()) "mine" else "find")) }; if (canRequest() && Session.can("library_upload")) Line(); if (Session.can("library_upload")) LinkRow("Uploads", null, Lu.Upload, Uploads.all.nowState().count { it.open }.takeIf { it > 0 }?.toString()) { nav.open(uploadsScreen()) } } }
+            SectionTitle("Library"); Rows { LinkRow("Downloads", icon = Lu.HardDrive, value = if (stored.isEmpty()) "None" else "${count(stored.size, "book")} · ${app.perigee.core.bytes(stored.sumOf { it.size })}") { nav.open(downloadsScreen()) }; if (Session.can("library_upload")) { Line(); LinkRow("Uploads", null, Lu.Upload, Uploads.all.nowState().count { it.open }.takeIf { it > 0 }?.toString()) { nav.open(uploadsScreen()) } } }
             SectionTitle("App"); Rows { LinkRow("Settings", icon = Lu.Settings) { nav.open(settingsScreen()) } }
             if (waiting > 0) Footnote("${count(waiting, "change")} on this phone ${if (waiting == 1) "waits" else "wait"} for the server.")
         }
@@ -168,17 +166,19 @@ private fun AddAddress(old: Address?, onClose: () -> Unit, onSave: (Address) -> 
 
 // Notifications
 
+/** What the server has to say. Its achievements have no place in this app. */
+private suspend fun notices(): List<J> = Api.obj("/notifications", "limit" to 50).let { it.a("items").ifEmpty { it.a("notifications") } }.filter { "achievement" !in it.str("type") }
+
 fun notificationsScreen(): Screen = Screen("notifications") { e ->
     val nav = LocalNav.current; val scope = rememberCoroutineScope()
-    val list = e.hold { Loader(e.scope, { it == Event.Notifications || it == Event.Resume }) { Api.obj("/notifications", "limit" to 50).let { it.a("items").ifEmpty { it.a("notifications") } } } }
+    val list = e.hold { Loader(e.scope, { it == Event.Notifications || it == Event.Resume }) { notices() } }
     fun act(what: suspend () -> Unit) { scope.launch { try { what(); Bus.send(Event.Notifications) } catch (x: Exception) { Toasts.show(x.say()) } } }
     Page("Notifications", { nav.back() }, onRefresh = { list.refresh(pull = true) }, refreshing = list.pulled, actions = { if (!list.data.isNullOrEmpty()) MenuBtn(Lu.EllipsisVertical, "More", listOf(block(Item("Mark all as read", Lu.CheckCheck) { act { Api.patch("/notifications/read-all") } }), block(Item("Clear all", Lu.Trash2, danger = true) { act { Api.delete("/notifications") } }))) }) {
         val l = list.data
         if (l == null) item { if (list.error != null) Failed(list.error!!.say()) { list.refresh() } else Loading() } else if (l.isEmpty()) item { Empty(Lu.Bell, "No notifications") }
         items(l.orEmpty(), { it.str("id") }) { n ->
             val read = n.b("read"); val meta = n.obj("meta"); val book = meta.i("bookId") ?: n.i("bookId"); val type = n.str("type")
-            val award = "achievement" in type && !n.s("message").isNullOrBlank()
-            Rows { CardRow((if (award) n.s("message") else n.s("title")) ?: type.replace('_', ' ').replaceFirstChar(Char::uppercase), listOfNotNull(if (award) "New achievement" else n.s("message") ?: n.s("body"), instant(n.s("createdAt"))?.let { ago(it.toEpochMilli()) }).joinToString("\n"), if ("request" in type) Lu.Inbox else if ("upload" in type || "dock" in type) Lu.Upload else if ("achievement" in type) Lu.Award else Lu.Bell, titleColor = if (read) pal.text2 else null, onClick = { if (!read) act { Api.patch("/notifications/${n.str("id")}/read") }; when { book != null -> nav.open(bookScreen(book, null)); "request" in type -> nav.open(requestsScreen(part = "mine")); "achievement" in type -> nav.open(activityScreen("achievements")) } }) { if (!read) Dot(); IconBtn(Lu.X, "Dismiss", tint = pal.text2, size = 17.dp) { act { Api.delete("/notifications/${n.str("id")}") } } }
+            Rows { CardRow(n.s("title") ?: type.replace('_', ' ').replaceFirstChar(Char::uppercase), listOfNotNull(n.s("message") ?: n.s("body"), instant(n.s("createdAt"))?.let { ago(it.toEpochMilli()) }).joinToString("\n"), if ("request" in type) Lu.Inbox else if ("upload" in type || "dock" in type) Lu.Upload else Lu.Bell, titleColor = if (read) pal.text2 else null, onClick = { if (!read) act { Api.patch("/notifications/${n.str("id")}/read") }; when { book != null -> nav.open(bookScreen(book, null)); "request" in type -> nav.open(requestsScreen(part = "mine")) } }) { if (!read) Dot(); IconBtn(Lu.X, "Dismiss", tint = pal.text2, size = 17.dp) { act { Api.delete("/notifications/${n.str("id")}") } } }
             Line() }
         }
     }

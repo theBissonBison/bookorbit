@@ -116,7 +116,7 @@ object Notify {
         if (!signedIn) return
         when (m.about) {
             About.Offer -> m.question()?.let { ask(it) }
-            About.Test -> if (Notes.allowed(app)) post(ORDER, 0, plain(Notes.OFFERS, m.title.ifBlank { headline(About.Test, null) }, m.text.ifBlank { "This is how Perigee asks before it downloads something." }, "home"))
+            About.Test -> if (Notes.allowed(app)) post(ORDER, 0, plain(Notes.OFFERS, m.title.ifBlank { headline(About.Test, null) }, m.text.ifBlank { "This is how the app asks before it downloads something." }, "home"))
             else -> m.request?.let { id ->
                 val fresh = Memory.change { t -> t.news(id, m.about.key, sent = true).let { it to if (it) t.with(id, m.about.key) else t } }
                 // A message does not say which book it became. The app asks for that when somebody taps.
@@ -212,8 +212,8 @@ object Notify {
             // The next best one is often known already.
             next != null -> if (!ask(next)) replace(q, null)
             order.state in setOf("waiting", "failed", "needs_review") -> if (told) replace(q, null) else replace(q, about(q.request, null, if (accept) "The download did not start" else "Nothing else found yet", listOfNotNull(q.book, order.note).joinToString(". ")))
-            accept -> replace(q, about(q.request, null, "The download has started", "${q.book}. You hear from Perigee when it is ready.").setTimeoutAfter(MOMENT))
-            else -> replace(q, about(q.request, null, "Looking for another one", "${q.book}. You hear from Perigee when there is one.").setTimeoutAfter(MOMENT))
+            accept -> replace(q, about(q.request, null, "The download has started", "${q.book}. You get a message when it is ready.").setTimeoutAfter(MOMENT))
+            else -> replace(q, about(q.request, null, "Looking for another one", "${q.book}. You get a message when there is one.").setTimeoutAfter(MOMENT))
         }
     }
     private const val MOMENT = 5 * 60_000L

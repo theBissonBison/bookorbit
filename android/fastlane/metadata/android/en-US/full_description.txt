@@ -1,6 +1,6 @@
-Perigee brings the books on your own BookOrbit server to your phone: ebooks, PDFs, comics and audiobooks, with or without a connection.
+Books brings the books on your own BookOrbit server to your phone: ebooks, PDFs, comics and audiobooks, with or without a connection.
 
-You need a BookOrbit server that you or somebody you know runs. Perigee contains no books, sells no books and has no server of its own. It is an independent app. It is not made, supported or approved by the BookOrbit project.
+You need a BookOrbit server that you or somebody you know runs. The app contains no books, sells no books and has no server of its own. It is an independent app. It is not made, supported or approved by the BookOrbit project.
 
 READ
 • Ebooks, PDFs and comics, with your place kept on the server
@@ -13,6 +13,7 @@ LISTEN
 • Audiobooks start within seconds, also on a weak connection
 • Chapters, speed, bookmarks and a sleep timer
 • Small steps back and forward, and by chapter
+• Several recordings of a book in one place: choose one, and it stays chosen
 • Android Auto: go on with your book, choose a chapter or start another one
 • Controls on the lock screen, in the notification and on your headphones
 

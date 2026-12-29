@@ -64,7 +64,7 @@ fun AskForNotes() {
     fun done() { Prefs.notesAsked.value = true; Notify.askPermission.value = false }
     AppDialog({ done() }) {
         Text("Allow notifications?", style = T.rowBold)
-        Text("Before anything is downloaded, Perigee shows you what it found and asks.", Modifier.padding(top = 9.dp), color = pal.text2)
+        Text("Before anything is downloaded, the app shows you what it found and asks.", Modifier.padding(top = 9.dp), color = pal.text2)
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.End) {
             TextBtn("Not now") { done() }
             Spacer(Modifier.width(6.dp))

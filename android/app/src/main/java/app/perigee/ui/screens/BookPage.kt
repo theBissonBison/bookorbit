@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,7 @@ import app.perigee.data.BookFile
 import app.perigee.data.Books
 import app.perigee.data.Kind
 import app.perigee.data.Status
+import app.perigee.data.Versions
 import app.perigee.data.formatColour
 import app.perigee.net.Api
 import app.perigee.net.Session
@@ -118,6 +120,8 @@ class BookModel(val id: Int, first: Book?, e: Entry) {
     private val mine: (Event) -> Boolean = { it is Event.Books && (it.ids == null || id in it.ids) || it is Event.Progress && (it.book == null || it.book == id) || it is Event.Shelves || it is Event.Transfers || it is Event.Marks || it == Event.Resume }
     /** What the page shows before the server answered. */
     val early = first
+    /** The version that stood for this book when the page was opened. */
+    val chosen = Versions.of(id)?.let { Versions.chosen(it.ids) }
     val detail = Loader(e.scope, mine) {
         // A change that is still waiting to be sent already counts here.
         var j = Books.detail(id)
@@ -126,10 +130,12 @@ class BookModel(val id: Int, first: Book?, e: Entry) {
     val progress = Loader(e.scope, mine) { Api.get("/books/$id/progress") }
     val sessions = Loader(e.scope, mine) { Api.obj("/books/$id/sessions", "pageSize" to 50) }
     val chapters = Loader(e.scope, { it is Event.Books && it.ids?.contains(id) == true }) { loadChapters() }
-    val similar = Loader(e.scope, { false }) { Api.get("/books/$id/recommendations").objects().map(::light) }
-    val series = Loader(e.scope, { false }) { Api.get("/books/$id/series-books").objects().map(::light) }
-    val author = Loader(e.scope, { false }) { Api.get("/books/$id/author-books").objects().map(::light) }
+    val similar = Loader(e.scope, { false }) { Api.get("/books/$id/recommendations").objects().map(::light).let(::others) }
+    val series = Loader(e.scope, { false }) { Api.get("/books/$id/series-books").objects().map(::light).let(::others) }
+    val author = Loader(e.scope, { false }) { Api.get("/books/$id/author-books").objects().map(::light).let(::others) }
 
+    /** Without the other versions of this book. */
+    private fun others(l: List<Book>) = Versions.tidy(l.filter { it.id != id && Versions.of(id)?.ids?.contains(it.id) != true })
     private fun light(j: J) = Book.of(j).let { b -> if (b.files.isEmpty()) b.copy(files = listOfNotNull(if (j.b("isAudiobook")) BookFile(0, "m4b", "primary", 0, null, null, false) else null)) else b }
 
     private suspend fun loadChapters(): List<ChapterRow> {
@@ -149,7 +155,10 @@ private fun BookPage(m: BookModel) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val d = m.detail.data
-    val b = d?.let(Book::of) ?: m.early
+    // Another version was chosen since, here, in the player or in the car: the page goes along.
+    val group = Versions.groups.nowState()[m.id]; Prefs.versions.now(); val chosen = group?.let { Versions.chosen(it.ids) }
+    LaunchedEffect(chosen) { if (chosen != null && chosen != m.chosen && chosen != m.id) nav.replace(bookScreen(chosen, group.books.firstOrNull { it.id == chosen })) }
+    val b = (d?.let(Book::of) ?: m.early)?.let(Versions::named)
     val list = rememberLazyListState()
     val past by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 1500 } }
     if (b == null) { Page(null, { nav.back() }) { item { if (m.detail.error != null) Failed(m.detail.error!!.say()) { m.detail.refresh() } else Loading() } }; return }
@@ -182,7 +191,8 @@ private fun BookPage(m: BookModel) {
         val ratings = d?.a("communityRatings").orEmpty()
         if (ratings.isNotEmpty() && Prefs.communityRatings.value) item("ratings") { Inset { SectionTitle("Community ratings"); ratings.take(20).forEach { r -> CommunityCard(r, d!!) } } }
         if (d != null) {
-            val editions = d.a("linkedBooks")
+            // Other recordings are behind the button under the title.
+            val editions = d.a("linkedBooks").filter { x -> !b.hasAudio || Versions.of(b.id)?.ids?.contains(x.int("bookId")) != true }
             if (editions.isNotEmpty()) item("editions") { Inset { Editions(editions, b) } }
             if (Session.can("library_edit_metadata") && !d.b("libraryReadOnly")) item("suggestions") { Inset { EditionSuggestions(b, editions.size) } }
             val files = b.files.filter { it.kind != Kind.None || it.content }
@@ -252,6 +262,7 @@ private fun Head(m: BookModel, b: Book, d: J?, main: Main?) {
         if (authors.size > some && !everybody) TextBtn("and ${authors.size - some} more") { everybody = true }
         if (authors.isEmpty()) b.authors.take(6).forEach { Text(it, Modifier.padding(vertical = 10.dp), style = T.rowBold, color = pal.accent) }
         if (b.series != null) LinkLine(b.series + (b.seriesNo?.let { ", book $it" } ?: "")) { b.seriesId?.let { nav.open(seriesScreen(it, b.series)) } }
+        if (b.hasAudio) VersionRow(b) { Ask.version = b to false }
         Gap(12.dp)
         val ebook = b.readable
         if (main == null) PrimaryBtn("No files", Modifier.fillMaxWidth(), Lu.BookOpen, enabled = false) { }
@@ -436,7 +447,7 @@ private fun EditionSuggestions(b: Book, have: Int) {
     SectionTitle("Other editions")
     Rows { found.take(5).forEachIndexed { i, x -> if (i > 0) Line(); val o = Book.of(x.obj("book"))
         CardRow(o.title, listOfNotNull(o.author, o.format?.uppercase(), if (x.str("kind") == "other_format") "Another format" else "Another edition").joinToString(" · "), Lu.Layers2, onClick = { nav.open(bookScreen(o.id, o)) }) {
-            TextBtn("Group") { scope.launch { try { Api.post("/books/links", jo("bookIds" to listOf(b.id, o.id))); Bus.send(Event.Books(setOf(b.id, o.id))); Toasts.show("Grouped as editions") } catch (e: Exception) { Toasts.show(e.say()) } } }
+            TextBtn("Group") { scope.launch { try { Versions.join(b.id, o.id); Toasts.show("Grouped") } catch (e: Exception) { Toasts.show(e.say()) } } }
         }
     } }
 }

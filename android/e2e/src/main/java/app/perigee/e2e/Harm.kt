@@ -23,8 +23,8 @@ abstract class Harm {
         // A run that was cut off may have left the phone with an odd screen.
         if (!ready) { Phone.shell("wm size reset"); Phone.shell("wm density 280"); Phone.shell("settings put system font_scale 1.0"); Phone.shell("settings put global always_finish_activities 0") }
         Phone.turn(false); Phone.online(true); chaos("pass"); Phone.shell("logcat -b crash -c"); Phone.shell("logcat -b events -c")
-        if (!ready) { Phone.open(clear = true); Phone.need("Server address", 40.0); Base.typeIn(address, Server.key); Phone.need("Downloads", 30.0); Thread.sleep(2500); ready = true }
-        else { Phone.stop(); Phone.open(); Phone.need("Downloads", 40.0) }
+        if (!ready) { Phone.open(clear = true); Phone.need("Server address", 40.0); Base.typeIn(address, Server.key); Phone.need("Requests", 30.0); Thread.sleep(2500); ready = true }
+        else { Phone.stop(); Phone.open(); Phone.need("Requests", 40.0) }
     }
     @After fun peace() { runCatching { chaos("pass") }; crash()?.let { throw AssertionError("The app crashed:\n$it") } }
 
@@ -58,9 +58,9 @@ abstract class Harm {
         /** Looks everywhere a person would, whatever shows. */
         fun tour(short: Boolean = false) {
             for (t in 0..4) { corner(t); Thread.sleep(700); Phone.down(); Phone.up() }
-            for (p in listOf("Activity", "History", "Notebook", "Book requests", "Uploads", "Settings").take(if (short) 3 else 6)) { corner(4); if (soft(p)) { Thread.sleep(900); Phone.down(); if (p == "Activity") soft("Achievements", .5); Phone.back(); Thread.sleep(250) } }
-            corner(3); if (soft("Books, authors and series")) { runCatching { Phone.type("harbour") }; Phone.enter(); Thread.sleep(1500); if (soft("Harbour Lights", 1.0, 1) || soft("Harbour Lights", .5)) { Thread.sleep(1500); Phone.down(); Phone.down(); Phone.up(); Phone.back() } }
-            if (!short) { corner(2); if (soft("Find a book or audiobook")) { runCatching { Phone.type("salt road") }; Phone.enter(); if (soft("Audiobook")) { Thread.sleep(2000); Phone.down(); if (soft("Pelham Studios", .8)) { Thread.sleep(700); Phone.back() }; Thread.sleep(300) }; Phone.back(); Thread.sleep(300) } }
+            for (p in listOf("Activity", "History", "Notebook", "Downloads", "Uploads", "Settings").take(if (short) 3 else 6)) { corner(4); if (soft(p)) { Thread.sleep(900); Phone.down(); Phone.back(); Thread.sleep(250) } }
+            corner(2); if (soft("Books, authors and series")) { runCatching { Phone.type("harbour") }; Phone.enter(); Thread.sleep(1500); if (soft("Harbour Lights", 1.0, 1) || soft("Harbour Lights", .5)) { Thread.sleep(1500); Phone.down(); Phone.down(); Phone.up(); Phone.back() } }
+            if (!short) { corner(3); if (soft("Find a book or audiobook")) { runCatching { Phone.type("salt road") }; Phone.enter(); if (soft("Audiobook")) { Thread.sleep(2000); Phone.down(); if (soft("Pelham Studios", .8)) { Thread.sleep(700); Phone.back() }; Thread.sleep(300) }; Phone.back(); Thread.sleep(300) } }
             corner(1); Thread.sleep(600); val s = Phone.size(); Phone.tapAt(s.x / 5, s.y / 2); Thread.sleep(1400); if (soft("Read", .6) || soft("Continue reading", .3)) { Thread.sleep(2500); Phone.tapAt((s.x * .93).toInt(), s.y / 2); Thread.sleep(500); Phone.back(); Thread.sleep(400) }; Phone.back(); Thread.sleep(300)
             soft("Try again", .2); soft("Close book", .2)
         }
@@ -71,7 +71,7 @@ abstract class Harm {
             chaos("pass"); eventually("The app recovering by itself", 60) {
                 // Too many steps back leave the app, as they should. That is not what this is about.
                 if (!Phone.inFront()) { Phone.open(); Thread.sleep(2500) }
-                soft("Close book", .1); if (!Phone.has("Downloads")) { Phone.back(); Thread.sleep(400) }; corner(1); Thread.sleep(700); while (Phone.exactly("Back")) { Phone.back(); Thread.sleep(300) }
+                soft("Close book", .1); if (!Phone.has("Requests")) { Phone.back(); Thread.sleep(400) }; corner(1); Thread.sleep(700); while (Phone.exactly("Back")) { Phone.back(); Thread.sleep(300) }
                 val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .35).toInt(), s.x / 2, (s.y * .8).toInt(), 380); Thread.sleep(2200); Phone.nodes().count { it.text in titles } >= 3
             }
         }

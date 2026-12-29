@@ -136,7 +136,7 @@ class Shutter {
 
 /** The camera picture, or an explanation and another way when it may not be used. */
 @Composable
-fun CameraView(shutter: Shutter, modifier: Modifier = Modifier, codes: Boolean = false, why: String = "Allow camera access for Perigee in Settings, or choose a photo.", onPhoto: ((Bitmap) -> Unit)? = null, onCode: (String) -> Unit = {}) {
+fun CameraView(shutter: Shutter, modifier: Modifier = Modifier, codes: Boolean = false, why: String = "Allow camera access for Books in Settings, or choose a photo.", onPhoto: ((Bitmap) -> Unit)? = null, onCode: (String) -> Unit = {}) {
     val context = LocalContext.current; val owner = LocalLifecycleOwner.current
     fun has() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var allowed by remember { mutableStateOf(has()) }; var asked by remember { mutableStateOf(false) }; var broken by remember { mutableStateOf(false) }

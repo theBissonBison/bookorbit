@@ -43,7 +43,7 @@ class SendingTest : Base() {
         assumeTrue(!Server.plain)
         val name = "The Salt Road"; Server.forget(name)
         Server.send("POST", "/book-requests", JSONObject("""{"title":"$name","authors":["Mara Ellison"],"mediaKind":"audiobook","selfServe":true,"targetLibraryId":${Server.get("/libraries").getJSONArray("items").list().first { it.getString("name") == "Books" }.getInt("id")}}"""))
-        tab("You"); Phone.reach("Book requests"); Phone.tap("Book requests"); Phone.tap("Mine"); Phone.reach(name); Phone.tap(name); Phone.reach("Find a release"); Phone.tap("Find a release")
+        tab("Requests"); Phone.need("Mine", 15.0); Phone.tap("Mine"); Phone.reach(name); Phone.tap(name); Phone.reach("Find a release"); Phone.tap("Find a release")
         Phone.need("Releases", 30.0); Phone.need("Best match", 30.0); Phone.reach("Mara Ellison - The Salt Road"); Phone.tap("Mara Ellison - The Salt Road"); Phone.tap("Download"); Phone.need("Request", 20.0)
         eventually("The download on the server", 60) { Server.get("/book-requests").getJSONArray("items").list().firstOrNull { it.optString("title") == name }?.optString("status")?.takeIf { it in setOf("importing", "needs_review", "available") } }; Server.forget(name)
     }

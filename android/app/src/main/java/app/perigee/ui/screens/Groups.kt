@@ -62,8 +62,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 private suspend fun allBooks(path: String, vararg query: Pair<String, Any?>): Pair<List<Book>, J> {
     val out = ArrayList<Book>(); var page = 0; var last: J
-    while (true) { last = Api.obj(path, "page" to page, "size" to 100, *query); out += kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { last.a("items").map(Book::of) }; if (out.size >= last.int("total") || last.a("items").isEmpty() || ++page > 20) break }
-    return out.distinctBy { it.id } to last
+    while (true) { last = Api.obj(path, "page" to page, "size" to 100, *query); val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { last.a("items").map(Book::of) }; out += got; if (out.size >= last.int("total") || last.a("items").isEmpty() || ++page > 20) break }
+    return app.perigee.data.Versions.tidy(out.distinctBy { it.id }) to last
 }
 
 fun authorScreen(id: Int, name: String): Screen = Screen("author:$id") { e ->

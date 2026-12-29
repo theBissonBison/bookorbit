@@ -26,8 +26,9 @@ class WishesTest : Base() {
         allBooks(); Phone.tap("Audiobooks"); Thread.sleep(2500); val wide = Phone.need("Winter Signals"); val slim = Phone.need("The Lighthouse Atlas")
         check(abs(wide.box.top - slim.box.top) < 4 || Phone.nodes().filter { it.text in listOf("Winter Signals", "The Lighthouse Atlas", "The Sleeper Car", "Night Trains") }.map { it.box.top }.distinct().size <= 2) { "Titles stand at ${wide.box.top} and ${slim.box.top}" }; Phone.tap("Audiobooks"); Thread.sleep(800)
     }
-    @Test fun c_theTabsStay() { allBooks(); repeat(3) { Phone.down() }; val s = Phone.size(); for (t in listOf("Home", "Library", "Downloads", "Search", "You")) check(Phone.nodes().any { it.text == t && it.box.centerY() > s.y * .85 }) { "$t is gone while scrolling" } }
+    @Test fun c_theTabsStay() { allBooks(); repeat(3) { Phone.down() }; val s = Phone.size(); for (t in listOf("Home", "Library", "Search", "Requests", "You")) check(Phone.nodes().any { it.text == t && it.box.centerY() > s.y * .85 }) { "$t is gone while scrolling" } }
     @Test fun d_homeIsAlwaysHome() { fresh(); val s = Phone.size(); Phone.tapAt(s.x / 2, (s.y * .28).toInt()); Phone.need("book-title", 15.0); tab("Library"); Thread.sleep(700); tab("Home"); Phone.need("Home screen settings", 5.0); check(!Phone.has("book-title")) { "Home still shows the book" } }
+    @Test fun o_theNordVersionOfTheFirstIcon() { try { useIcon("Orbit Nord"); check(launcher().single().endsWith("IconNord")) { "The launcher shows ${launcher()}" } } finally { useIcon("Orbit Blue") }; check(launcher().single().endsWith("IconBlue")) }
     @Test fun e_aWordGoesOnTheWallOnlyWithThePlus() {
         fun wall() { Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Word wall"); Phone.tap("Word wall"); Thread.sleep(1200) }
         fun words() = Phone.nodes().filter { it.label.startsWith("Actions for ") }.map { it.label.removePrefix("Actions for ") }
@@ -54,7 +55,7 @@ class WishesTest : Base() {
     }
     @Test fun h_theVoiceEndsWithOneTap() { read("Amber Road"); show(); Phone.tap("Listen"); Phone.need("Next sentence", 30.0); Thread.sleep(1500); Phone.tap("Stop listening"); check(Phone.gone("Next sentence", 6.0)) { "The voice goes on" } }
     @Test fun i_sidewaysTheTabsStandAtTheSide() {
-        fresh(); try { Phone.turn(true); Thread.sleep(2500); val s = Phone.size(); for (t in listOf("Home", "Library", "Downloads", "Search", "You")) check(Phone.nodes().any { it.text == t && it.box.centerX() < s.x * .25 }) { "$t is not at the side: ${Phone.nodes().filter { it.text == t }}" }; tabAtSide("Library"); Phone.need("On this phone", 6.0) } finally { Phone.turn(false); Thread.sleep(1500) }
+        fresh(); try { Phone.turn(true); Thread.sleep(2500); val s = Phone.size(); for (t in listOf("Home", "Library", "Search", "Requests", "You")) check(Phone.nodes().any { it.text == t && it.box.centerX() < s.x * .25 }) { "$t is not at the side: ${Phone.nodes().filter { it.text == t }}" }; tabAtSide("Library"); Phone.need("On this phone", 6.0) } finally { Phone.turn(false); Thread.sleep(1500) }
     }
     private fun tabAtSide(name: String) { val n = Phone.nodes().first { it.text == name && it.box.centerX() < Phone.size().x * .25 }; Phone.tapAt(n.box.centerX(), n.box.centerY()) }
     @Test fun j_whatIsOnThisPhone() {
@@ -64,13 +65,13 @@ class WishesTest : Base() {
     @Test fun k_noGoalsAnywhere() {
         fresh()
         fun none(where: String) = check(Phone.nodes().none { "goal" in it.text.lowercase() || "projected" in it.text }) { "$where still speaks of a goal" }
-        none("Home"); tab("You"); tab("You"); Phone.tap("Activity"); Phone.need("Days read", 20.0); none("Activity"); Phone.need("Words added"); check(Phone.nodes().any { "day by day" in it.label }) { "The wheel is missing" }; repeat(4) { Phone.down(); none("Activity") }
+        none("Home"); tab("You"); tab("You"); Phone.tap("Activity"); Phone.need("Days read", 20.0); none("Activity"); Phone.need("Words added"); check(Phone.nodes().any { "day by day" in it.label }) { "The wheel is missing" }; check(!Phone.has("Achievements")) { "Achievements are still there" }; repeat(4) { Phone.down(); none("Activity") }
     }
     @Test fun l_theMatteIcons() {
-        fun use(name: String) { Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.tap("Appearance"); Phone.reach(name, 20); val all = Phone.nodes().filter { it.label == name || it.text == name }; val n = all.last(); Phone.tapAt(n.box.centerX(), n.box.centerY()); Thread.sleep(2500) }
-        fun shown() = Phone.shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${Phone.app}").lines().map { it.trim() }.filter { "/" in it }.map { it.substringAfter("/") }
-        try { use("Nord aurora"); check(shown().single().endsWith("IconMatteAurora")) { "The launcher shows ${shown()}" } } finally { use("Orbit Blue") }; check(shown().single().endsWith("IconBlue")) { "The launcher shows ${shown()}" }
+        try { useIcon("Nord aurora"); check(launcher().single().endsWith("IconMatteAurora")) { "The launcher shows ${launcher()}" } } finally { useIcon("Orbit Blue") }; check(launcher().single().endsWith("IconBlue")) { "The launcher shows ${launcher()}" }
     }
+    private fun useIcon(name: String) { Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.tap("Appearance"); Phone.reach(name, 20); val all = Phone.nodes().filter { it.label == name || it.text == name }; val n = all.last(); Phone.tapAt(n.box.centerX(), n.box.centerY()); Thread.sleep(2500) }
+    private fun launcher() = Phone.shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${Phone.app}").lines().map { it.trim() }.filter { "/" in it }.map { it.substringAfter("/") }
     @Test fun m_oneContentsButtonInTheReader() {
         read("Harbour Lights"); show(); check(Phone.has("Add bookmark") || Phone.has("Remove bookmark")) { "No bookmark button" }; Phone.tap("Reader menu"); Phone.need("Find page by photo"); Thread.sleep(400)
         for (n in listOf("Characters and places", "Auto page turn")) check(Phone.has(n)) { "$n is missing in the menu" }; check(Phone.has("Download") || Phone.has("Remove download")) { "Download is missing in the menu" }

@@ -29,13 +29,13 @@ class BreakServerTest : Harm() {
     @Test fun r_mutatedAnswers4() = under("mutate", "seed" to 4, "rate" to .25)
     @Test fun s_thousandsOfEverything() = under("big", "size" to 6000)
     /** One book with thousands of files, authors and everything else a book can have. */
-    @Test fun sa_aBookOfThousandsOfParts() { for (book in listOf("Harbour Lights", "The Lighthouse Atlas")) { chaos("pass"); Phone.stop(); Phone.open(); Phone.need("Downloads", 30.0); chaos("big", "size" to 6000, "only" to "/(books|audiobooks|epub)/\\d+"); survives("$book with thousands of everything") { Base.openPage(book); Thread.sleep(3500); repeat(10) { Phone.down() }; repeat(3) { Phone.up() }; Phone.back() } } }
+    @Test fun sa_aBookOfThousandsOfParts() { for (book in listOf("Harbour Lights", "The Lighthouse Atlas")) { chaos("pass"); Phone.stop(); Phone.open(); Phone.need("Requests", 30.0); chaos("big", "size" to 6000, "only" to "/(books|audiobooks|epub)/\\d+"); survives("$book with thousands of everything") { Base.openPage(book); Thread.sleep(3500); repeat(10) { Phone.down() }; repeat(3) { Phone.up() }; Phone.back() } } }
     @Test fun sb_aHistoryOfThousands() { chaos("big", "size" to 6000, "only" to "/reading-history"); survives("A history of thousands") { corner(4); Phone.tap("History"); Thread.sleep(4000); Phone.down(); soft("All time"); Thread.sleep(3000); soft("Covers"); Thread.sleep(3500); repeat(8) { Phone.down() }; Phone.back() } }
     @Test fun t_differentEveryTime() = under("flaky", "seed" to 5)
     /** One wrong 401 must not lock a person out who holds a good key. */
     @Test fun u_aPassing401IsForgiven() {
         survives("A passing 401") { chaos("status", "code" to 401); corner(1); Thread.sleep(500); corner(0); Thread.sleep(3000); chaos("pass") }
-        eventually("Going on without typing the key again", 40) { soft("Try again", .3); corner(1); Thread.sleep(500); !Phone.has("Your key no longer works") && Phone.has("Downloads") }; recovers()
+        eventually("Going on without typing the key again", 40) { soft("Try again", .3); corner(1); Thread.sleep(500); !Phone.has("Your key no longer works") && Phone.has("Requests") }; recovers()
     }
     /** What a person changes while the server fails must neither vanish nor be done twice. */
     @Test fun v_changesSurviveAFailingServer() {

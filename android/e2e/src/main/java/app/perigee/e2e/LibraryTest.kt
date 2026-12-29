@@ -10,7 +10,7 @@ class LibraryTest : Base() {
     /** The list of libraries, series, authors, genres and shelves, whatever the Library tab was left at. */
     private fun places() { tab("Library"); Thread.sleep(500); while (Phone.exactly("Back")) { Phone.tap("Back"); Thread.sleep(500) }; if (!Phone.has("Genres")) { val top = Phone.nodes().first { it.text.isNotEmpty() && it.box.top < 300 && it.box.left < 400 }; Phone.tapAt(top.box.centerX(), top.box.centerY()) }; Phone.need("Genres", 6.0) }
 
-    @Test fun a_everyTabOpens() { for (t in listOf("Library", "Downloads", "Search", "You", "Home")) { tab(t); Thread.sleep(900); noTrouble() } }
+    @Test fun a_everyTabOpens() { for (t in listOf("Library", "Search", "Requests", "You", "Home")) { tab(t); Thread.sleep(900); noTrouble() } }
 
     @Test fun b_searchFindsBooksAuthorsAndSeries() {
         tab("Search"); Phone.tap("Books, authors and series"); Phone.type("harbour"); Phone.enter()

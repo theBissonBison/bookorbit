@@ -1,0 +1,8 @@
+The app is now called Books.
+
+- Audiobooks in several versions are one book. Choose who reads it, and it stays that way until you change it.
+- Requests is a tab of its own, and Search is in the middle. Downloads moved to You.
+- Home shows a word from your word wall.
+- The reading wheel names its months.
+- Achievements are gone.
+- New icon: the first one in Nord colours.

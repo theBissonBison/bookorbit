@@ -53,6 +53,7 @@ import app.perigee.data.BookFile
 import app.perigee.data.Books
 import app.perigee.data.Kind
 import app.perigee.data.Status
+import app.perigee.data.Versions
 import app.perigee.net.Api
 import app.perigee.net.Session
 import app.perigee.ui.kit.*
@@ -72,23 +73,32 @@ object Ask {
     var delete by mutableStateOf<Book?>(null)
     var rate by mutableStateOf<Book?>(null)
     var newCollection by mutableStateOf<List<Int>?>(null)
+    /** Which of its recordings, and whether the chosen one plays at once. */
+    var version by mutableStateOf<Pair<Book, Boolean>?>(null)
+    /** Another recording for this book. */
+    var join by mutableStateOf<Book?>(null)
 }
 
 /** Opens a book in the reader or player that fits it. */
-fun Nav.read(book: Book, file: BookFile? = null, at: String? = null) {
-    if (file == null && at == null && book.heard) return listen(book)
+fun Nav.read(book: Book, file: BookFile? = null, at: String? = null, sure: Boolean = false) {
+    if (file == null && at == null && book.heard) return listen(book, sure = sure)
     val f = file ?: if (book.hasAudio) book.readable ?: book.primary else book.primary
     if (f != null && f.kind != Kind.Audio) used(book, false)
     when (f?.kind) {
         null, Kind.None -> open(bookScreen(book.id, book))
-        Kind.Audio -> listen(book)
+        Kind.Audio -> listen(book, sure = sure)
         Kind.Ebook -> open(ebookScreen(book, f, at))
         Kind.Pdf -> open(pdfScreen(book, f, at?.toIntOrNull()))
         Kind.Comic -> open(comicScreen(book, f, at?.toIntOrNull()))
     }
 }
 
-fun Nav.listen(book: Book, at: Long? = null) { used(book, true); Player.open(book.id, true, at); player = true }
+/** Plays an audiobook. One with several versions asks which, the first time. [sure] when this very one was pointed at. */
+fun Nav.listen(book: Book, at: Long? = null, sure: Boolean = false) {
+    fun play(id: Int) { used(book, true); Player.open(id, true, at); player = true }
+    if (at != null || sure || Versions.of(book.id)?.let { Versions.chosen(it.ids) == null } != true) return play(book.id)
+    AppScope.launch { val id = Versions.toPlay(book); if (id != null) play(id) else Ask.version = book to true }
+}
 
 fun readLabel(b: Book): String = when { b.heard -> if (b.started) "Continue listening" else "Listen"; b.started -> "Continue reading"; else -> "Read" }
 
@@ -114,6 +124,7 @@ fun bookMenu(nav: Nav, b: Book, onSelect: (() -> Unit)? = null): List<Block> = l
     block(
         Item(readLabel(b), if (b.heard) Lu.Headphones else Lu.BookOpen, enabled = b.primary != null) { nav.read(b) },
         if (b.hasAudio) Item("Add to Up Next", Lu.ListPlus) { Queue.add(b) } else null,
+        if (Versions.of(b.id) != null) Item("Change version", Lu.Layers2) { Ask.version = b to false } else null,
     ),
     block(if (Session.can("library_download") && b.files.any { it.content }) Item("Save offline", Lu.Download, sub = listOf(Block(offlineItems(b)))) else null),
     block(
@@ -162,6 +173,8 @@ fun BookSheets() {
     Ask.email?.let { SendByEmail(it) { Ask.email = null } }
     Ask.rate?.let { b -> RatingDialog(b.rating, { Ask.rate = null }) { Books.rate(b.id, it) } }
     Ask.delete?.let { DeleteBook(it) { Ask.delete = null } }
+    Ask.version?.let { (b, play) -> app.perigee.ui.screens.VersionSheet(b, play) { Ask.version = null } }
+    Ask.join?.let { app.perigee.ui.screens.JoinSheet(it) { Ask.join = null } }
 }
 
 @Composable
@@ -279,9 +292,9 @@ private fun SendByEmail(book: Book, onClose: () -> Unit) {
 private fun DeleteBook(book: Book, onClose: () -> Unit) {
     val nav = LocalNav.current
     var all by remember { mutableStateOf(false) }
-    val linked = book.raw.a("linkedBooks").map { it.int("id") }.filter { it > 0 && it != book.id }
+    val linked = book.raw.a("linkedBooks").map { it.int("bookId") }.filter { it > 0 && it != book.id }
     Confirm("Delete ${book.title}?", "This removes the book and its files from the server for everyone.", "Delete", onClose = onClose, extra = {
-        if (linked.isNotEmpty()) { Gap(); Rows { ToggleRow("Delete its other editions too", all, count(linked.size, "edition")) { all = it } } }
+        if (linked.isNotEmpty()) { Gap(); Rows { ToggleRow("Delete its other versions too", all, count(linked.size, "version")) { all = it } } }
     }) {
         AppScope.launch {
             try { Books.delete(listOf(book.id) + if (all) linked else emptyList()); Downloads.remove(listOf(book.id)); Toasts.show("Deleted"); if (nav.top.screen.name == "book:${book.id}") nav.back() } catch (e: Exception) { Toasts.show(e.say()) }
@@ -325,7 +338,7 @@ fun bookPageMenu(book: Book, onEdit: () -> Unit, onBuild: () -> Unit = {}, onRev
             if (Session.can("library_download")) when { files.isEmpty() -> Item("Share file", Lu.Share2, "This book has no files", enabled = false); files.size == 1 -> Item("Share file", Lu.Share2) { shareFile(context, book, files[0]) }; else -> Item("Share file", Lu.Share2, sub = listOf(Block(files.map(::fileItem)))) } else null,
             if (Session.can("email_send")) Item("Send by email", Lu.Mail, if (files.isEmpty()) "This book has no files to send" else null, enabled = files.isNotEmpty()) { Ask.email = book } else null,
         ),
-        block(if (edit) Item("Edit book", Lu.SquarePen, onClick = onEdit) else null, if (edit) Item("Refresh from providers", Lu.RefreshCw, onClick = onRefresh) else null, if (app.perigee.ui.screens.mayBuild && writable && files.any { it.kind == Kind.Ebook }) Item("Guide and narration", Lu.AudioLines, "Story guide, Read Along", onClick = onBuild) else null),
+        block(if (edit) Item("Edit book", Lu.SquarePen, onClick = onEdit) else null, if (edit) Item("Refresh from providers", Lu.RefreshCw, onClick = onRefresh) else null, if (book.hasAudio && Versions.mayLink && writable) (if (Versions.of(book.id) != null) Item("Versions", Lu.Layers2) { Ask.version = book to false } else Item("Add another version", Lu.Layers2, "A second recording of this book") { Ask.join = book }) else null, if (app.perigee.ui.screens.mayBuild && writable && files.any { it.kind == Kind.Ebook }) Item("Guide and narration", Lu.AudioLines, "Story guide, Read Along", onClick = onBuild) else null),
         block(if (Session.can("library_delete_books") && writable) Item("Delete book", Lu.Trash2, danger = true) { Ask.delete = book } else null),
     ).filter { it.items.isNotEmpty() }
 }

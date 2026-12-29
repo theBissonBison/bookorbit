@@ -67,6 +67,7 @@ import app.perigee.core.str
 import app.perigee.core.weekday
 import app.perigee.data.Book
 import app.perigee.data.Books
+import app.perigee.data.Versions
 import app.perigee.data.rule
 import app.perigee.net.Api
 import app.perigee.ui.Entry
@@ -98,28 +99,35 @@ import kotlin.math.sin
 
 data class HomeSection(val id: String, val name: String, val text: String?, val icon: androidx.compose.ui.graphics.vector.ImageVector, val row: String? = null)
 
+/** The section that shows a word from the wall. It is on this phone, so the server is not asked for it. */
+const val WALL = "words"
 val HOME_SECTIONS = listOf(
     HomeSection("upnext", "Current books", null, Lu.BookOpen), HomeSection("reading", "Your reading", null, Lu.Activity),
     HomeSection("continueReading", "Continue reading", null, Lu.Bookmark, "continue-reading"), HomeSection("continueListening", "Continue listening", null, Lu.Headphones, "continue-listening"),
     HomeSection("recent", "Recently added", null, Lu.Clock, "recently-added"), HomeSection("want", "Want to read", null, Lu.BookmarkPlus, "want-to-read"),
     HomeSection("series", "Up next in series", null, Lu.Layers, "up-next-in-series"), HomeSection("discover", "Not read yet", null, Lu.Shuffle, "random"),
-    HomeSection("highlights", "From your highlights", null, Lu.Highlighter), HomeSection("pinned", "Pinned shelves", null, Lu.Pin),
+    HomeSection("highlights", "From your highlights", null, Lu.Highlighter), HomeSection(WALL, "Word wall", null, Lu.BookA), HomeSection("pinned", "Pinned shelves", null, Lu.Pin),
 )
 
-/** The user's order, with sections this version added at the end. */
-fun homeOrder(): List<HomeSection> = Prefs.homeOrder.value.mapNotNull { id -> HOME_SECTIONS.firstOrNull { it.id == (id as? JsonPrimitive)?.content } }.let { o -> o + HOME_SECTIONS.filter { it !in o } }
+/** The user's order. A section that is new in this version comes after the one it follows for everybody else. */
+fun homeOrder(): List<HomeSection> = homeOrder(Prefs.homeOrder.value.mapNotNull { (it as? JsonPrimitive)?.content })
+fun homeOrder(chosen: List<String>): List<HomeSection> {
+    val out = chosen.distinct().mapNotNull { id -> HOME_SECTIONS.firstOrNull { it.id == id } }.toMutableList(); if (out.isEmpty()) return HOME_SECTIONS
+    HOME_SECTIONS.forEachIndexed { i, s -> if (s !in out) out.add(HOME_SECTIONS.take(i).lastOrNull { it in out }?.let { out.indexOf(it) + 1 } ?: 0, s) }
+    return out
+}
 fun homeOff(): Set<String> = Prefs.homeOff.value.mapNotNull { (it as? JsonPrimitive)?.content }.toSet()
 
 data class Pinned(val pin: J, val books: List<Book>)
 data class HomeData(val rows: Map<String, List<Book>>, val totals: Map<String, Int>, val month: Int, val widgets: Map<String, J>, val pinned: List<Pinned>, val picks: List<J>) {
     fun widget(name: String): J = widgets[name] ?: app.perigee.core.EMPTY
     val current: List<Book> get() = widget("currently-reading").a("books").map { it.int("bookId") }.let { ids -> val all = (rows["continue-reading"].orEmpty() + rows["continue-listening"].orEmpty()).distinctBy { it.id }; ids.mapNotNull { id -> all.firstOrNull { it.id == id } } + all.filter { it.id !in ids } }.take(8)
-    fun empty(id: String): Boolean = when (id) { "upnext" -> current.isEmpty(); "reading" -> false; "highlights" -> widget("highlight-of-the-day").s("text") == null; "pinned" -> pinned.all { it.books.isEmpty() }; else -> rows[HOME_SECTIONS.first { it.id == id }.row].isNullOrEmpty() }
+    fun empty(id: String): Boolean = when (id) { "upnext" -> current.isEmpty(); "reading" -> false; "highlights" -> widget("highlight-of-the-day").s("text") == null; "pinned" -> pinned.all { it.books.isEmpty() }; WALL -> false; else -> rows[HOME_SECTIONS.first { it.id == id }.row].isNullOrEmpty() }
 }
 
 suspend fun loadHome(): HomeData = coroutineScope {
-    val types = HOME_SECTIONS.mapNotNull { it.row }
-    val rows = async { Api.query("/dashboard/scrollers/batch", jo("items" to types.map { jo("id" to it, "type" to it, "limit" to 20) })).also { if ("items" !in it) throw Api.unreadable() }.let { d -> withContext(Dispatchers.Default) { d.a("items").associate { it.str("id") to it.a("books").take(40).map(Book::of) } } } }
+    val types = HOME_SECTIONS.mapNotNull { it.row }; val fewer = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    val rows = async { Api.query("/dashboard/scrollers/batch", jo("items" to types.map { jo("id" to it, "type" to it, "limit" to 20) })).also { if ("items" !in it) throw Api.unreadable() }.let { d -> withContext(Dispatchers.Default) { d.a("items").associate { it.str("id") to it.a("books").take(40).map(Book::of).let { l -> val t = Versions.tidy(l); fewer[it.str("id")] = l.size - t.size; t } } } } }
     val widgets = async { Api.query("/dashboard/widgets/batch", jo("widgets" to listOf("reading-goal", "reading-streak", "currently-reading", "your-week", "highlight-of-the-day"))).a("items").mapNotNull { w -> w.o("data")?.let { w.str("type") to it } }.toMap() }
     val totals = listOf("continue-reading", "continue-listening").map { t -> async { runCatching { t to (Api.obj("/dashboard/scrollers/$t", "limit" to 1).i("total") ?: 0) }.getOrDefault(t to 0) } }
     val month = async { runCatching { Books.total(listOf(rule("addedAt", "after", LocalDate.now().withDayOfMonth(1).minusDays(1).toString()))) }.getOrDefault(0) }
@@ -128,7 +136,7 @@ suspend fun loadHome(): HomeData = coroutineScope {
         pins.map { p -> async { Pinned(p, runCatching { Books.page(if (p.str("type") == "collection") "/collections/${p.int("id")}/books/query" else "/smart-scopes/${p.int("id")}/books/query", Books.body(0, null, size = 20)).items }.getOrDefault(emptyList())) } }.map { it.await() }
     }
     rows.await().let { r -> if (!Api.offline.value) app.perigee.data.learnWays(r["continue-reading"].orEmpty(), r["continue-listening"].orEmpty()) }
-    HomeData(rows.await(), totals.associate { it.await() }, month.await(), widgets.await(), pinned.await(), widgets.await()["highlight-of-the-day"]?.a("others").orEmpty()).also { Start.last = it }
+    HomeData(rows.await(), totals.associate { t -> t.await().let { (id, n) -> id to n - (fewer[id] ?: 0) } }, month.await(), widgets.await(), pinned.await(), widgets.await()["highlight-of-the-day"]?.a("others").orEmpty()).also { Start.last = it }
 }
 
 class HomeModel(e: Entry) {
@@ -148,7 +156,7 @@ private fun Home(m: HomeModel) {
     LaunchedEffect(nav.again[Tab.Home]) { if ((nav.again[Tab.Home] ?: 0) > 0) list.animateScrollToItem(0) }
     val pins = Prefs.homePinned.now()
     LaunchedEffect(pins) { if (m.pins != pins) { m.pins = pins; m.loader.refresh() } }
-    val data = m.loader.data
+    val data = m.loader.data; val words = wallCount()
     androidx.compose.runtime.SideEffect { if (data != null || m.loader.error != null) Start.shown.complete(Unit) }
     androidx.activity.compose.ReportDrawnWhen { data != null }
     val off = homeOff().let { Prefs.homeOff.now(); it }
@@ -163,14 +171,15 @@ private fun Home(m: HomeModel) {
     fun colour(): Color { val at = pager.currentPage; val f = pager.currentPageOffsetFraction; val a = colours.getOrNull(at) ?: plain; val b = colours.getOrNull(at + if (f > 0) 1 else -1) ?: a; return lerp(a, b, abs(f).coerceIn(0f, 1f)) }
     Page("Home", state = list, pad = 0.dp, ground = if (shows) ({ Backdrop(); Sky(::colour, { pager.currentPage + pager.currentPageOffsetFraction }, list) }) else null, onRefresh = { m.loader.refresh(pull = true) }, refreshing = m.loader.pulled, actions = { IconBtn(Lu.SlidersHorizontal, "Home screen settings") { nav.open(homeSettingsScreen()) } }) {
         if (data == null) { item { if (m.loader.error != null) Failed(m.loader.error!!.say()) { m.loader.refresh() } else Loading() }; return@Page }
-        val shown = order.filter { !data.empty(it.id) && (it.id != "upnext" || books.isNotEmpty()) }
-        if (shown.none { it.id != "reading" }) item { Empty(Lu.Library, "No books yet", "Add books in Uploads, or start one from the library.", action = "Open the library", onAction = { nav.select(Tab.Library) }) }
+        val shown = order.filter { !data.empty(it.id) && (it.id != "upnext" || books.isNotEmpty()) && (it.id != WALL || words > 0) }
+        if (shown.none { it.id != "reading" && it.id != WALL }) item { Empty(Lu.Library, "No books yet", "Add books in Uploads, or start one from the library.", action = "Open the library", onAction = { nav.select(Tab.Library) }) }
         items(shown, { it.id }) { s ->
             Box(Modifier.widthIn(max = if (s.id == "upnext") 640.dp else 1100.dp).fillMaxWidth()) {
                 when (s.id) {
                     "upnext" -> UpNext(books, ::colour, pager, style)
                     "reading" -> Column(Modifier.padding(top = if (shows) 20.dp else 0.dp, bottom = 6.dp).clickable(onClickLabel = "Open Activity") { nav.open(activityScreen()) }.padding(horizontal = 16.dp, vertical = 10.dp)) { YourReading(data) }
                     "highlights" -> HighlightCard(data)
+                    WALL -> WordCard()
                     "pinned" -> Column { data.pinned.filter { it.books.isNotEmpty() }.forEach { p -> CoverRow(p.pin.str("name"), p.books, link = "Open") { nav.open(shelfScreen(p.pin.str("type"), p.pin.int("id"), p.pin.str("name"))) } } }
                     "discover" -> CoverRow(s.name, m.shuffled ?: data.rows[s.row].orEmpty(), trailing = { Shuffle(m) })
                     else -> {

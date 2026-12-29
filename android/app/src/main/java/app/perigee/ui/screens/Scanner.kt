@@ -189,7 +189,7 @@ private fun Scanner(pick: ((String, String?) -> Unit)?) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val p = photo
         if (p == null) {
-            CameraView(shutter, codes = mode == "barcode", why = "Allow camera access for Perigee in Settings, or choose a photo.", onPhoto = ::look, onCode = ::code)
+            CameraView(shutter, codes = mode == "barcode", why = "Allow camera access for Books in Settings, or choose a photo.", onPhoto = ::look, onCode = ::code)
             when (mode) { "barcode" -> Frame(.84f, .52f, "Point at the barcode on the back"); "cover" -> Frame(.7f, 1.5f, "Fit the cover or spine in the frame"); else -> Frame(.88f, 1.06f, "Fit one shelf in the frame") }
         } else PhotoWith(p, seen.orEmpty()) { s -> s.books.firstOrNull()?.let { nav.open(bookScreen(it.id, it)) } ?: request(s.title, s.author) }
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -255,7 +255,7 @@ fun FindYourPage(m: EbookModel, onClose: () -> Unit) {
     }
     androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (photo == null) { CameraView(shutter, why = "Allow camera access for Perigee in Settings, or choose a photo of the page.", onPhoto = ::go); Frame(.82f, 1.45f, "Fit one printed page in the frame") } else Image(photo!!.asImageBitmap(), "Your photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            if (photo == null) { CameraView(shutter, why = "Allow camera access for Books in Settings, or choose a photo of the page.", onPhoto = ::go); Frame(.82f, 1.45f, "Fit one printed page in the frame") } else Image(photo!!.asImageBitmap(), "Your photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(14.dp), verticalAlignment = Alignment.CenterVertically) { RoundBtn(Lu.X, "Close", 44.dp, Color.Black.copy(alpha = .55f), Color.White, onClick = onClose); Box(Modifier.weight(1f), Alignment.Center) { Text("Find page by photo", Modifier.background(Color.Black.copy(alpha = .55f), Pill).padding(horizontal = 18.dp, vertical = 10.dp), color = Color.White, style = T.button) }; Spacer(Modifier.size(44.dp)) }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (busy != null) Row(Modifier.clip(Pill).background(pal.card).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Busy(20.dp); Text(busy!!, Modifier.padding(start = 12.dp)) }

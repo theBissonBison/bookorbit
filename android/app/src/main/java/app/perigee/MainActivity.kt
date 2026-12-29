@@ -41,7 +41,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -110,7 +109,7 @@ var keyListener: ((KeyEvent) -> Boolean)? = null
 
 /** Holds the pages, so they survive turning the phone. */
 class Shell : ViewModel() {
-    val nav = Nav(mapOf(Tab.Home to homeScreen(), Tab.Library to libraryScreen(), Tab.Downloads to downloadsScreen(), Tab.Search to searchScreen(), Tab.You to youScreen()))
+    val nav = Nav(mapOf(Tab.Home to homeScreen(), Tab.Library to libraryScreen(), Tab.Search to searchScreen(), Tab.Requests to requestsTab(), Tab.You to youScreen()))
     override fun onCleared() = nav.close()
 }
 
@@ -125,7 +124,7 @@ class MainActivity : ComponentActivity() {
         setContent { PerigeeTheme { Root(shell.nav) } }
     }
 
-    override fun onResume() { super.onResume(); val nav = shell.nav; Notify.onPage = { id -> !nav.player && (nav.top.screen.name == "order:$id" || nav.tab == Tab.Downloads && nav.stack.size == 1) } }
+    override fun onResume() { super.onResume(); val nav = shell.nav; Notify.onPage = { id -> !nav.player && (nav.top.screen.name == "order:$id" || nav.tab == Tab.Requests && nav.stack.size == 1) } }
     override fun onPause() { Notify.onPage = null; super.onPause() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
 
@@ -154,19 +153,19 @@ class MainActivity : ComponentActivity() {
         if (what !in setOf("player", "read", "continue")) { nav.player = false; Ask.collections = null; Ask.newCollection = null; Ask.email = null; Ask.rate = null; Ask.delete = null }
         when (what) {
             "player" -> if (Player.book != null) nav.player = true
-            "downloads" -> nav.show(Tab.Downloads)
+            "downloads" -> nav.once(Tab.You, downloadsScreen())
             "uploads" -> nav.show(Tab.You, uploadsScreen(emptyList()))
-            "requests" -> nav.show(Tab.You, requestsScreen(part = "mine"))
-            "order" -> id?.let { nav.once(Tab.Downloads, orderScreen(it)) }
+            "requests" -> nav.once(Tab.Requests, requestsScreen(part = "mine"))
+            "order" -> id?.let { nav.once(Tab.Requests, orderScreen(it)) }
             // The book an order became. Only the server knows which one, and when it can't say, the order's page is the next best.
-            "ordered" -> id?.let { nav.show(Tab.Downloads); lifecycleScope.launch { val book = withTimeoutOrNull(4000) { runCatching { Orders.get(it).book }.getOrNull() }; if (book != null) nav.once(Tab.Home, bookScreen(book, null)) else nav.once(Tab.Downloads, orderScreen(it)) } }
+            "ordered" -> id?.let { nav.show(Tab.Requests); lifecycleScope.launch { val book = withTimeoutOrNull(4000) { runCatching { Orders.get(it).book }.getOrNull() }; if (book != null) nav.once(Tab.Home, bookScreen(book, null)) else nav.once(Tab.Requests, orderScreen(it)) } }
             "search" -> nav.show(Tab.Search)
             "scan" -> nav.show(Tab.Search, scannerScreen())
             "book" -> id?.let { nav.show(Tab.Home, bookScreen(it, null)) }
             "read" -> id?.let { AppScope.launch { runCatching { Book.of(try { withContext(FromCache()) { Api.obj("/books/$it") } } catch (_: NotCached) { Api.obj("/books/$it") }) }.onSuccess { b -> nav.show(Tab.Home); nav.read(b) } } }
             "continue" -> AppScope.launch {
                 Start.saved()?.current?.firstOrNull { it.id > 0 }?.let { nav.show(Tab.Home); nav.read(it); return@launch }
-                runCatching { Api.query("/dashboard/scrollers/batch", jo("items" to listOf("continue-reading", "continue-listening").map { jo("id" to it, "type" to it, "limit" to 1) })).a("items").flatMap { it.a("books") }.firstOrNull()?.let(Book::of) }.getOrNull()?.let { nav.show(Tab.Home); nav.read(it) }
+                runCatching { Api.query("/dashboard/scrollers/batch", jo("items" to listOf("continue-reading", "continue-listening").map { jo("id" to it, "type" to it, "limit" to 1) })).a("items").flatMap { it.a("books") }.map(Book::of).let(app.perigee.data.Versions::tidy).firstOrNull() }.getOrNull()?.let { nav.show(Tab.Home); nav.read(it) }
             }
         }
     }
@@ -185,7 +184,6 @@ private fun Root(nav: Nav) {
             if (state == Session.State.Out) SignInScreen() else {
                 Frame(nav)
                 BookSheets()
-                NewAchievements(nav.top.screen.full || nav.player || WindowInsets.isImeVisible)
                 AskForNotes()
                 if (state == Session.State.KeyRefused) KeyRefused()
             }

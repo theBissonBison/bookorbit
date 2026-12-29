@@ -32,16 +32,12 @@ import app.perigee.core.Event
 import app.perigee.core.bytes
 import app.perigee.core.count
 import app.perigee.core.percent
-import app.perigee.core.Toasts
-import app.perigee.core.instant
 import app.perigee.core.relative
-import app.perigee.core.say
 import app.perigee.data.Book
 import app.perigee.data.Books
 import app.perigee.data.Kind
-import app.perigee.data.Order
-import app.perigee.data.Orders
 import app.perigee.data.Sort
+import app.perigee.data.Versions
 import app.perigee.data.kindOf
 import app.perigee.data.rule
 import app.perigee.net.Session
@@ -53,8 +49,6 @@ import app.perigee.ui.theme.pal
 import app.perigee.work.Dl
 import app.perigee.work.Downloads
 import app.perigee.work.Net
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
@@ -62,23 +56,7 @@ import java.time.ZoneId
 private class DownloadsModel(private val e: Entry) {
     val reading = Loader(e.scope, { it is Event.Books || it is Event.Progress || it == Event.Resume }) { Books.page("/books/query", Books.body(0, Sort("lastReadAt", "desc"), listOf(rule("readStatus", "includesAny", listOf("reading", "rereading"))), size = 50)).items }
     var picked by mutableStateOf<Set<Int>?>(null); var sort by mutableStateOf("recent")
-
-    /** What was asked for. Only for servers that know versions, and somebody may sign in to one later. */
-    val orders by lazy { Loader(e.scope, { it == Event.Requests || it == Event.Resume }) { Orders.mine() } }
-    val moving by lazy { Moving(e.scope) }
-    var text by mutableStateOf("")
-    /** The order that is being answered, and how. */
-    var busy by mutableStateOf<Pair<Int, String>?>(null)
-    fun reply(o: Order, yes: Boolean) {
-        if (busy != null) return; busy = o.id to if (yes) "yes" else "no"
-        e.scope.launch {
-            try { answer(o, yes)?.let { n -> orders.data = orders.data?.map { if (it.id == n.id) n else it }; Toasts.show(if (yes) "Download started" else if (n.asks) "Here is the next one" else "Looking further") }; orders.refresh() }
-            catch (x: CancellationException) { throw x } catch (x: Exception) { Toasts.show(x.say()) } finally { busy = null }
-        }
-    }
 }
-/** Finished or failed not long ago, so it is still worth a line. */
-private fun fresh(o: Order) = (instant(o.updated)?.toEpochMilli() ?: 0) > System.currentTimeMillis() - 2 * 86_400_000L
 fun downloadsScreen(): Screen = Screen("downloads") { e -> DownloadsPage(e.hold { DownloadsModel(e) }) }
 
 private val TYPES = listOf(Kind.Audio to "Audiobooks", Kind.Ebook to "Ebooks", Kind.Pdf to "PDFs", Kind.Comic to "Comics")
@@ -95,19 +73,17 @@ private fun DownloadsPage(m: DownloadsModel) {
     val done = all.filter { it.stored }; val coming = all.filter { !it.stored }.sortedBy { it.added }
     val missing = m.reading.data.orEmpty().filter { b -> all.none { it.id == b.id } && b.primary != null }
     val may = Session.can("library_download")
-    Net.metered.nowState(); Session.info.nowState(); Session.user.nowState(); val order = canOrder()
-    if (order) Again(30_000, m.orders.data.orEmpty().any { it.open }) { if (m.busy == null) m.orders.refresh() }
+    Net.metered.nowState(); Session.user.nowState()
     var clear by remember { mutableStateOf<List<Dl>?>(null) }; var storage by remember { mutableStateOf(false) }
-    LaunchedEffect(nav.again[Tab.Downloads]) { if ((nav.again[Tab.Downloads] ?: 0) > 0) list.animateScrollToItem(0) }
     LaunchedEffect(Unit) { withContext(app.perigee.net.Quietly()) { Downloads.refreshCards() } }
+    Back(m.picked != null) { m.picked = null }
     val finished = done.filter { it.book.status?.finished == true }
     val picked = m.picked
-    Page(if (picked == null) "Downloads" else count(picked.size, "book") + " selected", if (picked == null) null else ({ m.picked = null }), close = true, state = list, onRefresh = { m.reading.refresh(pull = true); if (order) m.orders.refresh() }, refreshing = m.reading.pulled, actions = {
+    Page(if (picked == null) "Downloads" else count(picked.size, "book") + " selected", { if (picked == null) nav.back() else m.picked = null }, close = picked != null, state = list, onRefresh = { m.reading.refresh(pull = true) }, refreshing = m.reading.pulled, actions = {
         if (picked != null) { TextBtn("All") { m.picked = done.map { it.id }.toSet() }; IconBtn(Lu.Trash2, "Remove downloads", picked.isNotEmpty(), tint = pal.danger) { clear = done.filter { it.id in picked } } }
-        else if (all.isNotEmpty()) MenuBtn(Lu.EllipsisVertical, "More", listOf(Block(listOf("recent" to "Recently opened", "title" to "Title", "size" to "Size", "added" to "Date downloaded").map { (id, n) -> Item(n, checked = m.sort == id) { m.sort = id } }, "Sort"), block(Item("Select", Lu.CircleCheck, enabled = done.isNotEmpty()) { m.picked = emptySet() }, Item("Storage", Lu.HardDrive) { storage = true }),
+        else if (all.isNotEmpty()) MenuBtn(Lu.EllipsisVertical, "More", listOf(Block(listOf("recent" to "Recently opened", "title" to "Title", "size" to "Size", "added" to "Date downloaded").map { (id, n) -> Item(n, checked = m.sort == id) { m.sort = id } }, "Sort"), block(Item("Select", Lu.CircleCheck, enabled = done.isNotEmpty()) { m.picked = emptySet() }, Item("Storage", Lu.Package) { storage = true }),
             block(if (coming.isNotEmpty()) Item("Cancel all downloads", Lu.X) { Downloads.cancelAll() } else null, Item("Remove finished books", Lu.CircleCheck, enabled = finished.isNotEmpty()) { clear = finished }, Item("Remove all", Lu.Trash2, enabled = done.isNotEmpty(), danger = true) { clear = done })), width = 240)
     }) {
-        if (order && picked == null) asked(m, nav)
         item { Head(done, coming, missing) { storage = true } }
         if (picked == null) {
             if (all.isEmpty()) {
@@ -122,21 +98,6 @@ private fun DownloadsPage(m: DownloadsModel) {
     }
     clear?.let { l -> Confirm("Remove ${count(l.size, "download")}?", "This frees ${bytes(l.sumOf { it.size })}. Your progress, notes and bookmarks are kept.", "Remove", onClose = { clear = null }) { Downloads.remove(l.map { it.id }); m.picked = null } }
     if (storage) StorageSheet(done) { storage = false }
-}
-
-/** Looking for something new, and what became of it so far. */
-private fun LazyListScope.asked(m: DownloadsModel, nav: Nav) {
-    item {
-        fun go() { if (m.text.isNotBlank()) { nav.open(editionsScreen(m.text.trim())); m.text = "" } }
-        val scan = remember { scannerScreen { t, a -> nav.open(editionsScreen(t, a)) } }
-        SearchBox(m.text, { m.text = it }, FIND, onSearch = ::go, trailing = { if (m.text.isBlank()) IconBtn(Lu.ScanBarcode, "Scan a book", size = 21.dp) { nav.open(scan) } else IconBtn(Lu.ArrowRight, "Look for “${m.text.trim().take(60)}”", tint = pal.accent) { go() } })
-    }
-    val l = m.orders.data.orEmpty(); val ask = l.filter { it.asks }; val going = l.filter { it.open && !it.asks || it.state == "failed" && fresh(it) }; val came = l.filter { it.state == "available" && fresh(it) }
-    if (m.orders.data == null && m.orders.error != null && !app.perigee.net.Api.offline.value) item { Text("Your requests did not load. Pull down to try once more.", Modifier.padding(top = 14.dp), style = T.small, color = pal.warn) }
-    if (ask.isNotEmpty()) { item { SectionTitle("Waits for your answer") { CountText("${ask.size}") } }; items(ask, { "ask${it.id}" }) { o -> Box(Modifier.padding(bottom = 12.dp)) { AskCard(o, m.busy?.let { (id, how) -> if (id == o.id) how else "other" }, { nav.open(orderScreen(o.id, o)) }) { m.reply(o, it) } } } }
-    if (going.isNotEmpty()) { item { SectionTitle("On its way") { CountText("${going.size}") } }; items(going, { "go${it.id}" }) { o -> OrderRow(o, m.moving) { nav.open(orderScreen(o.id, o)) } } }
-    if (came.isNotEmpty()) { item { SectionTitle("New in your library") { CountText("${came.size}") } }; items(came, { "came${it.id}" }) { o -> OrderRow(o, null) { nav.open(o.book?.let { bookScreen(it, null) } ?: orderScreen(o.id, o)) } } }
-    item { SectionTitle("On this phone") }
 }
 
 @Composable
@@ -175,16 +136,16 @@ private fun LazyListScope.stored(title: String, list: List<Dl>, m: DownloadsMode
 
 @Composable
 private fun Stored(d: Dl, m: DownloadsModel) {
-    val nav = LocalNav.current; val b = d.book; var menu by remember { mutableStateOf(false) }; val picked = m.picked
-    Box { Row(Modifier.fillMaxWidth().press(b.title, { menu = true }) { if (picked != null) m.picked = picked.let { if (d.id in it) it - d.id else it + d.id } else nav.read(b) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val nav = LocalNav.current; Versions.groups.nowState(); val b = Versions.named(d.book); var menu by remember { mutableStateOf(false) }; val picked = m.picked
+    Box { Row(Modifier.fillMaxWidth().press(b.title, { menu = true }) { if (picked != null) m.picked = picked.let { if (d.id in it) it - d.id else it + d.id } else nav.read(b, sure = true) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (picked != null) Box(Modifier.padding(end = 12.dp)) { Ic(if (d.id in picked) Lu.CircleCheck else Lu.Circle, if (d.id in picked) "Selected" else "Not selected", if (d.id in picked) pal.accent else pal.text2) }
         Thumb(b, 52.dp)
         Column(Modifier.weight(1f).padding(start = 15.dp)) {
             Row { Text(b.title, Modifier.weight(1f).clickable(picked == null, onClickLabel = "Book page") { nav.open(bookScreen(b.id, b)) }, style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(bytes(d.size), Modifier.padding(start = 10.dp), style = T.small, color = pal.text2) }
-            Text(b.author, style = T.small, color = pal.text2, maxLines = 1); val p = b.progress ?: 0.0
+            Text(listOfNotNull(b.author, if (Versions.of(b.id) != null) b.narrators.firstOrNull()?.let { "Read by $it" } else null).joinToString(" · "), style = T.small, color = pal.text2, maxLines = 2); val p = b.progress ?: 0.0
             Text(listOfNotNull(d.formats.firstOrNull()?.uppercase(), if (p > 0) percent(p) else null, d.opened?.let { "Opened ${day(it)}" } ?: d.done?.let { "Downloaded ${day(it)}" }).joinToString(" · "), style = T.small, color = pal.text2); if (p > 0 && b.status?.finished != true) Bar((p / 100).toFloat(), Modifier.padding(top = 6.dp), height = 3.dp)
         }
-    }; Menu(menu, listOf(block(Item(readLabel(b), if (b.heard) Lu.Headphones else Lu.BookOpen) { nav.read(b) }, Item("Book page", Lu.Info) { nav.open(bookScreen(b.id, b)) }, Item("Select", Lu.CircleCheck) { m.picked = setOf(d.id) }), block(Item("Remove download", Lu.Trash2, bytes(d.size), danger = true) { Downloads.remove(listOf(d.id)) }))) { menu = false } }
+    }; Menu(menu, listOf(block(Item(readLabel(b), if (b.heard) Lu.Headphones else Lu.BookOpen) { nav.read(b, sure = true) }, Item("Book page", Lu.Info) { nav.open(bookScreen(b.id, b)) }, Item("Select", Lu.CircleCheck) { m.picked = setOf(d.id) }), block(Item("Remove download", Lu.Trash2, bytes(d.size), danger = true) { Downloads.remove(listOf(d.id)) }))) { menu = false } }
 }
 
 @Composable
