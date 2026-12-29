@@ -26,7 +26,10 @@ abstract class Harm {
         if (!ready) { Phone.open(clear = true); Phone.need("Server address", 40.0); Base.typeIn(address, Server.key); Phone.need("Requests", 30.0); Thread.sleep(2500); ready = true }
         else { Phone.stop(); Phone.open(); Phone.need("Requests", 40.0) }
     }
-    @After fun peace() { runCatching { chaos("pass") }; crash()?.let { throw AssertionError("The app crashed:\n$it") } }
+    @After fun peace() {
+        // Wild taps may have chosen a library without books for Home.
+        runCatching { chaos("pass"); Server.call("PATCH", "/users/me/settings", JSONObject("""{"settings":{"dashboardConfig":{"readingGoal":12}}}""")) }; crash()?.let { throw AssertionError("The app crashed:\n$it") }
+    }
 
     companion object {
         var ready = false
@@ -65,7 +68,7 @@ abstract class Harm {
             soft("Try again", .2); soft("Close book", .2)
         }
         /** What the server really holds, asked for directly. */
-        private val titles: Set<String> by lazy { JSONObject(Server.send("POST", "/books/query", """{"pagination":{"page":0,"size":100}}""")).getJSONArray("items").let { l -> (0 until l.length()).mapTo(HashSet()) { l.getJSONObject(it).getString("title") } } }
+        val titles: Set<String> by lazy { JSONObject(Server.send("POST", "/books/query", """{"pagination":{"page":0,"size":100}}""")).getJSONArray("items").let { l -> (0 until l.length()).mapTo(HashSet()) { l.getJSONObject(it).getString("title") } } }
         /** Without a restart the app shows real books again. */
         fun recovers() {
             chaos("pass"); eventually("The app recovering by itself", 60) {

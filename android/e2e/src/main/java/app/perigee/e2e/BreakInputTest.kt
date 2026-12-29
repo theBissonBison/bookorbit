@@ -10,7 +10,7 @@ import org.junit.runners.MethodSorters
 class BreakInputTest : Harm() {
     private fun hostile(what: String, field: () -> Unit, send: () -> Unit = { Phone.enter() }) { for (t in HOSTILE) survives("$what with '${t.take(24)}' (${t.length} letters)") { field(); Phone.type(t); send(); Thread.sleep(500) } }
 
-    @Test fun a_searchEverywhere() { corner(3); hostile("Search", { if (!soft("Books, authors and series", 3.0)) { corner(3); Phone.tap("Books, authors and series") } }) }
+    @Test fun a_searchEverywhere() { corner(2); hostile("Search", { if (!soft("Books, authors and series", 3.0)) { corner(2); Phone.tap("Books, authors and series") } }) }
     @Test fun b_searchInTheLibrary() { corner(1); Thread.sleep(700); Phone.tap("Search here"); hostile("Library search", { val f = Phone.nodes().first { it.editable }; Phone.tapAt(f.box.centerX(), f.box.centerY()) }) }
     @Test fun c_searchInABook() { Base.read("Amber Road"); Base.contents("Search"); Thread.sleep(700); hostile("Search in a book", { val f = Phone.nodes().first { it.editable }; Phone.tapAt(f.box.centerX(), f.box.centerY()) }) }
     @Test fun d_signInFields() {
