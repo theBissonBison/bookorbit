@@ -7,6 +7,8 @@ import app.perigee.core.Db
 import app.perigee.core.EMPTY
 import app.perigee.core.J
 import app.perigee.core.JSON
+import app.perigee.core.a
+import app.perigee.core.b
 import app.perigee.core.objOrEmpty
 import app.perigee.core.parseJson
 import app.perigee.core.toJson
@@ -177,9 +179,12 @@ object Api {
             val json = parsed(text)
             // A page that asks to sign in, or noise. That is no answer, and it must not look as if there were no books.
             if (json == JsonNull && text.isNotBlank() && text.trim() != "null") return@withContext kept() ?: throw unreadable()
+            if (nothingGathered(json)) return@withContext kept() ?: throw ApiError(503, null, "The server could not gather this.", EMPTY)
             json.also { if (it != JsonNull && text.length < 900_000) { runCatching { Db.putCache(key, text) }; remember(key, Kept(text, it, now)) } }
         }
     }
+    /** The server says of every row of Home whether it could gather it. When it could gather none, that is trouble and not a library without books. */
+    fun nothingGathered(answer: JsonElement): Boolean = answer.objOrEmpty().a("items").let { l -> l.isNotEmpty() && l.all { it.b("failed") && "books" in it } }
     fun unreadable() = ApiError(200, null, "The server sent something this app can’t read.", EMPTY)
     private const val DAY = 86_400_000L
     private class Kept(val text: String, val json: JsonElement, val at: Long)

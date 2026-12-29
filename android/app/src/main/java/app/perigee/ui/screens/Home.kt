@@ -55,6 +55,7 @@ import app.perigee.core.Event
 import app.perigee.core.J
 import app.perigee.core.Prefs
 import app.perigee.core.a
+import app.perigee.core.b
 import app.perigee.core.i
 import app.perigee.core.int
 import app.perigee.core.jo
@@ -126,9 +127,11 @@ data class HomeData(val rows: Map<String, List<Book>>, val totals: Map<String, I
 }
 
 suspend fun loadHome(): HomeData = coroutineScope {
+    // A row or widget the server could not gather this time is not empty. It stays as it was.
+    val before = Start.last
     val types = HOME_SECTIONS.mapNotNull { it.row }; val fewer = java.util.concurrent.ConcurrentHashMap<String, Int>()
-    val rows = async { Api.query("/dashboard/scrollers/batch", jo("items" to types.map { jo("id" to it, "type" to it, "limit" to 20) })).also { if ("items" !in it) throw Api.unreadable() }.let { d -> withContext(Dispatchers.Default) { d.a("items").associate { it.str("id") to it.a("books").take(40).map(Book::of).let { l -> val t = Versions.tidy(l); fewer[it.str("id")] = l.size - t.size; t } } } } }
-    val widgets = async { Api.query("/dashboard/widgets/batch", jo("widgets" to listOf("reading-goal", "reading-streak", "currently-reading", "your-week", "highlight-of-the-day"))).a("items").mapNotNull { w -> w.o("data")?.let { w.str("type") to it } }.toMap() }
+    val rows = async { Api.query("/dashboard/scrollers/batch", jo("items" to types.map { jo("id" to it, "type" to it, "limit" to 20) })).also { if ("items" !in it) throw Api.unreadable() }.let { d -> withContext(Dispatchers.Default) { d.a("items").associate { it.str("id") to if (it.b("failed")) before?.rows?.get(it.str("id")).orEmpty() else it.a("books").take(40).map(Book::of).let { l -> val t = Versions.tidy(l); fewer[it.str("id")] = l.size - t.size; t } } } } }
+    val widgets = async { Api.query("/dashboard/widgets/batch", jo("widgets" to listOf("reading-goal", "reading-streak", "currently-reading", "your-week", "highlight-of-the-day"))).a("items").mapNotNull { w -> (w.o("data") ?: if (w.b("failed")) before?.widgets?.get(w.str("type")) else null)?.let { w.str("type") to it } }.toMap() }
     val totals = listOf("continue-reading", "continue-listening").map { t -> async { runCatching { t to (Api.obj("/dashboard/scrollers/$t", "limit" to 1).i("total") ?: 0) }.getOrDefault(t to 0) } }
     val month = async { runCatching { Books.total(listOf(rule("addedAt", "after", LocalDate.now().withDayOfMonth(1).minusDays(1).toString()))) }.getOrDefault(0) }
     val pins = Prefs.homePinned.value.filterIsInstance<J>()

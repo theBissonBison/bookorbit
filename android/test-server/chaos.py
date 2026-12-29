@@ -19,6 +19,7 @@ It passes everything on until it is told to misbehave:
   far        a real connection: every answer begins after "seconds" and all of them share "rate" bytes a second
   mutate     real answers with fields removed, emptied, of another type, absurdly long, huge or negative
   big        real answers with every list repeated until it has thousands of entries
+  failed     real answers in which the server says of every row and widget of Home that it could not gather it
   flaky      a different one of these each time, and now and then the truth
   older      a server from before: "without" lists the features it does not know yet, "gone" is a regex for routes it does not have
   file       book files are replaced by the one at "file" (made by damaged.py)
@@ -140,6 +141,8 @@ class Chaos(BaseHTTPRequestHandler):
             keep = [(k, v) for k, v in r.getheaders() if k.lower() in ("etag", "accept-ranges", "content-range", "content-disposition", "cache-control", "location", "last-modified")]
             if mode == "older" and path.endswith("/app-info"):
                 j = json.loads(data); j["features"] = [f for f in j.get("features", []) if f not in s.get("without", ["edition-requests", "push"])]; data = json.dumps(j).encode()
+            if mode == "failed" and path.endswith("/batch") and code < 300:
+                j = json.loads(data); j["items"] = [{**i, "failed": True, **({"books": []} if "books" in i else {"data": None})} for i in j["items"]]; data = json.dumps(j).encode()
             if mode in ("mutate", "big", "list") and "json" in kind and data:
                 j = json.loads(data)
                 with LOCK: j = mutate(j, s.get("rate", .25)) if mode == "mutate" else grow(j, s.get("size", 5000)) if mode == "big" else ({"0": j} if isinstance(j, list) else [j])

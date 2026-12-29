@@ -57,4 +57,13 @@ class BreakServerTest : Harm() {
         chaos("garbage", "spare" to "^\$"); survives("A stranger at the address") { Phone.online(false); Phone.online(true); Thread.sleep(1500); tour(true) }
         val seen = org.json.JSONObject(chaos("pass")).optJSONArray("seen"); check(seen == null || seen.length() == 0) { "unexpected" }; recovers()
     }
+    /** The server says that it could not gather the rows of Home. That is not a library without books. */
+    @Test fun z_rowsThatCouldNotBeGathered() {
+        fun books() = Phone.nodes().count { it.text in titles || it.label in titles }
+        fun pull() { val s = Phone.size(); Phone.swipe(s.x / 2, (s.y * .3).toInt(), s.x / 2, (s.y * .8).toInt(), 380); Thread.sleep(3000) }
+        fun kept(what: String) = check(!Phone.has("No books yet") && books() > 0) { "$what: ${Phone.names()}" }
+        corner(0); eventually("Books on Home", 20) { books() > 0 }; chaos("failed"); pull(); kept("After asking again"); Phone.stop(); Phone.open(); Phone.need("Requests", 30.0); Thread.sleep(3000); kept("After a new start")
+        Phone.open(clear = true); ready = false; Phone.need("Server address", 40.0); Base.typeIn(address, Server.key); Phone.need("The server had a problem", 40.0); check(!Phone.has("No books yet")); chaos("pass"); val again = Phone.nodes().first { it.text == "Try again" || it.label == "Try again" }.box
+        Phone.tapAt(again.centerX(), again.centerY()); eventually("Books on Home after trying again", 20) { books() > 0 }; ready = true
+    }
 }

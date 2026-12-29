@@ -50,6 +50,12 @@ class VersionsTest {
         val mine = listOf("reading", "upnext", "highlights", "recent", "continueReading", "continueListening", "want", "series", "discover", "pinned"); val got = homeOrder(mine).map { it.id }
         assertEquals("Also for somebody who moved things around", "highlights", got[got.indexOf(WALL) - 1]); assertEquals(mine, got - WALL); assertEquals(listOf("nonsense" to false), listOf("nonsense" to homeOrder(listOf("nonsense")).any { it.id == "nonsense" }))
     }
+    @Test fun rowsThatCouldNotBeGatheredAreNotEmpty() {
+        fun answer(text: String) = app.perigee.net.Api.nothingGathered(app.perigee.core.parseJson(text)!!)
+        assertTrue(answer("""{"items":[{"id":"a","books":[],"failed":true},{"id":"b","books":[],"failed":true}]}"""))
+        assertFalse("One row is there", answer("""{"items":[{"id":"a","books":[],"failed":true},{"id":"b","books":[],"failed":false}]}"""))
+        for (t in listOf("""{"items":[{"id":"a","books":[],"failed":false}]}""", """{"items":[{"type":"your-week","data":null,"failed":true}]}""", """{"items":[]}""", """{"items":7}""", "[]", "{}", "null")) assertFalse(t, answer(t))
+    }
     @Test fun aWordADay() {
         fun word(w: String, known: Boolean = false) = Word(w, null, null, null, null, known)
         val all = listOf("lamp", "tide", "gale", "reef", "buoy").map { word(it) }
