@@ -1,0 +1,6 @@
+The first version on Google Play.
+
+- Audiobooks start within seconds, also on a weak connection.
+- Books you open are downloaded by themselves on Wi-Fi.
+- Several versions of an audiobook are one book. Choose who reads it.
+- Android Auto: go on with your last book, change chapters or start another one.

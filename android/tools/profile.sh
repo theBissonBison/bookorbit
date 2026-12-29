@@ -5,7 +5,7 @@
 #   ./gradlew assembleRelease e2e:assembleDebug -PforProfile        # a release build that keeps its names
 #   tools/profile.sh <key> [address]                                # with an emulator that allows adb root, and the test server running
 set -euo pipefail
-cd "$(dirname "$0")/.."; P=app.perigee.reader; OUT=app/src/main/baselineProfiles; mkdir -p "$OUT"
+cd "$(dirname "$0")/.."; P=dev.bisson.books; OUT=app/src/main/baselineProfiles; mkdir -p "$OUT"
 adb root >/dev/null; adb wait-for-device
 adb uninstall $P >/dev/null 2>&1 || true
 adb install -r -g app/build/outputs/apk/release/app-x86_64-release.apk; adb install -r -g e2e/build/outputs/apk/debug/e2e-debug.apk

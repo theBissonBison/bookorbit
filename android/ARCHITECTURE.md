@@ -222,7 +222,7 @@ The server finds a download for an ordered book and waits for a yes. The questio
 To try a notification without a push service, on an emulator that allows root and with the debug build:
 
 ```bash
-adb shell su 0 am broadcast -n app.perigee.reader.debug/app.perigee.notify.Probe --es message "$(base64 -w0 message.json)"
+adb shell su 0 am broadcast -n dev.bisson.books.debug/app.perigee.notify.Probe --es message "$(base64 -w0 message.json)"
 ```
 
 ## Server versions

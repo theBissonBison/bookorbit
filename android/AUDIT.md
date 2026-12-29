@@ -64,6 +64,10 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 
 Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well.
 
+Version 1.6.1: the package name is `dev.bisson.books` instead of `app.perigee.reader`, so Android treats it as another app, and nothing else changed. The groups
+that depend on the name (push messages, car, covers, files, camera, links, sign-in, offline) passed again with the signed release build, 73 of 74 on both
+systems. The one left needs an azw3 file.
+
 Version 1.6.0: several recordings of one audiobook as one book, a tab for requests, a word on Home, the months around the wheel, a Nord version of the first
 icon, no achievements, and the name Books. The rules for titles were tried on the 17 audiobooks of a real library: they put together the two pairs that belong
 together, and kept a novel and its radio play under another title apart. Looking at every changed screen, with normal and doubled letters, upright and sideways,

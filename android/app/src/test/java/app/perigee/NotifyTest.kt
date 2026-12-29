@@ -95,7 +95,7 @@ class NotifyTest {
     }
 
     @Test fun whichPushService() {
-        val own = "app.perigee.reader"; val ntfy = "io.heckel.ntfy"; val other = "org.example.push"
+        val own = "dev.bisson.books"; val ntfy = "io.heckel.ntfy"; val other = "org.example.push"
         fun pick(installed: List<String>, wish: String = "", usual: String? = null, refused: Set<String> = emptySet()) = pickService(installed, own, wish, usual, refused)
         assertEquals(own, pick(listOf(own))); assertEquals(ntfy, pick(listOf(own, ntfy))); assertEquals(ntfy, pick(listOf(ntfy))); assertNull(pick(emptyList()))
         assertEquals(other, pick(listOf(own, ntfy, other), usual = other)); assertEquals("Two and no favourite", own, pick(listOf(own, ntfy, other)))

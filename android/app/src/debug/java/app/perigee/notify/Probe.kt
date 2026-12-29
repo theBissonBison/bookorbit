@@ -8,7 +8,7 @@ import android.util.Base64
 /**
  * Only in debug builds, and only for root: takes a message as if the push service had delivered it. So a test needs neither Google nor the internet.
  *
- *     adb shell su 0 am broadcast -n app.perigee.reader.debug/app.perigee.notify.Probe --es message "$(base64 -w0 message.json)"
+ *     adb shell su 0 am broadcast -n dev.bisson.books.debug/app.perigee.notify.Probe --es message "$(base64 -w0 message.json)"
  */
 class Probe : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

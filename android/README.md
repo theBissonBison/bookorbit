@@ -260,7 +260,7 @@ adb shell am instrument -w -e key bok_... -e readKey bok_... app.perigee.e2e/and
 `FormatsTest` also wants a cb7 and a djvu, which `more_formats.sh` makes, and an azw3 of your own.
 
 The keys are in `test-server/keys.json`, as `full` and `read`. An emulator reaches the test server at `http://10.0.2.2:3900`. Give another
-address with `-e server`, test the release build with `-e app app.perigee.reader`, and run one group with `-e class app.perigee.e2e.ReadTest`.
+address with `-e server`, test the release build with `-e app dev.bisson.books`, and run one group with `-e class app.perigee.e2e.ReadTest`.
 
 | Group | Proves |
 |---|---|
@@ -290,7 +290,7 @@ address with `-e server`, test the release build with `-e app app.perigee.reader
 `big_books.py` adds books as large as real ones to the test library. The results are in [AUDIT.md](AUDIT.md#speed).
 
 ```bash
-adb logcat -c; adb shell am instrument -w -e key bok_... -e speed yes -e app app.perigee.reader \
+adb logcat -c; adb shell am instrument -w -e key bok_... -e speed yes -e app dev.bisson.books \
   -e class app.perigee.e2e.SpeedTest app.perigee.e2e/androidx.test.runner.AndroidJUnitRunner; adb logcat -d -s SPEED
 ```
 

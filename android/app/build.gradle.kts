@@ -17,12 +17,12 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
-        applicationId = "app.perigee.reader"
+        applicationId = "dev.bisson.books"
         minSdk = 26
         // 37 brings a permission for the home network, which many servers are on. Raise this together with asking for it.
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.6.0"
+        versionCode = 14
+        versionName = "1.6.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // A build with the address filled in: ./gradlew assembleRelease -PserverUrl=https://books.example.com
         buildConfigField("String", "SERVER_URL", "\"${providers.gradleProperty("serverUrl").getOrElse("")}\"")

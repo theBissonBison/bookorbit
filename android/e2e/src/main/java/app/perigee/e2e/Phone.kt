@@ -19,7 +19,7 @@ class Node(val text: String, val label: String, val id: String, val box: Rect, v
 
 /** The phone as a person uses it: look, tap, type, swipe. */
 object Phone {
-    val app: String get() = InstrumentationRegistry.getArguments().getString("app") ?: "app.perigee.reader.debug"
+    val app: String get() = InstrumentationRegistry.getArguments().getString("app") ?: "dev.bisson.books.debug"
     private val test get() = InstrumentationRegistry.getInstrumentation()
     private val hands: UiAutomation by lazy { test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES).also { a -> a.serviceInfo = a.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS } } }
 
