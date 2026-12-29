@@ -3,6 +3,7 @@ package app.perigee.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.os.Build
+import android.view.Window
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -202,6 +203,17 @@ object T {
     val button = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium)
 }
 
+/** Whether the clock and the battery stand on something dark. Android's own theme does not say: the app and the page of a book have colours of their own. */
+object Bars {
+    private var app: Boolean? = null
+    private var page: Boolean? = null
+    val dark: Boolean? get() = page ?: app
+    fun app(dark: Boolean, w: Window) { app = dark; paint(w) }
+    /** Null when the book is closed. */
+    fun page(dark: Boolean?, w: Window) { page = dark; paint(w) }
+    private fun paint(w: Window) { val light = !(dark ?: return); WindowCompat.getInsetsController(w, w.decorView).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } }
+}
+
 @Composable
 fun PerigeeTheme(dark: Boolean = isDark(), palette: Palette? = null, bars: Boolean = true, content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -209,11 +221,7 @@ fun PerigeeTheme(dark: Boolean = isDark(), palette: Palette? = null, bars: Boole
     val wall = Prefs.wallpaper.now() && wallpaperColours
     val p = palette ?: remember(id, wall, dark) { if (wall) wallpaper(context, dark) else paletteOf(id, dark) }
     val view = LocalView.current
-    if (bars && !view.isInEditMode) SideEffect {
-        (view.context as? Activity)?.window?.let { w ->
-            WindowCompat.getInsetsController(w, view).apply { isAppearanceLightStatusBars = !p.dark; isAppearanceLightNavigationBars = !p.dark }
-        }
-    }
+    if (bars && !view.isInEditMode) SideEffect { (view.context as? Activity)?.window?.let { Bars.app(p.dark, it) } }
     val base = if (p.dark) darkColorScheme() else lightColorScheme()
     MaterialTheme(
         colorScheme = base.copy(

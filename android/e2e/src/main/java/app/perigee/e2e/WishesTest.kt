@@ -70,6 +70,16 @@ class WishesTest : Base() {
     @Test fun l_theMatteIcons() {
         try { useIcon("Nord aurora"); check(launcher().single().endsWith("IconMatteAurora")) { "The launcher shows ${launcher()}" } } finally { useIcon("Orbit Blue") }; check(launcher().single().endsWith("IconBlue")) { "The launcher shows ${launcher()}" }
     }
+    /** The app is dark while Android is light, and the phone is turned. */
+    @Test fun p_theClockIsReadable() {
+        fun look(name: String) { Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.tap("Appearance"); Phone.need(name, 8.0); Phone.tap(name); Thread.sleep(900) }
+        fun readable(where: String) {
+            val b = Phone.picture().copy(android.graphics.Bitmap.Config.ARGB_8888, false); val all = ArrayList<Int>()
+            for (y in 0 until (b.height * .055).toInt()) for (x in (b.width * .04).toInt() until (b.width * .3).toInt()) { val c = b.getPixel(x, y); all += (android.graphics.Color.red(c) * 3 + android.graphics.Color.green(c) * 6 + android.graphics.Color.blue(c)) / 10 }
+            val ground = all.sorted()[all.size / 2]; val most = all.maxOf { kotlin.math.abs(it - ground) }; check(most > 110) { "The clock cannot be read $where: $most of 255 between it and what is behind it" }
+        }
+        try { for (name in listOf("Dark", "Light")) { look(name); readable("with $name"); Phone.turn(true); readable("with $name, sideways"); Phone.turn(false); readable("with $name, turned back") } } finally { Phone.turn(false); look("System") }
+    }
     private fun useIcon(name: String) { Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.tap("Appearance"); Phone.reach(name, 20); val all = Phone.nodes().filter { it.label == name || it.text == name }; val n = all.last(); Phone.tapAt(n.box.centerX(), n.box.centerY()); Thread.sleep(2500) }
     private fun launcher() = Phone.shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${Phone.app}").lines().map { it.trim() }.filter { "/" in it }.map { it.substringAfter("/") }
     @Test fun m_oneContentsButtonInTheReader() {

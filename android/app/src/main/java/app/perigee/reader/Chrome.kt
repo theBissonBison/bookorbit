@@ -74,6 +74,7 @@ import app.perigee.speech.Speech
 import app.perigee.ui.Lu
 import app.perigee.ui.screens.swipeAway
 import app.perigee.ui.kit.*
+import app.perigee.ui.theme.Bars
 import app.perigee.ui.theme.Palette
 import app.perigee.ui.theme.T
 import app.perigee.ui.theme.pal
@@ -99,9 +100,9 @@ fun ReaderFrame(controls: Boolean, darkPage: Boolean, touched: Int, onTurn: (Boo
     val awake = Prefs.keepAwake.now()
     val turn by rememberUpdatedState(onTurn); val leave by rememberUpdatedState(onLeave); val again by rememberUpdatedState(onReturn)
     LaunchedEffect(controls, bar, darkPage) {
+        Bars.page(darkPage, activity.window)
         WindowCompat.getInsetsController(activity.window, view).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            isAppearanceLightStatusBars = !darkPage; isAppearanceLightNavigationBars = !darkPage
             if (controls || bar) show(WindowInsetsCompat.Type.statusBars()) else hide(WindowInsetsCompat.Type.statusBars())
             if (controls) show(WindowInsetsCompat.Type.navigationBars()) else hide(WindowInsetsCompat.Type.navigationBars())
         }
@@ -136,6 +137,7 @@ fun ReaderFrame(controls: Boolean, darkPage: Boolean, touched: Int, onTurn: (Boo
         onDispose {
             owner.lifecycle.removeObserver(watch)
             if (keyListener === keys) keyListener = null
+            Bars.page(null, activity.window)
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             activity.window.attributes = activity.window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }

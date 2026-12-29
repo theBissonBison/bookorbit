@@ -1,12 +1,16 @@
 package app.perigee
 
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -59,6 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -95,6 +101,7 @@ import app.perigee.ui.Tab
 import app.perigee.ui.kit.*
 import app.perigee.ui.read
 import app.perigee.ui.screens.*
+import app.perigee.ui.theme.Bars
 import app.perigee.ui.theme.PerigeeTheme
 import app.perigee.ui.theme.T
 import app.perigee.ui.theme.pal
@@ -119,7 +126,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { shell.nav.tab == Tab.Home && shell.nav.stack.size == 1 && Start.hold() }
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // It is asked again after every turn of the phone. The two colours are Android's own, for phones with three buttons.
+        val dark = { r: Resources -> Bars.dark ?: (r.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) }
+        enableEdgeToEdge(SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT, dark), SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b), dark))
         if (savedInstanceState == null) handle(intent)
         setContent { PerigeeTheme { Root(shell.nav) } }
     }
@@ -243,9 +252,11 @@ private val RAIL = 84.dp
 @Composable
 private fun TabButton(t: Tab, nav: Nav, modifier: Modifier) {
     val on = nav.tab == t
+    // The longest name fits at every size of letters.
+    val scale = LocalDensity.current.fontScale; val most = (LocalConfiguration.current.screenWidthDp / 260f).coerceIn(1f, 1.4f)
     Column(modifier.testTag("tab-${t.name}").clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).clickable(role = Role.Tab) { nav.select(t) }.semantics(true) { selected = on }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp, 30.dp).background(if (on) lerpColor(pal.card, pal.accent, if (pal.dark) .16f else .12f) else androidx.compose.ui.graphics.Color.Transparent, Pill), Alignment.Center) { Ic(t.icon, null, if (on) pal.accent else pal.text2, 23.dp) }
-        Text(t.label, Modifier.padding(top = 3.dp), style = T.tiny.copy(fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = if (on) pal.accent else pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(t.label, Modifier.padding(top = 3.dp), style = T.tiny.copy(fontSize = (12 * minOf(scale, most) / scale).sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = if (on) pal.accent else pal.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

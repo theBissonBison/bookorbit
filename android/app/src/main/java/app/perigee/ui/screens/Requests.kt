@@ -151,6 +151,7 @@ private fun LazyListScope.versionPart(m: RequestsModel, nav: Nav) {
     if (came.isNotEmpty()) { item { SectionTitle("New in your library") { CountText("${came.size}") } }; items(came, { "came${it.id}" }) { o -> OrderRow(o, null) { nav.open(o.book?.let { bookScreen(it, null) } ?: orderScreen(o.id, o)) } } }
     item { val recent = Prefs.recentRequests.now().filterIsInstance<J>(); if (recent.isNotEmpty()) { SectionTitle("Recent") { TextBtn("Clear") { Prefs.recentRequests.reset() } }; Chips { recent.forEach { r -> Chip(r.str("title").take(60), icon = Lu.Clock, round = true) { nav.open(editionsScreen(r.str("title"), r.s("author"))) } } } } }
     arrived(m, nav, came.map { it.id }.toSet())
+    item { if (m.orders?.data?.isEmpty() == true && m.mine.data?.isEmpty() == true && Prefs.recentRequests.now().isEmpty()) Empty(Lu.Download, "Ask for a book", "Type a title or an author and choose the version you want. You are asked before anything downloads.") }
 }
 /** Finished or failed not long ago, so it is still worth a line. */
 private fun fresh(o: Order) = (instant(o.updated)?.toEpochMilli() ?: 0) > System.currentTimeMillis() - 2 * 86_400_000L
