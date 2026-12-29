@@ -64,6 +64,15 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 
 Every group of tests ran on both systems, with the signed release build. The destructive groups need the debug build, and ran on both as well.
 
+Version 1.6.0: several recordings of one audiobook as one book, a tab for requests, a word on Home, the months around the wheel, a Nord version of the first
+icon, no achievements, and the name Books. The rules for titles were tried on the 17 audiobooks of a real library: they put together the two pairs that belong
+together, and kept a novel and its radio play under another title apart. Looking at every changed screen, with normal and doubled letters, upright and sideways,
+found three small faults, all fixed: an empty Requests page said nothing, a tab's name was cut with large letters, and the clock could not be read after a turn
+when the app was dark and Android light. The last one is older than this version and has a test now. The destructive tests led to a fourth: when the server
+could gather no row of Home, the app said that there were no books. The full run with the signed release build passed 147 of 148 tests on both systems. The one
+left needs an azw3 file, and none can be made here. After the last fix the 67 tests that it touches passed again on both. The 91 destructive tests passed on
+both as well. On Android 16 those about a disturbed app, damaged files and random taps ran before the last fix. Not tried: a real phone or a real car.
+
 Version 1.5.1: the app notices a server that was updated, and the running time stands right below the reader in the list of versions. The first try, a server
 updated under an open app, failed on Android 16: nothing changed within 90 seconds. The cause was older than this version. A change between Wi-Fi and mobile
 data ended the live connection until the app was opened anew. The new test for that fails with 1.5.0 and passes with 1.5.1, on both systems. The same update was
@@ -227,6 +236,7 @@ damage first. Only one of them then found a fault, the folder in the place of th
 | Lists with 6,000 entries in every answer | It froze for more than five seconds | Large answers are taken apart one at a time, books are made from them in the background, and long rows draw only what shows. Absurd answers are refused with a message. In 1.1.0 the work done ahead first ran out of memory here. It now holds one book at a time and refuses large answers sooner, and answers are compared beside the screen. The new list of achievements in 1.3.0 first drew all of them and ran out of memory. It now draws what shows |
 | A series, a book or a month with thousands of entries (up to 1.4.0) | The app froze or ran out of memory, because these three pages drew every entry at once | They draw what shows. A book with many files or authors shows the first few and a button for the rest |
 | An answer that is no data at all, such as a sign-in page | It counted as an empty one, so Home could say "No books yet" | It is an error, and what was saved stays |
+| A Home of which the server could gather no row, and says so | It looked like a library without books, also after the next start | It counts as trouble, and what was there before stays |
 | A download stopped after its last byte, before the app had noted that (up to 1.4.0) | "The file changed on the server" | It is finished without asking again |
 | A folder in the place of the app's database | The app closed at every start | The folder is removed |
 | Answers above two megabytes | They were saved, but could not be read back offline | They are not saved. Spoiled answers no longer replace good saved ones |
