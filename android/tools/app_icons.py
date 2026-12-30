@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the app's launcher icons: an open book with a moon at the closest point of its orbit. Eight glossy sets and nine matte ones.
+"""Draws the app's launcher icons: an open book with a moon at the closest point of its orbit. Six glossy sets and nine matte ones.
+Then six other matte drawings, each in its own colours and five themes.
 
 Usage: app_icons.py <res folder>
 """
@@ -7,8 +8,8 @@ import os, sys
 RES = sys.argv[1]
 SETS = {  # background from, to; pages; orbit; moon
     "blue": ("#1B3FA8", "#0A1440", "#F4F8FF", "#7FB4FF", "#FFE7A8"), "nord": ("#4C566A", "#2E3440", "#ECEFF4", "#88C0D0", "#EBCB8B"), "gilded": ("#2A2110", "#0B0905", "#F3DCA0", "#E6C275", "#FFF3CE"),
-    "aurora": ("#13506B", "#2B1B5A", "#EAFBF6", "#7BE0C3", "#F7B7E8"), "eclipse": ("#1C1C22", "#000000", "#D7D9E0", "#8A8E9C", "#FFB35C"),
-    "rose": ("#A33A6B", "#3A1038", "#FFF1F5", "#FFB3CF", "#FFE3C2"), "emerald": ("#12734F", "#06281D", "#F0FFF7", "#7FE3B0", "#FFE9A6"), "silver": ("#8C97A6", "#3B4350", "#FFFFFF", "#E2E8F0", "#FFFFFF"),
+    "eclipse": ("#1C1C22", "#000000", "#D7D9E0", "#8A8E9C", "#FFB35C"),
+    "rose": ("#A33A6B", "#3A1038", "#FFF1F5", "#FFB3CF", "#FFE3C2"), "emerald": ("#12734F", "#06281D", "#F0FFF7", "#7FE3B0", "#FFE9A6"),
 }
 def write(path, text):
     os.makedirs(os.path.dirname(f"{RES}/{path}"), exist_ok=True); open(f"{RES}/{path}", "w").write(text)
@@ -47,6 +48,48 @@ for name, (ground, lines, ribbon, moon) in MATTE.items():
     file = "matte_" + name[5:].lower()
     write(f"drawable/ic_bg_{file}.xml", vector(108, f'<path android:pathData="M0 0h108v108H0z" android:fillColor="{ground}"/>')); write(f"drawable/ic_fg_{file}.xml", vector(108, matte(lines, ribbon, moon)))
     write(f"mipmap-anydpi/ic_launcher_{file}.xml", f'<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_bg_{file}"/><foreground android:drawable="@drawable/ic_fg_{file}"/><monochrome android:drawable="@drawable/ic_mono_matte"/></adaptive-icon>\n')
+# Six drawings. Each takes its colours from a theme: ground, the light and the dark side of a page, writing on it, four accents, and stem, two leaves and pot.
+def fill(d, c, a=1): return f'<path android:pathData="{d}" android:fillColor="{c}"' + (f' android:fillAlpha="{a}"' if a < 1 else "") + "/>"
+def line_(d, c, w): return f'<path android:pathData="{d}" android:strokeColor="{c}" android:strokeWidth="{w}" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>'
+def box(x, y, w, h, c, r=0, a=1): return fill(f"M{x+r} {y}h{w-2*r}a{r} {r} 0 0 1 {r} {r}v{h-2*r}a{r} {r} 0 0 1 -{r} {r}h-{w-2*r}a{r} {r} 0 0 1 -{r} -{r}v-{h-2*r}a{r} {r} 0 0 1 {r} -{r}z" if r else f"M{x} {y}h{w}v{h}h-{w}z", c, a)
+def shelf(t):
+    band = (lambda *a: "") if t.get("mono") else (lambda x, y, w, h: box(x, y, w, h, t["ground"])); a, b, c, d = t["accents"]
+    return box(27, 33, 12, 42, a, 2.5) + band(27, 40, 12, 4) + box(41, 28, 11, 47, b, 2.5) + band(41, 64, 11, 3.5) + box(54, 36, 10, 39, c, 2.5) + f'<group android:rotation="14" android:pivotX="74" android:pivotY="75">{box(66.5, 32.5, 11.5, 42.5, d, 2.5)}{band(66.5, 39, 11.5, 4)}</group>' + box(23, 77, 62, 4.5, t["board"], 2.2)
+def open_book(t): return fill("M54 38c-6.5-5-16-6.5-27-6v40c11-.5 20.500 1 27 6z", t["page"], t.get("soft", 1)) + fill("M54 38c6.5-5 16-6.5 27-6v40c-11-.5-20.500 1-27 6z", t["shade"], t.get("soft", 1)) + fill("M65.5 32.7h8.5v20l-4.25-3.9l-4.25 3.9z", t["ribbon"]) + line_("M33 43.5c5.500 0 10.500 .9 14.500 2.800M33 51.500c5.500 0 10.500 .9 14.500 2.800M33 59.500c5.500 0 10.500 .9 14.500 2.800", t["text"], 2.2)
+def bookmark(t): return fill("M54 67.5L76 83V28a3 3 0 0 0 -3 -3H54z", t["mark"][0], t.get("soft", 1)) + fill("M54 67.5L32 83V28a3 3 0 0 1 3 -3h19z", t["mark"][1], t.get("soft", 1)) + line_("M42 39h24M42 48h16", t["ground"], 4)
+def stack(t):
+    def lying(x, y, w, c): return line_(f"M{x+w} {y}H{x+7}a7 7 0 0 0 0 14H{x+w}", c, 5) + box(x + 7.5, y + 3.9, w - 9.5, 6.2, t["paper"], 1, t.get("soft", 1))
+    a, _, b, c = t["accents"]; return lying(27, 26, 50, a) + lying(33, 47, 50, b) + lying(25, 68, 52, c)
+def listen(t): return box(39, 41, 30, 38, t["page"], 3, t.get("soft", 1)) + box(39, 41, 6, 38, t["spine"], 2.5) + line_("M50 53h13M50 61h9", t["ground"], 3) + line_("M28.5 58v-5C28.5 38.5 40 27 54 27s25.5 11.5 25.5 26v5", t["phones"], 5) + box(23.5, 55, 10, 19, t["phones"], 4.9) + box(74.5, 55, 10, 19, t["phones"], 4.9)
+def growing(t):
+    stem, one, two, pot = t["plant"]
+    return line_("M54 71V47", stem, 4) + fill("M54 49C54 37 45 29.5 29 29.5c0 15 8.5 23.5 25 23.5z", one) + fill("M54 58c0-11 8.5-18 24-18c0 14-8 22-24 22z", two) + fill("M52.8 71.3c-6.300-3.700-14.500-4.700-24.800-4.100V80c10.300-.6 18.500 .4 24.800 4.100z", pot) + fill("M55.200 71.300c6.300-3.700 14.500-4.700 24.800-4.100V80c-10.300-.6-18.500 .4-24.800 4.100z", pot)
+def theme(ground, page, shade, text, accents, ribbon, mark, plant, board=None, paper="#FFFFFF", spine=None, phones=None):
+    lighter = "#" + "".join(f"{int(int(mark[i:i+2], 16) * .8 + 255 * .2):02X}" for i in (1, 3, 5))
+    return dict(ground=ground, page=page, shade=shade, text=text, accents=accents, ribbon=ribbon, mark=(mark, lighter if mark != "#FFFFFF" else "#C4C8CE"), plant=plant, board=board or shade, paper=paper, spine=spine or accents[1], phones=phones or accents[2])
+THEMES = {
+    "nord": theme("#2E3440", "#ECEFF4", "#D8DEE9", "#81A1C1", ("#88C0D0", "#81A1C1", "#EBCB8B", "#BF616A"), "#BF616A", "#BF616A", ("#8FBCBB", "#A3BE8C", "#8FBCBB", "#D08770")),
+    "snow": theme("#ECEFF4", "#5E81AC", "#81A1C1", "#D8DEE9", ("#5E81AC", "#88C0D0", "#D08770", "#BF616A"), "#EBCB8B", "#5E81AC", ("#4C566A", "#5E81AC", "#88C0D0", "#BF616A"), "#4C566A", spine="#3F5F86"),
+    "ocean": theme("#13283A", "#E6F1F8", "#BCD5E6", "#6F9DBF", ("#7FB6DE", "#4C82AE", "#F2C879", "#E58B6B"), "#E58B6B", "#7FB6DE", ("#7FB6DE", "#7FB6DE", "#4C82AE", "#F2C879")),
+    "forest": theme("#1E2B25", "#EEF2E6", "#CDD8C4", "#7FA088", ("#8DBE9B", "#5F8F74", "#E9CF87", "#D08770"), "#D08770", "#8DBE9B", ("#8DBE9B", "#8DBE9B", "#5F8F74", "#E9CF87")),
+    "wine": theme("#3A1B26", "#F6E6E3", "#E0C4C2", "#B77F8A", ("#D88C9A", "#A2596C", "#F0C9A0", "#E8D3C8"), "#A83E55", "#D88C9A", ("#E8D3C8", "#D88C9A", "#F0C9A0", "#A2596C")),
+    "ink": theme("#000000", "#FFFFFF", "#C4C8CE", "#7D828B", ("#FFFFFF", "#9AA1AB", "#D5D8DD", "#6E7681"), "#6E7681", "#FFFFFF", ("#D5D8DD", "#FFFFFF", "#9AA1AB", "#D5D8DD"), paper="#6E7681"),
+}
+CLASSIC = {
+    "shelf": dict(ground="#2E3440", accents=("#88C0D0", "#81A1C1", "#EBCB8B", "#BF616A"), board="#D8DEE9"), "openBook": dict(ground="#3B4B3F", page="#EDE6D3", shade="#D9CFB4", ribbon="#B5533C", text="#A99F84"),
+    "bookmark": dict(ground="#1F2A36", mark=("#7FB2C6", "#99C6D6")), "stack": dict(ground="#EDE3D0", accents=("#5B7553", "", "#C28A3A", "#8C3F3A"), paper="#FFFDF6"),
+    "listen": dict(ground="#4A3F55", page="#E9DFF0", spine="#C9B6D8", phones="#EBCB8B"), "growing": dict(ground="#E4E0D2", plant=("#3F5D45", "#5E8464", "#8DB08A", "#8C5A3C")),
+}
+W = "#FFFFFF"; MONO = dict(mono=True, soft=.4, ground=W, page=W, shade=W, text=W, accents=(W,) * 4, ribbon=W, mark=(W, W), plant=(W, W, W, W), board=W, paper=W, spine=W, phones=W)
+# The shelf is in the colours of Nord by itself, and the bookmark in those of the ocean, so these have the forest instead.
+DRAWINGS = {"shelf": (shelf, .8, "snow ocean forest wine ink"), "openBook": (open_book, .9, "nord snow ocean wine ink"), "bookmark": (bookmark, .9, "nord snow forest wine ink"), "stack": (stack, .8, "nord snow ocean wine ink"), "listen": (listen, .86, "nord snow ocean forest ink"), "growing": (growing, .88, "nord snow ocean wine ink")}
+snake = lambda n: "".join("_" + c.lower() if c.isupper() else c for c in n)
+for name, (draw, scale, themes) in DRAWINGS.items():
+    whole = lambda t: vector(108, f'<group android:scaleX="{scale}" android:scaleY="{scale}" android:pivotX="54" android:pivotY="54">\n{draw(t)}\n</group>'); write(f"drawable/ic_mono_{snake(name)}.xml", whole(MONO))
+    for k, t in [("classic", CLASSIC[name])] + [(x, THEMES[x]) for x in themes.split()]:
+        file = f"{snake(name)}_{k}"; ground = t["ground"]
+        write(f"drawable/ic_bg_{file}.xml", vector(108, f'<path android:pathData="M0 0h108v108H0z" android:fillColor="{ground}"/>')); write(f"drawable/ic_fg_{file}.xml", whole(t))
+        write(f"mipmap-anydpi/ic_launcher_{file}.xml", f'<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_bg_{file}"/><foreground android:drawable="@drawable/ic_fg_{file}"/><monochrome android:drawable="@drawable/ic_mono_{snake(name)}"/></adaptive-icon>\n')
 write("drawable/ic_mono_matte.xml", vector(108, matte("#FFFFFF", "#99FFFFFF", "#FFFFFF")))
 write("drawable/ic_mono.xml", vector(108, book("#FFFFFF", "#FFFFFF", "#FFFFFF")))
 n = lambda d, extra: f'<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:pathData="{d}" {extra}/></vector>\n'

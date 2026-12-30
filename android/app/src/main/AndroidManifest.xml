@@ -106,7 +106,8 @@
         <activity-alias android:name=".IconGilded" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_gilded" android:roundIcon="@mipmap/ic_launcher_gilded" android:targetActivity=".MainActivity">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>
-        <activity-alias android:name=".IconAurora" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_aurora" android:roundIcon="@mipmap/ic_launcher_aurora" android:targetActivity=".MainActivity">
+        <!-- No longer offered. It stays so that a phone that shows it does not lose the app from its home screen before the next start. -->
+        <activity-alias android:name=".IconAurora" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_blue" android:roundIcon="@mipmap/ic_launcher_blue" android:targetActivity=".MainActivity">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>
         <activity-alias android:name=".IconEclipse" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_eclipse" android:roundIcon="@mipmap/ic_launcher_eclipse" android:targetActivity=".MainActivity">
@@ -118,7 +119,116 @@
         <activity-alias android:name=".IconEmerald" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_emerald" android:roundIcon="@mipmap/ic_launcher_emerald" android:targetActivity=".MainActivity">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>
-        <activity-alias android:name=".IconSilver" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_silver" android:roundIcon="@mipmap/ic_launcher_silver" android:targetActivity=".MainActivity">
+        <!-- No longer offered either. -->
+        <activity-alias android:name=".IconSilver" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_blue" android:roundIcon="@mipmap/ic_launcher_blue" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconShelfClassic" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_shelf_classic" android:roundIcon="@mipmap/ic_launcher_shelf_classic" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconShelfSnow" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_shelf_snow" android:roundIcon="@mipmap/ic_launcher_shelf_snow" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconShelfOcean" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_shelf_ocean" android:roundIcon="@mipmap/ic_launcher_shelf_ocean" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconShelfForest" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_shelf_forest" android:roundIcon="@mipmap/ic_launcher_shelf_forest" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconShelfWine" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_shelf_wine" android:roundIcon="@mipmap/ic_launcher_shelf_wine" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconShelfInk" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_shelf_ink" android:roundIcon="@mipmap/ic_launcher_shelf_ink" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconOpenBookClassic" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_open_book_classic" android:roundIcon="@mipmap/ic_launcher_open_book_classic" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconOpenBookNord" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_open_book_nord" android:roundIcon="@mipmap/ic_launcher_open_book_nord" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconOpenBookSnow" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_open_book_snow" android:roundIcon="@mipmap/ic_launcher_open_book_snow" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconOpenBookOcean" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_open_book_ocean" android:roundIcon="@mipmap/ic_launcher_open_book_ocean" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconOpenBookWine" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_open_book_wine" android:roundIcon="@mipmap/ic_launcher_open_book_wine" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconOpenBookInk" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_open_book_ink" android:roundIcon="@mipmap/ic_launcher_open_book_ink" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconBookmarkClassic" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_bookmark_classic" android:roundIcon="@mipmap/ic_launcher_bookmark_classic" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconBookmarkNord" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_bookmark_nord" android:roundIcon="@mipmap/ic_launcher_bookmark_nord" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconBookmarkSnow" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_bookmark_snow" android:roundIcon="@mipmap/ic_launcher_bookmark_snow" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconBookmarkForest" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_bookmark_forest" android:roundIcon="@mipmap/ic_launcher_bookmark_forest" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconBookmarkWine" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_bookmark_wine" android:roundIcon="@mipmap/ic_launcher_bookmark_wine" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconBookmarkInk" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_bookmark_ink" android:roundIcon="@mipmap/ic_launcher_bookmark_ink" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconStackClassic" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_stack_classic" android:roundIcon="@mipmap/ic_launcher_stack_classic" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconStackNord" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_stack_nord" android:roundIcon="@mipmap/ic_launcher_stack_nord" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconStackSnow" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_stack_snow" android:roundIcon="@mipmap/ic_launcher_stack_snow" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconStackOcean" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_stack_ocean" android:roundIcon="@mipmap/ic_launcher_stack_ocean" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconStackWine" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_stack_wine" android:roundIcon="@mipmap/ic_launcher_stack_wine" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconStackInk" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_stack_ink" android:roundIcon="@mipmap/ic_launcher_stack_ink" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconListenClassic" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_listen_classic" android:roundIcon="@mipmap/ic_launcher_listen_classic" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconListenNord" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_listen_nord" android:roundIcon="@mipmap/ic_launcher_listen_nord" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconListenSnow" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_listen_snow" android:roundIcon="@mipmap/ic_launcher_listen_snow" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconListenOcean" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_listen_ocean" android:roundIcon="@mipmap/ic_launcher_listen_ocean" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconListenForest" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_listen_forest" android:roundIcon="@mipmap/ic_launcher_listen_forest" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconListenInk" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_listen_ink" android:roundIcon="@mipmap/ic_launcher_listen_ink" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconGrowingClassic" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_growing_classic" android:roundIcon="@mipmap/ic_launcher_growing_classic" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconGrowingNord" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_growing_nord" android:roundIcon="@mipmap/ic_launcher_growing_nord" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconGrowingSnow" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_growing_snow" android:roundIcon="@mipmap/ic_launcher_growing_snow" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconGrowingOcean" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_growing_ocean" android:roundIcon="@mipmap/ic_launcher_growing_ocean" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconGrowingWine" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_growing_wine" android:roundIcon="@mipmap/ic_launcher_growing_wine" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconGrowingInk" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_growing_ink" android:roundIcon="@mipmap/ic_launcher_growing_ink" android:targetActivity=".MainActivity">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>
 

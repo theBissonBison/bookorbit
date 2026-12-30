@@ -30,7 +30,7 @@ class WishesTest : Base() {
     }
     @Test fun c_theTabsStay() { allBooks(); repeat(3) { Phone.down() }; val s = Phone.size(); for (t in listOf("Home", "Library", "Search", "Requests", "You")) check(Phone.nodes().any { it.text == t && it.box.centerY() > s.y * .85 }) { "$t is gone while scrolling" } }
     @Test fun d_homeIsAlwaysHome() { fresh(); val s = Phone.size(); Phone.tapAt(s.x / 2, (s.y * .28).toInt()); Phone.need("book-title", 15.0); tab("Library"); Thread.sleep(700); tab("Home"); Phone.need("Home screen settings", 5.0); check(!Phone.has("book-title")) { "Home still shows the book" } }
-    @Test fun o_theNordVersionOfTheFirstIcon() { try { useIcon("Orbit Nord"); check(launcher().single().endsWith("IconNord")) { "The launcher shows ${launcher()}" } } finally { useIcon("Orbit Blue") }; check(launcher().single().endsWith("IconBlue")) }
+    @Test fun o_theNordVersionOfTheFirstIcon() { try { useIcon("Orbit, glossy", "Orbit Nord"); check(launcher().single().endsWith("IconNord")) { "The launcher shows ${launcher()}" } } finally { useIcon("Orbit, glossy", "Orbit Blue") }; check(launcher().single().endsWith("IconBlue")) }
     @Test fun e_aWordGoesOnTheWallOnlyWithThePlus() {
         fun wall() { Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Word wall"); Phone.tap("Word wall"); Thread.sleep(1200) }
         fun words() = Phone.nodes().filter { it.label.startsWith("Actions for ") }.map { it.label.removePrefix("Actions for ") }
@@ -70,7 +70,7 @@ class WishesTest : Base() {
         none("Home"); tab("You"); tab("You"); Phone.tap("Activity"); Phone.need("Days read", 20.0); none("Activity"); Phone.need("Words added"); check(Phone.nodes().any { "day by day" in it.label }) { "The wheel is missing" }; check(!Phone.has("Achievements")) { "Achievements are still there" }; repeat(4) { Phone.down(); none("Activity") }
     }
     @Test fun l_theMatteIcons() {
-        try { useIcon("Nord aurora"); check(launcher().single().endsWith("IconMatteAurora")) { "The launcher shows ${launcher()}" } } finally { useIcon("Orbit Blue") }; check(launcher().single().endsWith("IconBlue")) { "The launcher shows ${launcher()}" }
+        try { useIcon("Orbit, matte", "Nord aurora"); check(launcher().single().endsWith("IconMatteAurora")) { "The launcher shows ${launcher()}" } } finally { useIcon("Orbit, glossy", "Orbit Blue") }; check(launcher().single().endsWith("IconBlue")) { "The launcher shows ${launcher()}" }
     }
     /** The app is dark while Android is light, and the phone is turned. */
     @Test fun p_theClockIsReadable() {
@@ -82,7 +82,21 @@ class WishesTest : Base() {
         }
         try { for (name in listOf("Dark", "Light")) { look(name); readable("with $name"); Phone.turn(true); readable("with $name, sideways"); Phone.turn(false); readable("with $name, turned back") } } finally { Phone.turn(false); look("System") }
     }
-    private fun useIcon(name: String) { Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.tap("Appearance"); Phone.reach(name, 20); val all = Phone.nodes().filter { it.label == name || it.text == name }; val n = all.last(); Phone.tapAt(n.box.centerX(), n.box.centerY()); Thread.sleep(2500) }
+    private fun useIcon(drawing: String, name: String) {
+        Phone.stop(); Phone.open(); home(); tab("You"); Phone.reach("Settings"); Phone.tap("Settings"); Phone.tap("Appearance"); choose(drawing); choose("$drawing, $name"); Thread.sleep(2500)
+    }
+    private fun choose(name: String) { if (Phone.reach(name, 20).box.centerY() > Phone.size().y * .7) Phone.down(.2); val n = Phone.nodes().last { it.label == name || it.text == name }; Phone.tapAt(n.box.centerX(), n.box.centerY()); Thread.sleep(600) }
+    private fun launcherShows(end: String) = eventually("The icon $end", 10) { launcher().single().endsWith(end) }
+    /** The drawings chosen on December 30, 2026. Exactly one icon is on the home screen at any time. */
+    @Test fun q_theSixNewIcons() {
+        try {
+            for ((drawing, name, id) in listOf(Triple("Shelf", "Forest", "IconShelfForest"), Triple("Open book", "Wine", "IconOpenBookWine"), Triple("Bookmark", "Nord light", "IconBookmarkSnow"), Triple("Stack", "Classic", "IconStackClassic"), Triple("Read and listen", "Ocean", "IconListenOcean"), Triple("Growing book", "Black", "IconGrowingInk"))) {
+                useIcon(drawing, name); launcherShows(id); check(Phone.nodes().count { it.label.startsWith("$drawing, ") } == 6) { "$drawing has other than six colours: ${Phone.names()}" }; Phone.save("icon-$id")
+            }
+            choose("Orbit, glossy"); Phone.reach("Orbit, glossy, Emerald Orbit"); for (n in listOf("Aurora", "Silver Orbit")) check(!Phone.has("Orbit, glossy, $n")) { "$n is still offered" }
+        } finally { useIcon("Orbit, glossy", "Orbit Blue") }
+        launcherShows("IconBlue"); noTrouble()
+    }
     private fun launcher() = Phone.shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${Phone.app}").lines().map { it.trim() }.filter { "/" in it }.map { it.substringAfter("/") }
     @Test fun m_oneContentsButtonInTheReader() {
         read("Harbour Lights"); show(); check(Phone.has("Add bookmark") || Phone.has("Remove bookmark")) { "No bookmark button" }; Phone.tap("Reader menu"); Phone.need("Find page by photo"); Thread.sleep(400)

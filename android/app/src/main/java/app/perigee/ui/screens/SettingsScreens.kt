@@ -66,6 +66,7 @@ import app.perigee.reader.*
 import app.perigee.speech.VoiceInfo
 import app.perigee.speech.Voices
 import app.perigee.system.ICONS
+import app.perigee.system.icon
 import app.perigee.system.useIcon
 import app.perigee.ui.*
 import app.perigee.ui.kit.*
@@ -188,10 +189,9 @@ fun appearanceScreen(): Screen = Screen("appearance") { e ->
         Grid3(if (all) FINISHES else few) { f -> PickCard(!wall && f.id == now.id, f.name, onPick = { Prefs.wallpaper.value = false; Prefs.finish.value = f.id }) { FinishArt(f.metalColour, f.groundColour) } }
         TextBtn(if (all) "Show fewer" else "All ${FINISHES.size} colours", Modifier.fillMaxWidth()) { all = !all }
         if (wallpaperColours) Rows { ToggleRow("Use wallpaper colours", wall) { Prefs.wallpaper.value = it } }
-        val icon = Prefs.appIcon.now()
-        @Composable fun Icons(l: List<IconChoice>) = Grid3(l) { i -> PickCard(i.id == icon, i.name, onPick = { Prefs.appIcon.value = i.id; useIcon(context, i.id); Toasts.show("The icon changes in a moment") }) { AppIconArt(i.id, 66.dp) } }
-        SectionTitle("App icon, matte"); Icons(ICONS.filter { it.matte })
-        SectionTitle("App icon, glossy"); Icons(ICONS.filter { !it.matte })
+        val icon = icon(Prefs.appIcon.now()); fun use(i: IconChoice) { if (i == icon) return; Prefs.appIcon.value = i.id; useIcon(context, i.id); Toasts.show("The icon changes in a moment") }
+        SectionTitle("App icon"); Grid3(ICONS.distinctBy { it.drawing }) { i -> val on = i.drawing == icon.drawing; PickCard(on, i.drawing, onPick = { if (!on) use(i) }) { AppIconArt(if (on) icon.id else i.id, 66.dp) } }
+        SectionTitle("Colours of the icon"); Grid3(ICONS.filter { it.drawing == icon.drawing }) { i -> PickCard(i == icon, i.name, null, Modifier.fillMaxWidth().pick(i == icon, "${i.drawing}, ${i.name}") { use(i) }) { AppIconArt(i.id, 66.dp) } }
     } }
 }
 
@@ -200,7 +200,7 @@ private fun <X> Grid3(list: List<X>, cell: @Composable (X) -> Unit) = Column(ver
 @Composable
 private fun PickCard(on: Boolean, title: String, desc: String? = null, onPick: () -> Unit, drawing: @Composable BoxScope.() -> Unit) = PickCard(on, title, desc, Modifier.fillMaxWidth().pick(on, title, onPick), drawing = drawing)
 @Composable
-fun AppIconArt(id: String, size: Dp) { val i = ICONS.firstOrNull { it.id == id } ?: ICONS.first(); Box(Modifier.size(size).clip(RoundedCornerShape(size * .24f)), Alignment.Center) { Image(painterResource(i.back), null, Modifier.fillMaxSize()); Image(painterResource(i.front), null, Modifier.size(size * 1.45f)) } }
+fun AppIconArt(id: String, size: Dp) { val i = icon(id); Box(Modifier.size(size).clip(RoundedCornerShape(size * .24f)), Alignment.Center) { Image(painterResource(i.back), null, Modifier.fillMaxSize()); Image(painterResource(i.front), null, Modifier.size(size * 1.45f)) } }
 @Composable
 private fun FinishArt(metal: Color, ground: Color) = Canvas(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp))) { drawRect(ground); drawRect(metal, Offset(size.width / 2, 0f)) }
 
