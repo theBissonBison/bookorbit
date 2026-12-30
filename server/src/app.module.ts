@@ -93,6 +93,7 @@ import { EntityManagerModule } from './modules/entity-manager/entity-manager.mod
 import { FontModule } from './modules/font/font.module';
 import { ServerFontModule } from './modules/server-font/server-font.module';
 import { KoreaderModule } from './modules/koreader/koreader.module';
+import { AppDataModule } from './modules/app-data/app-data.module';
 import { AppInfoModule } from './modules/app-info/app-info.module';
 import { ReleaseNotesModule } from './modules/release-notes/release-notes.module';
 import { AchievementModule } from './modules/achievement/achievement.module';
@@ -234,6 +235,7 @@ import { BulkRunsModule } from './modules/bulk-runs/bulk-runs.module';
     FontModule,
     ServerFontModule,
     KoreaderModule,
+    AppDataModule,
     AppInfoModule,
     ReleaseNotesModule,
     AchievementModule,

@@ -2181,5 +2181,31 @@
     "allowDefault": false,
     "useGuards": [],
     "apiKey": "full-access"
+  },
+  {
+    "file": "server/src/modules/app-data/app-data.controller.ts",
+    "className": "AppDataController",
+    "methodName": "read",
+    "httpMethod": "GET",
+    "path": "/app-data",
+    "permissions": [],
+    "libraryAccess": [],
+    "isPublic": false,
+    "allowDefault": false,
+    "useGuards": [],
+    "apiKey": "read"
+  },
+  {
+    "file": "server/src/modules/app-data/app-data.controller.ts",
+    "className": "AppDataController",
+    "methodName": "save",
+    "httpMethod": "PATCH",
+    "path": "/app-data",
+    "permissions": [],
+    "libraryAccess": [],
+    "isPublic": false,
+    "allowDefault": false,
+    "useGuards": [],
+    "apiKey": "write"
   }
 ]

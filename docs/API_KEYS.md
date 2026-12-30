@@ -38,6 +38,15 @@ An app needs no service of its own for these two, only this server:
 
 `GET /api/v1/app-info` lists `dictionary` under `features` on servers that have the dictionary route, and `dictionary-sources` when it accepts `source`.
 
+## Settings and words of an app
+
+An app can keep its own settings, words and choices here, so that a new phone starts where the old one was. Every user has entries of their own, and nobody else can read them.
+
+- `GET /api/v1/app-data` answers `entries` (`key`, `value`, `at`), a `cursor`, `hasMore`, and `total`, the number of entries stored. Pass the cursor as `since` to hear only of later changes. The last few seconds may be repeated.
+- `PATCH /api/v1/app-data` takes up to 200 `entries`. `at` is the time of the change on the device, in milliseconds since 1970, and the newest change wins. A `value` of `null` removes an entry on every device.
+
+A key has up to 300 characters, a value up to 256 KB, and a user up to 50,000 entries. `GET /api/v1/app-info` lists `app-data` under `features` on servers that have these routes. Deleting a user deletes their entries.
+
 ## What a key can do
 
 A new key has **full access** and never expires, unless you choose otherwise. Full access means that the key acts as its owner does when signed in, on every route, including the ones made for the official apps, account settings, and key management. It follows the owner: when they gain or lose a permission, so does the key. Choose it for a mobile app.
