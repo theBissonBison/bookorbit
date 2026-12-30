@@ -123,7 +123,7 @@ private fun State(m: OrderModel, o: Order, onChange: () -> Unit, onSearch: () ->
         SectionTitle(if (m.further && o.state in setOf("searching", "waiting")) "Looking further" else o.headline) { if (o.state == "downloading" && now != null) CountText(percent(now)) else if (o.state in setOf("searching", "fetching", "importing")) Busy(20.dp) }
         o.explain()?.let { Text(it, color = pal.text2) }
     }
-    if (o.state == "downloading") Bar(((now ?: 0.0) / 100).toFloat(), Modifier.padding(vertical = 10.dp), height = 6.dp)
+    if (o.state == "downloading") Bar(((now ?: 0.0) / 100).toFloat(), Modifier.padding(vertical = 10.dp), if (o.stalled) pal.warn else pal.accent, 6.dp)
     if (o.joined && o.open && o.state != "offered") Text("Somebody else asked for this book first. It comes to your library as well.", Modifier.padding(top = 6.dp), color = pal.text2)
     when (o.state) {
         "waiting" -> if (!o.joined) { Gap(); TwoAnswers({ PrimaryBtn("Look again now", it, height = 48.dp, busy = m.busy == "search", onClick = onSearch) }, { QuietBtn("Other version", it, onClick = onChange) }) }
@@ -194,7 +194,7 @@ fun OrderRow(o: Order, moving: Moving?, onClick: () -> Unit) = Column(Modifier.t
         RemoteCover(o.edition.cover, "", null, if (o.edition.audio) Modifier.size(52.dp) else Modifier.size(44.dp, 66.dp))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp), Arrangement.spacedBy(3.dp)) {
             Text(o.edition.title, style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(if (o.edition.audio) o.edition.readBy else "Ebook · ${o.edition.byAuthor}", style = T.small, color = pal.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(o.line(now), style = T.small, color = when (o.state) { "failed" -> pal.danger; "waiting", "needs_review" -> pal.warn; "available" -> pal.good; else -> pal.accent }); if (o.state == "downloading") Bar(((now ?: 0.0) / 100).toFloat(), Modifier.padding(top = 4.dp))
+            Text(o.line(now), style = T.small, color = when (o.state) { "failed" -> pal.danger; "waiting", "needs_review" -> pal.warn; "available" -> pal.good; else -> if (o.stalled) pal.warn else pal.accent }); if (o.state == "downloading") Bar(((now ?: 0.0) / 100).toFloat(), Modifier.padding(top = 4.dp), if (o.stalled) pal.warn else pal.accent)
         }
         Ic(Lu.ChevronRight, null, pal.text2, 19.dp)
     }

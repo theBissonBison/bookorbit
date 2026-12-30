@@ -158,6 +158,8 @@ class Client(Base):
                 out.append({'hash': h, 'infohash_v1': h, 'name': j['name'], 'state': 'uploading' if part >= 1 else 'downloading', 'progress': part, 'size': size, 'total_size': size, 'downloaded': int(size * part), 'completed': int(size * part), 'save_path': SHARED, 'content_path': to, 'category': j['category'], 'ratio': 0, 'seeding_time': 0})
             return self.send(out)
         if u.path.endswith('/torrents/files'): return self.send([{'index': 0, 'name': JOBS.get(q.get('hash', [''])[0], {}).get('name', 'x'), 'size': 1, 'progress': 1}])
+        if u.path.endswith('/torrents/pieceStates'):
+            j = JOBS.get(q.get('hash', [''])[0].lower()); return self.send([] if j is None else [2 if time.time() - j['at'] >= float(os.environ.get('FAKE_SECONDS', '14')) else 1])
         self.send([])
 
 

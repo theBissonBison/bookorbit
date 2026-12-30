@@ -113,6 +113,8 @@ data class Order(val raw: J) {
     val edition = Edition(raw.o("edition") ?: EMPTY); val offer = raw.o("offer")?.let(::Offer); val note = raw.s("note")?.ifBlank { null }
     val searchedAt = raw.s("searchedAt"); val nextAt = raw.s("nextSearchAt"); val percent = raw.d("progressPercent")?.takeIf { it.isFinite() }?.coerceIn(0.0, 100.0); val book = raw.whole("bookId")
     val created = raw.s("createdAt"); val updated = raw.s("updatedAt")
+    /** When the last piece of a download arrived, once the server calls it stalled. That is after an hour without anything new. */
+    val stalledSince = instant(raw.s("stalledSince")).takeIf { state == "downloading" }; val stalled get() = stalledSince != null
     val open get() = state !in setOf("available", "failed", "cancelled")
     /** Whether this person has to say yes or no. */
     val asks get() = state == "offered" && offer != null && offer.id.isNotEmpty() && !joined
@@ -121,7 +123,7 @@ data class Order(val raw: J) {
 
     val headline: String get() = when (state) {
         "pending" -> "Waits for approval"; "searching" -> "Looking for a download"; "offered" -> if (asks) "Is this the right one?" else "A download was found"; "waiting" -> "Nothing that fits yet"; "fetching" -> "Starting the download"
-        "downloading" -> "Downloading"; "importing" -> "Going into the library"; "available" -> "In your library"; "needs_review" -> "Needs a look"; "failed" -> "That did not work"; "cancelled" -> "Cancelled"; else -> "In progress"
+        "downloading" -> if (stalled) "Stalled" else "Downloading"; "importing" -> "Going into the library"; "available" -> "In your library"; "needs_review" -> "Needs a look"; "failed" -> "That did not work"; "cancelled" -> "Cancelled"; else -> "In progress"
     }
     fun explain(now: Instant = Instant.now()): String? = when (state) {
         "pending" -> note ?: "An administrator decides about it first."
@@ -129,6 +131,7 @@ data class Order(val raw: J) {
         "offered" -> if (joined) "The person who asked for it first decides." else null
         "waiting" -> listOfNotNull(note ?: "No download fits this version well enough.", again(now)).joinToString(" ")
         "fetching" -> "The server hands it to the download program."
+        "downloading" -> stalledSince?.let { stalledFor(it, now) } ?: note
         "importing" -> "The download is complete."
         "needs_review" -> note ?: "The file arrived, but the server is not sure that it is the right one."
         "failed" -> note ?: "Look again, or choose another version."
@@ -141,7 +144,13 @@ data class Order(val raw: J) {
         return "The server looks again " + (when { days <= 0 -> ""; days == 1L -> "tomorrow "; days < 7 -> "on ${day.weekday()} "; else -> "on ${day.monthDay()} " }) + "at ${t.time()}."
     }
     /** For one line in a list. */
-    fun line(now: Double? = percent): String = when { asks -> "Waits for your answer"; state == "downloading" && now != null -> "Downloading, ${percent(now)}"; else -> headline }
+    fun line(now: Double? = percent): String = when { asks -> "Waits for your answer"; state == "downloading" && now != null -> if (stalled) "Stalled at ${percent(now)}" else "Downloading, ${percent(now)}"; else -> headline }
+}
+
+/** "Nothing new has arrived for 3 hours. ..." */
+fun stalledFor(since: Instant, now: Instant = Instant.now()): String {
+    val hours = maxOf(1, (now.epochSecond - since.epochSecond) / 3600)
+    return "Nothing new has arrived for ${if (hours < 48) count(hours.toInt(), "hour") else count((hours / 24).toInt(), "day")}. After a day without anything new, the server uses the book if it is complete. If part of it is missing, it looks for another download."
 }
 
 /** [silent] names the catalogues that did not answer, out of [asked]. */

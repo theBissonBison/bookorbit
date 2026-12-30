@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.perigee.core.*
+import app.perigee.core.instant
 import app.perigee.data.AUDIO
 import app.perigee.data.Book
 import app.perigee.data.Books
@@ -219,16 +220,19 @@ val STEPS = listOf("Requested", "Approved", "Finding", "Downloading", "Processin
 fun stepOf(s: String): Int = when (s) { "pending" -> 0; "approved" -> 1; "searching", "grabbed" -> 2; "downloading" -> 3; "importing", "needs_review" -> 4; "available" -> 5; else -> 0 }
 fun stepName(s: String): String = when (s) { "needs_review" -> "Needs review"; "failed" -> "Failed"; "rejected" -> "Rejected"; "cancelled" -> "Cancelled"; "pending" -> "Requested"; else -> STEPS[stepOf(s)] }
 
+/** The server says so of a download without anything new for an hour. */
+fun stalledSince(r: J) = instant(r.o("download")?.s("stalledSince")).takeIf { r.str("status") in setOf("grabbed", "downloading") }
+
 @Composable
-fun StatusPill(s: String) = Tag(stepName(s), when (s) { "available" -> pal.good; "failed", "rejected" -> pal.danger; "needs_review" -> pal.warn; "cancelled" -> pal.text2; else -> pal.accent }, when (s) { "available" -> Lu.Check; "failed", "needs_review" -> Lu.TriangleAlert; "downloading" -> Lu.ArrowDownToLine; else -> null })
+fun StatusPill(s: String, stalled: Boolean = false) = if (stalled) Tag("Stalled", pal.warn, Lu.Hourglass) else Tag(stepName(s), when (s) { "available" -> pal.good; "failed", "rejected" -> pal.danger; "needs_review" -> pal.warn; "cancelled" -> pal.text2; else -> pal.accent }, when (s) { "available" -> Lu.Check; "failed", "needs_review" -> Lu.TriangleAlert; "downloading" -> Lu.ArrowDownToLine; else -> null })
 
 @Composable
 fun RequestCard(r: J, m: RequestsModel?, picked: Boolean? = null, by: Boolean = false, onLong: (() -> Unit)? = null, extra: @Composable (() -> Unit)? = null, onClick: () -> Unit) = Rows(Modifier.testTag("request-card")) { Column(Modifier.press(r.str("title"), onLong, onClick).padding(16.dp, 11.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
     if (picked != null) Box(Modifier.padding(end = 12.dp)) { Ic(if (picked) Lu.CircleCheck else Lu.Circle, if (picked) "Selected" else "Not selected", if (picked) pal.accent else pal.text2) }
     RemoteCover(r.s("coverUrl"), r.str("title"), r.sl("authors").firstOrNull(), Modifier.size(48.dp, 71.dp))
-    Column(Modifier.weight(1f).padding(horizontal = 13.dp), Arrangement.spacedBy(4.dp)) { Text(r.str("title"), style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(r.sl("authors").joinToString(", ").ifEmpty { "Unknown author" }, style = T.small, color = pal.text2, maxLines = 1); Row(verticalAlignment = Alignment.CenterVertically) { val a = r.str("mediaKind") == "audiobook"; Ic(if (a) Lu.Headphones else Lu.BookOpen, null, pal.text2, 13.dp); Text(if (a) "  Audiobook  " else "  Ebook  ", style = T.small, color = pal.text2); StatusPill(r.str("status")) }; if (by) Text("${if (r.int("userId") == Session.userId) "You" else r.s("requesterName") ?: r.str("requesterUsername")} · ${localDay(r.s("createdAt"))?.relative().orEmpty()}", style = T.small, color = pal.text2); r.s("statusReason")?.takeIf { r.str("status") in setOf("failed", "needs_review") }?.let { Text(it, style = T.small, color = pal.warn, maxLines = 3) } }
+    Column(Modifier.weight(1f).padding(horizontal = 13.dp), Arrangement.spacedBy(4.dp)) { Text(r.str("title"), style = T.rowBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(r.sl("authors").joinToString(", ").ifEmpty { "Unknown author" }, style = T.small, color = pal.text2, maxLines = 1); Row(verticalAlignment = Alignment.CenterVertically) { val a = r.str("mediaKind") == "audiobook"; Ic(if (a) Lu.Headphones else Lu.BookOpen, null, pal.text2, 13.dp); Text(if (a) "  Audiobook  " else "  Ebook  ", style = T.small, color = pal.text2); StatusPill(r.str("status"), stalledSince(r) != null) }; if (by) Text("${if (r.int("userId") == Session.userId) "You" else r.s("requesterName") ?: r.str("requesterUsername")} · ${localDay(r.s("createdAt"))?.relative().orEmpty()}", style = T.small, color = pal.text2); r.s("statusReason")?.takeIf { r.str("status") in setOf("failed", "needs_review") }?.let { Text(it, style = T.small, color = pal.warn, maxLines = 3) } }
     Ic(Lu.ChevronRight, null, pal.text2, 19.dp) }
-    if (r.str("status") == "downloading") { val pr = progressOf(r, m); Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) { Bar((pr / 100).toFloat(), Modifier.weight(1f)); Text(percent(pr), Modifier.padding(start = 10.dp), style = T.small, color = pal.text2) } }
+    if (r.str("status") == "downloading") { val pr = progressOf(r, m); Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) { Bar((pr / 100).toFloat(), Modifier.weight(1f), if (stalledSince(r) != null) pal.warn else pal.accent); Text(percent(pr), Modifier.padding(start = 10.dp), style = T.small, color = pal.text2) } }
     extra?.invoke()
 }; Line(77.dp) }
 private fun progressOf(r: J, m: RequestsModel?): Double = m?.live?.get(r.int("id"))?.d("progressPercent") ?: r.o("download")?.d("progressPercent") ?: 0.0

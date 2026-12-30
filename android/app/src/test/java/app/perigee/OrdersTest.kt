@@ -22,6 +22,18 @@ class OrdersTest {
     private fun version(title: String = "The Salt Road", more: String = "") = Edition(parseObj("""{"key":"audible:${(title + more).hashCode()}","kind":"audiobook","title":"$title","authors":["Mara Ellison"]${if (more.isEmpty()) "" else ",$more"}}"""))
     private fun order(state: String, more: String = "") = Order(parseObj("""{"requestId":7,"state":"$state","edition":{"kind":"audiobook","title":"The Salt Road"}${if (more.isEmpty()) "" else ",$more"}}"""))
 
+    @Test fun aStalledDownloadSaysSinceWhen() {
+        val now = Instant.parse("2026-12-30T12:00:00Z"); fun since(t: String) = """"progressPercent":99,"stalledSince":"$t""""
+        val o = order("downloading", since("2026-12-30T08:40:00.000Z"))
+        assertTrue(o.stalled); assertEquals("Stalled", o.headline); assertEquals("Stalled at 99%", o.line()); assertTrue(o.explain(now)!!.startsWith("Nothing new has arrived for 3 hours. After a day"))
+        assertTrue(order("downloading", since("2026-12-30T10:59:00Z")).explain(now)!!.startsWith("Nothing new has arrived for 1 hour.")); assertTrue(order("downloading", since("2026-12-27T11:00:00Z")).explain(now)!!.startsWith("Nothing new has arrived for 3 days."))
+        // The phone's clock may be behind the server's.
+        assertTrue(order("downloading", since("2026-12-30T12:30:00Z")).explain(now)!!.startsWith("Nothing new has arrived for 1 hour."))
+        // From before servers said so, once it moves again, and when the download is over.
+        for (x in listOf(order("downloading", """"progressPercent":42"""), order("downloading", """"progressPercent":42,"stalledSince":null"""), order("downloading", """"progressPercent":42,"stalledSince":"soon""""), order("importing", since("2026-12-30T08:40:00Z")))) assertFalse(x.stalled)
+        assertEquals("The download stalled, but the book itself had arrived.", order("downloading", """"note":"The download stalled, but the book itself had arrived."""").explain(now))
+    }
+
     @Test fun aVersionInWords() {
         val x = version(more = """"narrators":["Jonah Reed"],"publisher":"Greywater Audio","publishedYear":2021,"publishedDate":"2021-01-01","durationSeconds":40440,"recording":"unabridged","rating":4.62,"ratingCount":1329,"ratingFor":"edition","language":"en"""")
         assertTrue(x.audio); assertEquals("Read by Jonah Reed", x.readBy); assertEquals("2021 · Greywater Audio", x.made); assertEquals("11 h 14 min", lasts(x.seconds)); assertEquals("4.6 from 1,329 ratings", x.rated); assertEquals("Mara Ellison", x.byAuthor)
