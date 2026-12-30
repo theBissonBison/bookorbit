@@ -298,6 +298,9 @@ export const UNSETTLED_BOOK_REQUEST_DOWNLOAD_STATUSES: readonly BookRequestDownl
   "needs_review",
 ];
 
+/** A torrent without new data for this long is called stalled, wherever its progress is shown. */
+export const DOWNLOAD_STALLED_AFTER_MS = 60 * 60 * 1000;
+
 /**
  * `upload` is a person sending the book's files from their own device. It is an attempt with no
  * client and nothing to poll; released clients read a source they do not know as "other".
@@ -340,6 +343,11 @@ export interface BookRequestDownloadItem {
   progressPercent: number;
   downloadedBytes: number;
   totalBytes: number | null;
+  /**
+   * When the last data arrived, on a torrent that has had none for `DOWNLOAD_STALLED_AFTER_MS`.
+   * Null while it moves and once it is over. Absent on servers that do not watch for it.
+   */
+  stalledSince?: string | null;
   errorMessage: string | null;
   grabbedAt: string | null;
   completedAt: string | null;
@@ -487,4 +495,6 @@ export interface BookRequestProgressEvent {
   progressPercent: number;
   downloadedBytes: number;
   totalBytes: number | null;
+  /** As on `BookRequestDownloadItem`. */
+  stalledSince?: string | null;
 }

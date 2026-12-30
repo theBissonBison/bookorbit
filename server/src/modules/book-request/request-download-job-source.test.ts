@@ -83,6 +83,17 @@ describe('RequestDownloadJobSource', () => {
     expect(source.failedWindowMs).toBe(7 * 24 * 60 * 60 * 1000);
   });
 
+  it('names a stalled download, running or never begun, and one that was given up for it', async () => {
+    const quiet = { source: 'magnet', lastProgressAt: new Date(Date.now() - 2 * 60 * 60 * 1000) } as const;
+
+    expect((await listed({ ...quiet, status: 'downloading' })).item.phase).toBe('stalled');
+    expect((await listed({ ...quiet, status: 'queued' })).item.phase).toBe('stalled');
+    expect((await listed({ ...quiet, status: 'downloading', lastProgressAt: new Date() })).item.phase).toBe('downloading');
+    for (const failureCode of ['stalled', 'stalled_settled']) {
+      expect((await listed({ ...quiet, status: 'failed', failureCode })).item).toMatchObject({ status: 'failed', reason: 'stalled' });
+    }
+  });
+
   describe('access', () => {
     it('shows a self-fulfiller their own downloads and a moderator everyone', () => {
       const { source } = makeSource();

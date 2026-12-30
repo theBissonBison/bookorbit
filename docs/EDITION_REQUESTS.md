@@ -20,6 +20,25 @@ A request made on the website is offered the same way when the person who made i
 
 Permission: **Request books**. Everybody sees and answers only their own orders.
 
+## Stalled Torrents
+
+This holds for every request, ordered in an app or made on the website.
+
+A torrent without new data for an hour is called stalled, on the website, in the jobs list, on the dashboard and in the API (`stalledSince` on an order and on a request's `download`, the time of the last data). A torrent its client is checking, moving or keeping in its queue is not. Below 100 percent the progress now stays at 99, because 99.9 percent of a torrent is not a finished one.
+
+After 24 hours the server asks the download client what has arrived of each file. A file counts only when all of its pieces are there and match their checksums.
+
+| What is missing                                                                    | What happens                                                                                                      |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Only extras: a cover, notes, a sample, another book or a lesser format of an ebook | The client is told to leave them out. It finishes the torrent, and the book is imported without the damaged files |
+| Part of the book                                                                   | The attempt fails, and another release is looked for, also when the first one was picked by hand                  |
+
+Whoever can be asked on a device is asked before the other release is downloaded. The same torrent from another source is not offered again.
+
+The stuck torrent stays in its client meanwhile. If the rest of it arrives while nothing else is being downloaded, it is used after all. Once the book has arrived another way, or the request is cancelled, it is removed together with its incomplete files.
+
+Only qBittorrent can say what has arrived of each file so far. With another torrent client a stalled torrent is given up after 24 hours without a closer look. Other kinds of downloads still fail after 12 hours without progress.
+
 ## Push Messages
 
 The server sends standard [Web Push](https://www.rfc-editor.org/rfc/rfc8030): encrypted for one device ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)), signed with a key pair the server makes on its first start ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)). No account with Google or anybody else is needed. The push service sees that a message arrives, not what it says.

@@ -8,6 +8,8 @@ const props = defineProps<{
   status: BookRequestStatus
   /** The transfer is an upload, which has nothing to download. */
   uploading?: boolean
+  /** The transfer has had no new data for a while. */
+  stalled?: boolean
 }>()
 
 const { t } = useI18n()
@@ -40,12 +42,14 @@ const STATUS_TONES: Record<BookRequestStatus, Tone> = {
   cancelled: 'stopped',
 }
 
-const tone = computed(() => STATUS_TONES[props.status] ?? 'stopped')
-const label = computed(() =>
-  props.uploading && (props.status === 'grabbed' || props.status === 'downloading')
+const stuck = computed(() => props.stalled && (props.status === 'grabbed' || props.status === 'downloading'))
+const tone = computed(() => (stuck.value ? 'waiting' : (STATUS_TONES[props.status] ?? 'stopped')))
+const label = computed(() => {
+  if (stuck.value) return t('bookRequests.statusCard.stalled')
+  return props.uploading && (props.status === 'grabbed' || props.status === 'downloading')
     ? t('bookRequests.upload.steps.uploading')
-    : t(`bookRequests.status.${props.status}`),
-)
+    : t(`bookRequests.status.${props.status}`)
+})
 </script>
 
 <template>

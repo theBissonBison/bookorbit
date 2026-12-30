@@ -75,6 +75,9 @@ function makeService(
     sourceCounts?: { enabledIndexerCount?: number; configuredIndexerCount?: number; uncoveredIndexerCount?: number };
     attempts?: number;
     tried?: string[];
+    /** Torrents fetched before, and which torrent each release is. */
+    triedHashes?: string[];
+    hashes?: Record<string, string>;
     /** What the wanted-list sweep finds waiting. Empty everywhere the sweep is not what is under test. */
     due?: Array<{ id: number }>;
     download?: Partial<BookRequestDownloadRow> | null;
@@ -97,6 +100,7 @@ function makeService(
       ),
     countAutomatedForRequest: vi.fn().mockResolvedValue(options.attempts ?? 0),
     findTriedReleaseKeys: vi.fn().mockResolvedValue(new Set(options.tried ?? [])),
+    findTriedHashes: vi.fn().mockResolvedValue(new Set(options.triedHashes ?? [])),
   };
   const releases = {
     search: vi.fn().mockResolvedValue({
@@ -108,6 +112,7 @@ function makeService(
       searchedAt: '',
       cached: false,
     }),
+    find: vi.fn((_request: number, _indexer: number, guid: string) => ({ infoHash: options.hashes?.[guid] })),
   };
   const fulfillment = { grab: vi.fn().mockResolvedValue(undefined), setRequestStatus: vi.fn().mockResolvedValue(true) };
   const events = { on: vi.fn() };
@@ -123,6 +128,9 @@ function makeService(
       downloadFailed: vi.fn().mockResolvedValue(false),
       prepareImport: vi.fn().mockResolvedValue(null),
       chooseUnit: vi.fn().mockResolvedValue(null),
+      explain: vi.fn().mockResolvedValue(undefined),
+      stillWanted: vi.fn().mockResolvedValue(true),
+      revived: vi.fn().mockResolvedValue(undefined),
       ...options.confirmation,
     });
   }
@@ -872,6 +880,48 @@ describe('RequestAutomationService retry', () => {
     await fail(service, events);
 
     expect(fulfillment.grab).not.toHaveBeenCalled();
+  });
+
+  it('replaces even a hand-picked release that stood still for a day', async () => {
+    const { service, events, fulfillment } = makeService({
+      request: { status: 'failed', selfServe: true },
+      download: { automated: false, failureCode: 'stalled' },
+      releases: [release({ guid: 'stuck' }), release({ guid: 'other', score: 88 })],
+      tried: ['9:stuck'],
+    });
+
+    await fail(service, events);
+
+    expect(fulfillment.grab).toHaveBeenCalledWith(7, { indexerId: 9, releaseGuid: 'other' }, null);
+  });
+
+  it('asks first about the replacement when somebody can be reached, whoever picked the first one', async () => {
+    const adopt = vi.fn().mockResolvedValue(true);
+    const { service, events, fulfillment } = makeService({
+      request: { status: 'failed', selfServe: true },
+      download: { automated: false, failureCode: 'stalled' },
+      confirmation: { adopt },
+    });
+
+    await fail(service, events);
+
+    expect(adopt).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), true);
+    expect(fulfillment.grab).not.toHaveBeenCalled();
+  });
+
+  it('does not fetch the torrent that just failed from another source', async () => {
+    const { service, events, fulfillment } = makeService({
+      request: { status: 'failed' },
+      releases: [release({ guid: 'same-torrent', indexerId: 5 }), release({ guid: 'other', score: 88 })],
+      hashes: { 'same-torrent': 'ABC', other: 'DEF' },
+      tried: ['9:tried'],
+      triedHashes: ['abc'],
+      attempts: 1,
+    });
+
+    await fail(service, events);
+
+    expect(fulfillment.grab).toHaveBeenCalledWith(7, { indexerId: 9, releaseGuid: 'other' }, null);
   });
 
   /**

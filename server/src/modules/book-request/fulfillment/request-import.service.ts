@@ -1,7 +1,13 @@
 import { PathService } from '../../path/path.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AuditAction, AuditResource, UNSETTLED_BOOK_REQUEST_DOWNLOAD_STATUSES, WORKER_WRITABLE_BOOK_REQUEST_STATUSES } from '@bookorbit/types';
+import {
+  AuditAction,
+  AuditResource,
+  DELIVERY_BY_DOWNLOAD_SOURCE,
+  UNSETTLED_BOOK_REQUEST_DOWNLOAD_STATUSES,
+  WORKER_WRITABLE_BOOK_REQUEST_STATUSES,
+} from '@bookorbit/types';
 import type { ReleaseUnitChoice } from '@bookorbit/types';
 import { randomUUID } from 'crypto';
 import { constants } from 'fs';
@@ -47,6 +53,7 @@ import { BookRequestDownloadRepository } from './book-request-download.repositor
 import { DownloadRemovalService } from './download-removal.service';
 import { RequestConfirmationService } from './request-confirmation.service';
 import { RequestFulfillmentService, type ClassifiedRequestFailure } from './request-fulfillment.service';
+import { StalledDownloadService } from './stalled-download.service';
 
 /** A release folder is books plus artwork, not a filesystem. Depth and count stay bounded. */
 const MAX_SCAN_DEPTH = 4;
@@ -58,6 +65,10 @@ const MAX_UNIQUE_SUFFIX_ATTEMPTS = 100;
  * Two does. Anything deeper is not packaging, it is a nested-archive bomb.
  */
 const MAX_ARCHIVE_NESTING = 2;
+
+/** What download clients add to the name of a file that is not all there yet. */
+const UNFINISHED_FILE = /\.(?:!qb|!ut|part|crdownload)$/i;
+const NOTHING_LEFT_OUT: ReadonlySet<string> = new Set();
 
 /**
  * What release groups and Usenet posts pack beside a book: notes, checksums, repair data and links.
@@ -124,6 +135,7 @@ export class RequestImportService implements OnApplicationBootstrap {
     private readonly removal: DownloadRemovalService,
     private readonly audit: AuditService,
     private readonly confirmation: RequestConfirmationService,
+    private readonly stalled: StalledDownloadService,
   ) {
     this.bookDockPath = this.config.getOrThrow<string>('storage.bookDockPath');
     this.stagingPath = join(this.config.getOrThrow<string>('storage.appDataPath'), 'tmp', 'release-extract');
@@ -248,7 +260,11 @@ export class RequestImportService implements OnApplicationBootstrap {
     if (!download.contentPath) throw new Error('The download did not report where the finished files are');
 
     const { localPath, containmentRoot } = await this.resolveLocalPath(download, download.contentPath);
-    const { root, plan, containmentRoot: contentContainmentRoot } = await this.resolveReleasePlan(localPath, containmentRoot, extractionDirectory);
+    const {
+      root,
+      plan,
+      containmentRoot: contentContainmentRoot,
+    } = await this.resolveReleasePlan(localPath, containmentRoot, extractionDirectory, await this.leftOut(download));
 
     // Part of the release was never read, so what looks like a whole book may be the half of one
     // that fitted inside the bounds. Importing it would mark the request available on a book with
@@ -389,6 +405,29 @@ export class RequestImportService implements OnApplicationBootstrap {
   }
 
   /**
+   * A torrent can be finished without some of its files, by whoever deselected them in the client or
+   * because it was stuck on them. What there is of those lies on disk all the same, full of holes,
+   * and only the client knows which they are. Not knowing is no reason to refuse a finished download.
+   */
+  private async leftOut(download: BookRequestDownloadRow): Promise<ReadonlySet<string>> {
+    if (DELIVERY_BY_DOWNLOAD_SOURCE[download.source] !== 'torrent') return NOTHING_LEFT_OUT;
+    try {
+      const files = await this.stalled.unusableFiles(download);
+      if (files.size > 0) {
+        this.logger.log(
+          `[book_request.import] [start] requestId=${download.requestId} downloadId=${download.id} leftOut=${files.size} - leaving out files the client does not have in full`,
+        );
+      }
+      return files;
+    } catch (error) {
+      this.logger.warn(
+        `[book_request.import] [fail] requestId=${download.requestId} downloadId=${download.id} error="${sanitizeLogValue(error instanceof Error ? error.message : String(error))}" - the client did not say which files are complete, taking them all`,
+      );
+      return NOTHING_LEFT_OUT;
+    }
+  }
+
+  /**
    * What the finished download actually is, read by the same interpreter that ran on the
    * `.torrent` manifest before the grab, so a release accepted at grab time cannot be refused here
    * for a different reason. A magnet reaches this point never having been inspected at all, and an
@@ -398,6 +437,7 @@ export class RequestImportService implements OnApplicationBootstrap {
     localPath: string,
     containmentRoot: string,
     extractionDirectory: string,
+    leftOut: ReadonlySet<string>,
   ): Promise<{ root: string; plan: ReleasePlan; containmentRoot: string }> {
     const info = await stat(localPath).catch(() => null);
     if (!info) {
@@ -414,7 +454,8 @@ export class RequestImportService implements OnApplicationBootstrap {
     const walked: ReleaseWalk = info.isDirectory()
       ? await collectReleaseFiles(localPath)
       : { files: [{ path: basename(localPath), sizeBytes: info.size }], truncated: false };
-    let plan = interpretRelease(walked.files, { rootName, truncated: walked.truncated });
+    const usable = walked.files.filter((file) => !leftOut.has(file.path) && !UNFINISHED_FILE.test(file.path));
+    let plan = interpretRelease(usable, { rootName, truncated: walked.truncated });
     let contentRoot = root;
     // What every file the plan names must stay inside. Once a release has been unwrapped that is
     // staging, which BookOrbit wrote itself, rather than the directory the client reported.

@@ -54,6 +54,14 @@ export function currentRequestProgress(
   return live.status === download.status || liveRank > persistedRank ? live : null
 }
 
+/** Since when the download behind a request has had no new data, once the server calls that stalled. */
+export function requestStalledSince(request: RequestPipelineInput, live?: BookRequestProgressEvent | null): string | null {
+  const current = currentRequestProgress(request, live)
+  const status = current?.status ?? request.download?.status
+  if (status !== 'queued' && status !== 'downloading') return null
+  return (current?.stalledSince === undefined ? request.download?.stalledSince : current.stalledSince) ?? null
+}
+
 /** The state all request UI should show while its persisted row catches up with live transfer events. */
 export function requestPresentationStatus(request: RequestPipelineInput, live?: BookRequestProgressEvent | null): BookRequestStatus {
   if (TERMINAL_REQUEST_STATUSES.has(request.status)) return request.status

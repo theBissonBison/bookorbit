@@ -10,7 +10,7 @@ import { requestBookCoverSources } from '../requestBookCover'
 import { requestMediaColor, requestMediaIcon } from '../requestMedia'
 import { orderedHalves, rowRequests } from '../requestPair'
 import { requestFailureText, requestOutcome } from '../requestOutcome'
-import { currentRequestProgress, requestPresentationStatus } from '../requestPipeline'
+import { currentRequestProgress, requestPresentationStatus, requestStalledSince } from '../requestPipeline'
 import {
   rowActionModel,
   rowSelectionHalves,
@@ -100,6 +100,10 @@ function liveFor(request: BookRequestItem): BookRequestProgressEvent | null {
 
 function statusFor(request: BookRequestItem): BookRequestItem['status'] {
   return requestPresentationStatus(request, liveFor(request))
+}
+
+function isStalled(request: BookRequestItem): boolean {
+  return requestStalledSince(request, liveFor(request)) !== null
 }
 
 /** Reconcile socket progress with the latest fetched attempt before rendering a transfer bar. */
@@ -388,7 +392,7 @@ const HEADER = 'px-3 py-2.5 text-start text-xs font-semibold tracking-wide text-
                   <component :is="requestMediaIcon(half.mediaKind)" :size="13" :class="requestMediaColor(half.mediaKind)" aria-hidden="true" />
                   <span class="sr-only">{{ mediaLabel(half) }}</span>
                 </template>
-                <RequestStatusBadge :status="statusFor(half)" :uploading="half.download?.source === 'upload'" />
+                <RequestStatusBadge :status="statusFor(half)" :uploading="half.download?.source === 'upload'" :stalled="isStalled(half)" />
               </div>
             </div>
           </td>
@@ -573,7 +577,7 @@ const HEADER = 'px-3 py-2.5 text-start text-xs font-semibold tracking-wide text-
                   <component :is="requestMediaIcon(half.mediaKind)" :size="13" :class="requestMediaColor(half.mediaKind)" aria-hidden="true" />
                   <span class="sr-only">{{ mediaLabel(half) }}</span>
                 </template>
-                <RequestStatusBadge :status="statusFor(half)" :uploading="half.download?.source === 'upload'" />
+                <RequestStatusBadge :status="statusFor(half)" :uploading="half.download?.source === 'upload'" :stalled="isStalled(half)" />
                 <template v-if="nextLine(half).kind === 'progress'">
                   <div
                     class="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-muted"

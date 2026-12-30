@@ -42,10 +42,16 @@ export interface SettledRelease {
   offerId?: number;
   /** `indexerId:guid` of everything that was fetched for this request before, by whomever. */
   triedKeys?: readonly string[];
+  /** The torrents that were, whichever source lists them. */
+  triedHashes?: readonly string[];
 }
 
 function isEdition(key: string): SQL {
   return sql`${editionOrders.edition}->>'key' = ${key}`;
+}
+
+function isRelease(requestId: number, indexerId: number, guid: string): SQL | undefined {
+  return and(eq(editionOrderReleases.requestId, requestId), eq(editionOrderReleases.indexerId, indexerId), eq(editionOrderReleases.guid, guid));
 }
 
 @Injectable()
@@ -263,6 +269,35 @@ export class EditionOrderRepository implements OnModuleInit {
     return row;
   }
 
+  /** The release a download was fetched from, whatever has become of it since. */
+  async findFetched(requestId: number, indexerId: number | null, guid: string | null): Promise<EditionOrderReleaseRow | undefined> {
+    if (indexerId === null || guid === null) return undefined;
+    await this.ready();
+    const [row] = await this.db
+      .select()
+      .from(editionOrderReleases)
+      .where(isRelease(requestId, indexerId, guid))
+      .orderBy(desc(editionOrderReleases.id))
+      .limit(1);
+    return row;
+  }
+
+  /** Makes it the release that is being fetched again, and the only one. */
+  async acceptAgain(requestId: number, indexerId: number | null, guid: string | null): Promise<void> {
+    if (indexerId === null || guid === null) return;
+    await this.ready();
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(editionOrderReleases)
+        .set({ state: 'candidate' })
+        .where(and(eq(editionOrderReleases.requestId, requestId), eq(editionOrderReleases.state, 'accepted')));
+      await tx
+        .update(editionOrderReleases)
+        .set({ state: 'accepted', reason: null })
+        .where(isRelease(requestId, indexerId, guid));
+    });
+  }
+
   /** Refused by the person, or gone wrong. Neither is offered a second time. */
   async findSpent(requestId: number): Promise<Array<Pick<EditionOrderReleaseRow, 'indexerId' | 'guid' | 'infoHash'>>> {
     await this.ready();
@@ -345,6 +380,18 @@ export class EditionOrderRepository implements OnModuleInit {
           .set({ state: 'failed' })
           .where(
             and(eq(editionOrderReleases.requestId, requestId), eq(editionOrderReleases.state, 'candidate'), inArray(key, [...settle.triedKeys])),
+          );
+      }
+      if (settle.triedHashes?.length) {
+        await tx
+          .update(editionOrderReleases)
+          .set({ state: 'failed' })
+          .where(
+            and(
+              eq(editionOrderReleases.requestId, requestId),
+              eq(editionOrderReleases.state, 'candidate'),
+              inArray(editionOrderReleases.infoHash, [...settle.triedHashes]),
+            ),
           );
       }
       if (settle.releaseId !== null) {

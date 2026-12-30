@@ -35,6 +35,7 @@ import { RequestConfirmationService } from './request-confirmation.service';
 import { grabFailureCode, RequestAlreadyClaimedException, RequestFulfillmentService } from './request-fulfillment.service';
 import { RequestAutomationSearchDelay } from './request-automation-search-delay.service';
 import { RequestAutomationSettingsService } from './request-automation-settings.service';
+import { STALLED_FAILURE_CODE } from './stalled-download';
 
 /**
  * What set an attempt off, which decides where a request lands when nothing is grabbable and
@@ -211,8 +212,9 @@ export class RequestAutomationService implements OnModuleInit {
     if (!settings.autoRetryEnabled) return;
 
     // A release an approver picked by hand failed for a reason they chose. Replacing it with the
-    // runner-up behind their back is not automation, it is overruling them.
-    if (!download?.automated) return;
+    // runner-up behind their back is not automation, it is overruling them. One that stood still
+    // for a day failed for no reason of theirs, and nobody is waiting beside it any more.
+    if (!download || (!download.automated && download.failureCode !== STALLED_FAILURE_CODE)) return;
 
     await this.runAttempt(download.requestId, 'retry', settings);
   }
@@ -278,7 +280,7 @@ export class RequestAutomationService implements OnModuleInit {
     }
 
     // Automation would grab from here on. Somebody who can be reached is asked first.
-    if (await this.confirmation.adopt(request)) return;
+    if (await this.confirmation.adopt(request, trigger === 'retry')) return;
 
     // The claim on the work, and the last check before anything is asked of a tracker. A plain
     // compare-and-set against the status the guards above ran on: this is fire and forget, so a
@@ -489,7 +491,7 @@ export class RequestAutomationService implements OnModuleInit {
    */
   private async pickReleases(request: BookRequestRow, settings: BookRequestAutomationSettings): Promise<ReleasePicks> {
     const profiled = releaseProfileIsActive(settings.profiles[request.mediaKind]);
-    const tried = await this.downloads.findTriedReleaseKeys(request.id);
+    const [tried, triedHashes] = await Promise.all([this.downloads.findTriedReleaseKeys(request.id), this.downloads.findTriedHashes(request.id)]);
     const releases = new Map<string, ReleaseCandidateItem>();
     const indexers = new Map<number, IndexerSearchStatus>();
     const isbns = bookRequestSearchIsbns(request).slice(0, 2);
@@ -539,7 +541,10 @@ export class RequestAutomationService implements OnModuleInit {
       const cleared = inProfile.filter((release) => release.score >= settings.autoGrabMinScore);
       const { narrator, authors } = request;
       const narrated = narrator === null ? cleared : cleared.filter((release) => releaseNamesNarrator(release, narrator, authors));
-      const candidates = narrated.filter((release) => !tried.has(`${release.indexerId}:${release.guid}`));
+      const candidates = narrated.filter((release) => {
+        const hash = this.releases.find(request.id, release.indexerId, release.guid)?.infoHash?.toLowerCase();
+        return !tried.has(`${release.indexerId}:${release.guid}`) && !(hash && triedHashes.has(hash));
+      });
 
       picks = {
         candidates,

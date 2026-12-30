@@ -29,7 +29,9 @@ const PAGE_COLUMNS = {
   id: bookRequestDownloads.id,
   requestId: bookRequestDownloads.requestId,
   status: bookRequestDownloads.status,
+  source: bookRequestDownloads.source,
   progressPercent: bookRequestDownloads.progressPercent,
+  lastProgressAt: bookRequestDownloads.lastProgressAt,
   failureCode: bookRequestDownloads.failureCode,
   createdAt: bookRequestDownloads.createdAt,
   grabbedAt: bookRequestDownloads.grabbedAt,
@@ -46,7 +48,7 @@ const PAGE_COLUMNS = {
 
 export type RequestDownloadPageRow = Pick<
   BookRequestDownloadRow,
-  'id' | 'requestId' | 'progressPercent' | 'failureCode' | 'createdAt' | 'grabbedAt' | 'importedAt' | 'updatedAt'
+  'id' | 'requestId' | 'source' | 'progressPercent' | 'lastProgressAt' | 'failureCode' | 'createdAt' | 'grabbedAt' | 'importedAt' | 'updatedAt'
 > &
   Pick<BookRequestRow, 'userId' | 'fulfillerUserId' | 'title' | 'authors' | 'coverUrl' | 'mediaKind'> & {
     status: BookRequestDownloadStatus;

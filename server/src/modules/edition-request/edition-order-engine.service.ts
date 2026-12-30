@@ -149,8 +149,8 @@ export class EditionOrderEngine implements OnModuleInit, OnApplicationBootstrap,
     return true;
   }
 
-  async adopt(request: BookRequestRow): Promise<boolean> {
-    if (request.selfServe || !isBookRequestMediaKind(request.mediaKind)) return false;
+  async adopt(request: BookRequestRow, again: boolean): Promise<boolean> {
+    if ((request.selfServe && !again) || !isBookRequestMediaKind(request.mediaKind)) return false;
     if (!(await this.notifier.hasPhone(request.userId)) || !(await this.orders.isReady())) return false;
     await this.orders.create({
       requestId: request.id,
@@ -192,6 +192,37 @@ export class EditionOrderEngine implements OnModuleInit, OnApplicationBootstrap,
   async chooseUnit(download: BookRequestDownloadRow, units: readonly ReleaseUnit[]): Promise<string | null> {
     const confirmed = await this.confirmedRelease(download);
     return confirmed ? chooseWantedUnit(confirmed.order.edition, units) : null;
+  }
+
+  async explain(download: BookRequestDownloadRow, note: string): Promise<void> {
+    if (await this.confirmedRelease(download)) await this.orders.advance(download.requestId, OPEN_PHASES, { note });
+  }
+
+  async stillWanted(download: BookRequestDownloadRow): Promise<boolean> {
+    if (!(await this.orders.isReady())) return true;
+    const order = await this.orders.find(download.requestId);
+    if (!order) return true;
+    const release = await this.orders.findFetched(download.requestId, download.indexerId, download.releaseGuid);
+    // Picked by hand, for the book itself.
+    if (!release) return true;
+    // The person said yes to this comparison. With another edition ordered since, it reads differently.
+    const wanted = new Map(matchRelease(order.edition, release.source.candidate).compare.map((line) => [line.field, line.wanted]));
+    return release.compare.every((line) => (wanted.get(line.field) ?? null) === line.wanted);
+  }
+
+  /** The yes it was fetched on counts again, and any other release that was being asked about or fetched steps back. */
+  async revived(download: BookRequestDownloadRow): Promise<void> {
+    if (!(await this.orders.isReady())) return;
+    const order = await this.orders.find(download.requestId);
+    if (!order) return;
+    await this.orders.acceptAgain(download.requestId, download.indexerId, download.releaseGuid);
+    const running = await this.orders.advance(download.requestId, [...OPEN_PHASES, 'failed'], {
+      phase: 'running',
+      offerId: null,
+      nextActionAt: null,
+      note: 'The first download was finished after all.',
+    });
+    if (running && order.phase === 'offered') await this.notifier.answered(running, order.offerId);
   }
 
   /** The order this download was fetched for, when it is the release the person said yes to. */
@@ -258,7 +289,7 @@ export class EditionOrderEngine implements OnModuleInit, OnApplicationBootstrap,
       return;
     }
 
-    const note = emptyNote(order.edition, outcome);
+    const note = emptyNote(order.edition, outcome, await this.downloads.hasStuckTorrent(requestId));
     if (!(await this.fulfillment.setRequestStatus(requestId, 'approved', note, null, ['searching']))) return this.follow();
     const sourceFailed = outcome.silentSources.length > 0;
     const { nextAt, ...counts } = afterEmptySearch(order, sourceFailed, now);
@@ -285,9 +316,13 @@ export class EditionOrderEngine implements OnModuleInit, OnApplicationBootstrap,
       ...(request.isbn13 || request.isbn10 ? [{ mode: 'isbn-capable' as const, overrides: { title, authors, isbn: null } }] : []),
     ];
 
-    const [spent, tried] = await Promise.all([this.orders.findSpent(order.requestId), this.downloads.findTriedReleaseKeys(order.requestId)]);
+    const [spent, tried, triedHashes] = await Promise.all([
+      this.orders.findSpent(order.requestId),
+      this.downloads.findTriedReleaseKeys(order.requestId),
+      this.downloads.findTriedHashes(order.requestId),
+    ]);
     const spentKeys = new Set([...tried, ...spent.map((release) => `${release.indexerId}:${release.guid}`)]);
-    const spentHashes = new Set(spent.map((release) => release.infoHash).filter((hash) => hash !== null));
+    const spentHashes = new Set([...triedHashes, ...spent.map((release) => release.infoHash).filter((hash) => hash !== null)]);
 
     const outcome: SearchOutcome = { offers: [], silentSources: [], searchedSources: 0, sawTheWork: false, sawSpent: false };
     const plausible = new Map<string, RankedRelease>();
@@ -443,7 +478,14 @@ export class EditionOrderEngine implements OnModuleInit, OnApplicationBootstrap,
     const now = new Date();
     const next = await this.orders.settleAndOfferNext(
       order.requestId,
-      { from: how.from, releaseId, state: how.state, reason, triedKeys: [...(await this.downloads.findTriedReleaseKeys(order.requestId))] },
+      {
+        from: how.from,
+        releaseId,
+        state: how.state,
+        reason,
+        triedKeys: [...(await this.downloads.findTriedReleaseKeys(order.requestId))],
+        triedHashes: [...(await this.downloads.findTriedHashes(order.requestId))],
+      },
       { note: reason },
       { phase: 'search', note: reason, nextActionAt: now, fetchTries: 0 },
     );
@@ -600,8 +642,9 @@ function toNewOffer({ found, indexerName, match }: RankedRelease): NewOffer {
   };
 }
 
-function emptyNote(edition: Edition, outcome: SearchOutcome): string {
+function emptyNote(edition: Edition, outcome: SearchOutcome, stuck: boolean): string {
   if (outcome.searchedSources === 0) return 'No search source is set up for this kind of book.';
+  if (stuck) return 'The only download that fits is stuck. If the rest of it still arrives, it is used.';
   if (outcome.sawSpent) return 'Everything that fits was turned down or failed already.';
   if (outcome.sawTheWork) {
     return edition.kind === 'audiobook'

@@ -477,6 +477,8 @@ export interface IncomingBook {
   status: BookRequestStatus;
   /** 0 to 100 while a download runs, null otherwise. */
   downloadProgress: number | null;
+  /** The download has had no new data for over an hour. */
+  downloadStalled: boolean;
   /** Set once the book is in the library. */
   book: WidgetBook | null;
 }

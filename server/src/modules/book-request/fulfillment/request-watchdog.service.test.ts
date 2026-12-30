@@ -22,6 +22,7 @@ function makeService(
   };
   const gateway = { emitChanged: vi.fn() };
   const auditEvents = { emit: vi.fn() };
+  const stalled = { settle: vi.fn().mockResolvedValue(undefined), followGivenUp: vi.fn().mockResolvedValue(undefined) };
   const direct = { reapStaging: vi.fn().mockResolvedValue(0), resume: vi.fn().mockResolvedValue(true) };
 
   return {
@@ -32,7 +33,9 @@ function makeService(
       gateway as never,
       auditEvents as never,
       direct as never,
+      stalled as never,
     ),
+    stalled,
     downloads,
     fulfillment,
     requests,
@@ -81,6 +84,20 @@ describe('RequestWatchdogService.sweep', () => {
     expect(fulfillment.failDownload).toHaveBeenCalledTimes(3);
     expect(fulfillment.failDownload).toHaveBeenCalledWith({ id: 11 }, 'The download made no progress for 12 hours');
     expect(fulfillment.failDownload).toHaveBeenCalledWith({ id: 13 }, 'The import did not finish within an hour');
+  });
+
+  it('looks at a torrent after a day instead of failing it, and goes on when that throws', async () => {
+    const hours = (count: number) => new Date(Date.now() - count * 60 * 60 * 1000);
+    const torrent = (id: number, age: number) => ({ id, requestId: id, source: 'magnet', lastProgressAt: hours(age) }) as BookRequestDownloadRow;
+    const [halfDay, first, second] = [torrent(31, 13), torrent(32, 25), torrent(33, 26)];
+    const { service, fulfillment, stalled } = makeService({ 'queued,downloading': [halfDay, first, second] });
+    stalled.settle.mockRejectedValueOnce(new Error('client went away'));
+
+    await service.sweep();
+
+    expect(stalled.settle.mock.calls.map(([row]: [BookRequestDownloadRow]) => row.id)).toEqual([32, 33]);
+    expect(stalled.followGivenUp).toHaveBeenCalledTimes(1);
+    expect(fulfillment.failDownload).not.toHaveBeenCalled();
   });
 
   it('gives an upload a day before failing it, since it waits on a person rather than a swarm', async () => {

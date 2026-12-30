@@ -11,11 +11,12 @@ import { libraryTakesMedium } from '@bookorbit/types';
 import type { BookRequestStatus, BookRequestSubmitResult, Edition, EditionOrder } from '@bookorbit/types';
 
 import type { RequestUser } from '../../common/types/request-user';
-import type { BookRequestRow } from '../../db/schema';
+import type { BookRequestDownloadRow, BookRequestRow } from '../../db/schema';
 import { BookRequestGateway } from '../book-request/book-request.gateway';
 import { BookRequestRepository } from '../book-request/book-request.repository';
 import { BookRequestService } from '../book-request/book-request.service';
 import { BookRequestDownloadRepository } from '../book-request/fulfillment/book-request-download.repository';
+import { stalledSince } from '../book-request/fulfillment/stalled-download';
 import { LibraryService } from '../library/library.service';
 import type { AnswerOfferDto, CreateEditionOrderDto, ListEditionOrdersDto } from './dto/edition-order.dto';
 import { EditionOrderEngine } from './edition-order-engine.service';
@@ -296,14 +297,20 @@ export class EditionRequestService {
       const request = requestById.get(order.requestId);
       if (!request) return [];
       const release = order.offerId === null ? undefined : releases.get(order.offerId);
-      const progress = progressOf(request, downloads.get(order.requestId)?.download.progressPercent ?? null);
+      const progress = progressOf(request, downloads.get(order.requestId)?.download);
       return [toOrder(order, progress, user.id, release ? { release, others: others.get(order.requestId) ?? 0 } : null)];
     });
   }
 }
 
-function progressOf(request: BookRequestRow, progressPercent: number | null): RequestProgress {
-  return { status: request.status as BookRequestStatus, matchedBookId: request.matchedBookId, progressPercent, updatedAt: request.updatedAt };
+function progressOf(request: BookRequestRow, download: BookRequestDownloadRow | undefined): RequestProgress {
+  return {
+    status: request.status as BookRequestStatus,
+    matchedBookId: request.matchedBookId,
+    progressPercent: download?.progressPercent ?? null,
+    stalledSince: download ? stalledSince(download) : null,
+    updatedAt: request.updatedAt,
+  };
 }
 
 /** The shared error filter passes on `errorCode` and `errorMeta` and nothing else, so that is where both go. */

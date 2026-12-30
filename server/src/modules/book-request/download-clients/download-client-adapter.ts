@@ -86,6 +86,24 @@ export interface DownloadStatus {
    * classifies the message before deciding whether the attempt is over.
    */
   trackerError?: string;
+  /**
+   * The client itself is what holds this up: it is checking or moving the files, or has the
+   * download waiting in its queue. No progress, and no stalled download either.
+   */
+  busy?: boolean;
+}
+
+/** One file of a torrent, as its client holds it. */
+export interface DownloadClientFile {
+  /** What the client calls the file by when it is told something about it. */
+  index: number;
+  /** As in the torrent, `/` separated, with the folder the release is wrapped in. */
+  path: string;
+  sizeBytes: number;
+  /** False once the client was told not to fetch it. */
+  wanted: boolean;
+  /** Every piece the file lies in has arrived and matches its checksum. */
+  complete: boolean;
 }
 
 /**
@@ -122,6 +140,14 @@ export interface DownloadClientAdapter {
   status(clientKeys: string[], config: ResolvedClientConfig): Promise<DownloadStatus[]>;
   listOwned(config: ResolvedClientConfig): Promise<OwnedDownloadClientInventory>;
   remove(clientKey: string, config: ResolvedClientConfig, opts: { deleteFiles: boolean }): Promise<void>;
+  /**
+   * What has arrived of each file, which is what decides the fate of a torrent that stands still.
+   * Empty while the client does not know the files yet, null when it does not hold the torrent.
+   * Without this a stalled torrent is given up without looking at it.
+   */
+  files?(clientKey: string, config: ResolvedClientConfig): Promise<DownloadClientFile[] | null>;
+  /** Goes on without these files, so that a torrent lacking nothing else is finished. */
+  leaveOut?(clientKey: string, fileIndexes: readonly number[], config: ResolvedClientConfig): Promise<void>;
   /**
    * Stop a local staging transfer without deleting the remote item. Used when a request is being
    * settled by owner deletion or manual fulfillment, where the cloud copy must be preserved.

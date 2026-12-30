@@ -70,6 +70,7 @@ export class DashboardIncomingService extends DashboardWidgetSource {
           coverUrl: item.coverUrl,
           status: item.status,
           downloadProgress: item.status === 'downloading' ? (item.download?.progressPercent ?? null) : null,
+          downloadStalled: item.status === 'downloading' && !!item.download?.stalledSince,
           book: book ? { ...book, ...(coverVersion === undefined ? {} : { coverVersion }) } : null,
         };
       }),

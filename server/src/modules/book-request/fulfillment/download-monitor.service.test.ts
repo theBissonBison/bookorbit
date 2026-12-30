@@ -189,6 +189,62 @@ describe('DownloadMonitorService.tick', () => {
     expect(adapter.status).not.toHaveBeenCalled();
   });
 
+  describe('a torrent that stands still', () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+    const stuck = status({ progressPercent: 100, downloadedBytes: 998 });
+
+    it('is reported as stalled after an hour, once, and as moving again when data arrives', async () => {
+      const now = vi.spyOn(Date, 'now');
+      const start = Date.now();
+      const attempt = row({ source: 'magnet', downloadedBytes: 998, lastProgressAt: hoursAgo(2) });
+      const { service, downloads, adapter, gateway } = makeService({ active: [attempt], statuses: [stuck] });
+
+      await polled(service);
+      expect(gateway.emitProgress).toHaveBeenLastCalledWith(
+        expect.objectContaining({ stalledSince: attempt.lastProgressAt!.toISOString(), progressPercent: 99 }),
+        [700],
+        false,
+      );
+      now.mockReturnValue(start + 6_000);
+      await polled(service);
+      expect(gateway.emitChanged).toHaveBeenCalledTimes(1);
+
+      adapter.status.mockResolvedValue([status({ progressPercent: 100, downloadedBytes: 999 })]);
+      now.mockReturnValue(start + 12_000);
+      await polled(service);
+      expect(downloads.updateIf).toHaveBeenLastCalledWith(11, expect.anything(), expect.objectContaining({ lastProgressAt: expect.any(Date) }));
+      expect(gateway.emitProgress).toHaveBeenLastCalledWith(expect.objectContaining({ stalledSince: null }), [700], false);
+      expect(gateway.emitChanged).toHaveBeenCalledTimes(2);
+      now.mockRestore();
+    });
+
+    it('is not one that only had a quiet half hour, and neither is a download that is no torrent', async () => {
+      const quiet = row({ source: 'magnet', downloadedBytes: 998, lastProgressAt: hoursAgo(0.5) });
+      const usenet = row({ id: 12, clientKey: HASH_B, source: 'nzb_file', downloadedBytes: 998, lastProgressAt: hoursAgo(5) });
+      const { service, gateway } = makeService({ active: [quiet, usenet], statuses: [stuck, { ...stuck, clientKey: HASH_B }] });
+
+      await polled(service);
+
+      expect(gateway.emitProgress.mock.calls.map(([event]) => event.stalledSince)).toEqual([null, null]);
+      expect(gateway.emitChanged).not.toHaveBeenCalled();
+    });
+
+    it('is not held against a torrent its client is checking, moving or keeping in its queue', async () => {
+      const waiting = row({ source: 'magnet', downloadedBytes: 998, lastProgressAt: hoursAgo(30) });
+      const { service, downloads } = makeService({ active: [waiting], statuses: [status({ state: 'queued', downloadedBytes: 998, busy: true })] });
+
+      await polled(service);
+
+      expect(downloads.updateIf).toHaveBeenCalledWith(11, expect.anything(), expect.objectContaining({ lastProgressAt: expect.any(Date) }));
+    });
+
+    it('only reads 100 percent once the client calls it finished', async () => {
+      const { service, downloads } = makeService({ statuses: [status({ state: 'completed', progressPercent: 100, downloadedBytes: 1000 })] });
+      await polled(service);
+      expect(downloads.updateIf).toHaveBeenCalledWith(11, expect.anything(), expect.objectContaining({ progressPercent: 100 }));
+    });
+  });
+
   it('batches every client key for one client into a single call', async () => {
     const { service, adapter } = makeService({
       active: [row(), row({ id: 12, clientKey: HASH_B })],

@@ -88,6 +88,79 @@ describe('QbittorrentAdapter', () => {
     });
   });
 
+  describe('a torrent that stands still', () => {
+    const entry = { hash: INFO_HASH, state: 'stalledDL', progress: 0.998, completed: 998, downloaded: 1200, total_size: 1000 };
+
+    it('counts what is there, not what was ever received', async () => {
+      const { handlers } = mockFetch();
+      handlers.set('torrents/info', () => response([entry]));
+
+      expect(await adapter.status([INFO_HASH], config())).toEqual([expect.objectContaining({ downloadedBytes: 998, state: 'downloading' })]);
+    });
+
+    it.each([
+      ['queuedDL', true],
+      ['checkingDL', true],
+      ['moving', true],
+      ['stalledDL', undefined],
+      ['stoppedDL', undefined],
+      ['metaDL', undefined],
+    ])('says whether the client itself is what holds up a torrent in %s', async (state, busy) => {
+      const { handlers } = mockFetch();
+      handlers.set('torrents/info', () => response([{ ...entry, state }]));
+
+      expect((await adapter.status([INFO_HASH], config()))[0]!.busy).toBe(busy);
+    });
+
+    it('calls a file complete only when all of its pieces are', async () => {
+      const { handlers } = mockFetch();
+      handlers.set('torrents/info', () => response([entry]));
+      handlers.set('torrents/files', () =>
+        response([
+          { index: 0, name: 'Book/01.mp3', size: 100, progress: 1, priority: 1, piece_range: [0, 1] },
+          { index: 1, name: 'Book/02.mp3', size: 100, progress: 0.98, priority: 1, piece_range: [1, 2] },
+          // Says 1 although a piece it shares with its neighbour has not been checked.
+          { index: 2, name: 'Book/03.mp3', size: 100, progress: 1, priority: 1, piece_range: [2, 3] },
+          { index: 3, name: 'Book/cover.jpg', size: 5, progress: 0, priority: 0, piece_range: [3, 3] },
+          { index: 4, name: 'Book/empty.txt', size: 0, progress: 0, priority: 1, piece_range: [4, 3] },
+        ]),
+      );
+      handlers.set('torrents/pieceStates', () => response([2, 2, 1, 2]));
+
+      const files = await adapter.files(INFO_HASH, config());
+
+      expect(files).toEqual([
+        { index: 0, path: 'Book/01.mp3', sizeBytes: 100, wanted: true, complete: true },
+        { index: 1, path: 'Book/02.mp3', sizeBytes: 100, wanted: true, complete: false },
+        { index: 2, path: 'Book/03.mp3', sizeBytes: 100, wanted: true, complete: false },
+        { index: 3, path: 'Book/cover.jpg', sizeBytes: 5, wanted: false, complete: false },
+        { index: 4, path: 'Book/empty.txt', sizeBytes: 0, wanted: true, complete: true },
+      ]);
+    });
+
+    it('knows no files of a torrent it does not hold, and none yet of a magnet without metadata', async () => {
+      const { handlers } = mockFetch();
+      handlers.set('torrents/info', () => response([]));
+      expect(await adapter.files(INFO_HASH, config())).toBeNull();
+
+      handlers.set('torrents/info', () => response([{ ...entry, state: 'metaDL' }]));
+      handlers.set('torrents/files', () => response([]));
+      handlers.set('torrents/pieceStates', () => response([]));
+      expect(await adapter.files(INFO_HASH, config())).toEqual([]);
+    });
+
+    it('goes on without the files it is told to leave out', async () => {
+      const { calls, handlers } = mockFetch();
+      handlers.set('torrents/info', () => response([entry]));
+
+      await adapter.leaveOut(INFO_HASH, [3, 7], config());
+
+      const sent = calls.find((call) => call.url.includes('/api/v2/torrents/filePrio'));
+      expect(sent?.init.method).toBe('POST');
+      expect(Object.fromEntries(sent?.init.body as URLSearchParams)).toEqual({ hash: INFO_HASH, id: '3|7', priority: '0' });
+    });
+  });
+
   describe('add', () => {
     it('posts a magnet with the configured category and returns the caller-derived hash', async () => {
       const { calls } = mockFetch();

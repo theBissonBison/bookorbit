@@ -68,6 +68,24 @@ describe('requestCardModel', () => {
     expect(card.sentence).toBe('bookRequests.statusCard.transferredIn {"done":"400 B","total":"1000 B","client":"qBittorrent"}')
   })
 
+  it('says that a transfer has stalled, since when, and what comes of it', () => {
+    const stalled = { ...DOWNLOAD, progressPercent: 99, stalledSince: '2026-11-16T06:00:00.000Z' }
+    const card = model({ request: request({ status: 'downloading', download: stalled }) })
+
+    expect(card).toMatchObject({ tone: 'waiting', icon: 'paused', percent: 99, headline: 'bookRequests.statusCard.stalled' })
+    expect(card.sentence).toBe('bookRequests.statusCard.stalledSentence {"time":"14 minutes ago"}')
+  })
+
+  it('believes a live tick over the fetched row about it, in both directions', () => {
+    const row = (stalledSince: string | null) => request({ status: 'downloading', download: { ...DOWNLOAD, stalledSince } })
+    const tick = { requestId: 7, downloadId: 11, status: 'downloading', progressPercent: 43, downloadedBytes: 430, totalBytes: 1000 } as const
+
+    expect(model({ request: row('2026-11-16T06:00:00.000Z'), live: { ...tick, stalledSince: null } }).icon).toBe('download')
+    expect(model({ request: row(null), live: { ...tick, stalledSince: '2026-11-16T06:00:00.000Z' } }).icon).toBe('paused')
+    // A server that does not say leaves it at what was fetched.
+    expect(model({ request: row('2026-11-16T06:00:00.000Z'), live: tick }).icon).toBe('paused')
+  })
+
   it('names the hand-back as the reason a request needs a release', () => {
     const card = model({ request: request({ status: 'approved', failureCode: 'AUTOMATION_DISABLED' }) })
 

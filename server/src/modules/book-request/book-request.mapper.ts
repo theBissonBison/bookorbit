@@ -12,6 +12,7 @@ import { DOWNLOAD_CLIENT_ALWAYS_DELETES_REMOTE } from '@bookorbit/types';
 
 import type { BookRequestJoinedRow } from './book-request.repository';
 import type { BookRequestDownloadJoinedRow } from './fulfillment/book-request-download.repository';
+import { stalledSince } from './fulfillment/stalled-download';
 
 /**
  * Shared by the request service and the fulfilment pipeline, both of which hand a request back
@@ -116,6 +117,7 @@ export function mapBookRequestDownload({
     progressPercent: download.progressPercent,
     downloadedBytes: download.downloadedBytes,
     totalBytes: download.totalBytes,
+    stalledSince: stalledSince(download)?.toISOString() ?? null,
     errorMessage: download.errorMessage,
     grabbedAt: download.grabbedAt?.toISOString() ?? null,
     completedAt: download.completedAt?.toISOString() ?? null,

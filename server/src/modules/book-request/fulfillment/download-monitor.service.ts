@@ -20,6 +20,7 @@ import { RequestImportService } from './request-import.service';
 import { RequestImportQueue } from './request-import-queue';
 import { RequestStageQueue } from './request-stage-queue';
 import type { StageJob } from './request-stage-queue';
+import { stalledSince } from './stalled-download';
 /**
  * A torrent the client has never heard of is usually one it has not indexed yet. Only treat it
  * as gone once it has had time to appear.
@@ -110,6 +111,8 @@ export class DownloadMonitorService implements OnModuleInit, OnModuleDestroy {
   /** Consecutive staging failures per download attempt, and when each may be attempted again. */
   private readonly stageFailures = new Map<number, number>();
   private readonly stageRetryAt = new Map<number, number>();
+  /** Attempts last reported as stalled, so that a page hears about it when one stops or moves again. */
+  private readonly stalled = new Set<number>();
 
   constructor(
     private readonly downloads: BookRequestDownloadRepository,
@@ -406,11 +409,12 @@ export class DownloadMonitorService implements OnModuleInit, OnModuleDestroy {
     // row, or there is no next tick because the attempt is over.
     const updated = await this.downloads.updateIf(row.id, ACTIVE_BOOK_REQUEST_DOWNLOAD_STATUSES, {
       status: nextStatus,
-      progressPercent: status.progressPercent,
+      // Rounded, 99.8 percent reads as finished on a torrent that is stuck there.
+      progressPercent: status.state === 'completed' ? status.progressPercent : Math.min(99, status.progressPercent),
       downloadedBytes: status.downloadedBytes,
       totalBytes: status.totalBytes,
       contentPath: status.contentPath ?? row.contentPath,
-      ...(movedBytes || awaitingStagingSlot ? { lastProgressAt: new Date() } : {}),
+      ...(movedBytes || awaitingStagingSlot || status.busy ? { lastProgressAt: new Date() } : {}),
       ...(status.state === 'completed' && !needsStaging ? { completedAt: row.completedAt ?? new Date() } : {}),
       ...(row.source === 'direct_url' && status.state === 'completed' ? { directUrl: null, directEtag: null, directLastModified: null } : {}),
     });
@@ -418,6 +422,13 @@ export class DownloadMonitorService implements OnModuleInit, OnModuleDestroy {
 
     if (row.status === 'queued' && status.state !== 'queued') {
       await this.requests.updateIf(row.requestId, DOWNLOADING_FROM, { status: 'downloading' });
+    }
+
+    const since = stalledSince(updated);
+    if (this.stalled.has(row.id) !== (since !== null)) {
+      if (since) this.stalled.add(row.id);
+      else this.stalled.delete(row.id);
+      this.gateway.emitChanged();
     }
 
     this.gateway.emitProgress(
@@ -428,6 +439,7 @@ export class DownloadMonitorService implements OnModuleInit, OnModuleDestroy {
         progressPercent: updated.progressPercent,
         downloadedBytes: updated.downloadedBytes,
         totalBytes: updated.totalBytes,
+        stalledSince: since?.toISOString() ?? null,
       },
       viewerUserIds,
       row.status !== nextStatus,
@@ -519,6 +531,9 @@ export class DownloadMonitorService implements OnModuleInit, OnModuleDestroy {
     }
     for (const downloadId of this.stageRetryAt.keys()) {
       if (!activeIds.has(downloadId)) this.stageRetryAt.delete(downloadId);
+    }
+    for (const downloadId of this.stalled) {
+      if (!activeIds.has(downloadId)) this.stalled.delete(downloadId);
     }
   }
 

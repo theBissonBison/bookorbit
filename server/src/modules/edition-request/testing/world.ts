@@ -123,6 +123,8 @@ export function world(options: { status?: BookRequestStatus; phones?: number[]; 
   const downloadsOf = (id: number) => downloads.filter((download) => download.requestId === id);
   const downloadRepo = {
     findTriedReleaseKeys: vi.fn((id: number) => Promise.resolve(new Set(downloadsOf(id).map((d) => `${d.indexerId}:${d.releaseGuid}`)))),
+    hasStuckTorrent: vi.fn((id: number) => Promise.resolve(downloadsOf(id).some((d) => d.status === 'failed' && d.failureCode === 'stalled'))),
+    findTriedHashes: vi.fn((id: number) => Promise.resolve(new Set(downloadsOf(id).flatMap((d) => (d.clientKey ? [d.clientKey] : []))))),
     findLatestForRequests: vi.fn((ids: number[]) =>
       Promise.resolve(new Map(ids.flatMap((id) => downloadsOf(id).map((download) => [id, { download }] as const)))),
     ),
