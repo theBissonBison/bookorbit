@@ -64,13 +64,16 @@ export async function assessStalledFiles(
 }
 
 /**
- * What an import must not touch in a torrent that is not all there, relative to its folder: files
- * that never arrived in full, and every file of an audiobook that lacks some of its parts, which
- * would otherwise pass for a shorter one.
+ * What an import must not touch in a finished torrent, relative to its folder: files the client was
+ * told to skip and never got in full, and every file of an audiobook that lacks some of its parts,
+ * which would otherwise pass for a shorter one.
+ *
+ * A finished torrent has every file that was not skipped. While its client checks it once more, all
+ * of them read as missing, which says nothing about the book.
  */
 export function unusablePaths(files: readonly DownloadClientFile[]): Set<string> {
   if (files.length === 0) return new Set();
-  const { units, broken } = readRelease(files);
+  const { units, broken } = readRelease(files.map((file) => ({ ...file, complete: file.complete || file.wanted })));
   if (broken.size === 0) return broken;
   const unusable = new Set(broken);
   for (const unit of units) {

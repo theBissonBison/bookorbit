@@ -94,6 +94,13 @@ describe('unusablePaths', () => {
   it('keeps the formats of an ebook that did arrive', () => {
     expect([...unusablePaths(files('+B/Dune.epub', 'xB/Dune.mobi'))]).toEqual(['Dune.mobi']);
   });
+
+  /** qBittorrent goes on calling a torrent finished while it checks it again, and reports no piece of it until it is done. */
+  it('leaves nothing out of a finished torrent that is being checked again, or whose client does not know its pieces', () => {
+    expect(unusablePaths(files('-Dune.epub')).size).toBe(0);
+    expect(unusablePaths(files('-B/01.mp3', '-B/02.mp3', '-B/cover.jpg')).size).toBe(0);
+    expect([...unusablePaths(files('-B/01.mp3', '-B/02.mp3', 'xB/cover.jpg'))]).toEqual(['cover.jpg']);
+  });
 });
 
 describe('stalledSince', () => {
