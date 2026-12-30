@@ -25,6 +25,7 @@ import app.perigee.core.Event
 import app.perigee.net.Api
 import app.perigee.net.Live
 import app.perigee.net.Server
+import app.perigee.sync.Backup
 import app.perigee.sync.Outbox
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -47,7 +48,7 @@ object Net {
                 Live.drop()
                 Server.networkChanged()
                 connected.value = true; Api.networkIs(true)
-                AppScope.launch { Api.networkChanged(); Outbox.flush(); Bus.send(Event.Resume) }
+                AppScope.launch { Api.networkChanged(); Outbox.flush(); Backup.sync(); Bus.send(Event.Resume) }
             }
             override fun onLost(network: Network) { known = null; connected.value = false; Api.networkIs(false) }
             override fun onCapabilitiesChanged(network: Network, c: NetworkCapabilities) {

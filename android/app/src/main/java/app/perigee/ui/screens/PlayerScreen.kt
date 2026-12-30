@@ -306,13 +306,13 @@ private data class Moment(val kind: String, val at: Long, val position: Long, va
 private fun HistorySheet(b: Book, onClose: () -> Unit) {
     var sessions by remember { mutableStateOf<List<J>?>(null) }; var moments by remember { mutableStateOf<List<Moment>>(emptyList()) }; var open by remember { mutableStateOf(true) }; var problem by remember { mutableStateOf<String?>(null) }; var turn by remember { mutableIntStateOf(0) }
     LaunchedEffect(turn) { problem = null; try { sessions = loadSessions(b.id) } catch (e: Exception) { problem = e.say(); sessions = sessions ?: emptyList() } }
-    LaunchedEffect(Player.playing, turn) { delay(250); moments = withContext(Dispatchers.IO) { Db.it.readableDatabase.rows("SELECT * FROM moments WHERE book = ${b.id} ORDER BY id DESC LIMIT 60") { Moment(str("kind")!!, lng("at"), lng("position"), str("chapter")) } } }
+    LaunchedEffect(Player.playing, turn) { delay(250); moments = withContext(Dispatchers.IO) { Db.it.readableDatabase.rows("SELECT * FROM moments WHERE book = ${b.id} ORDER BY at DESC LIMIT 60") { Moment(str("kind")!!, lng("at"), lng("position"), str("chapter")) } } }
     Sheet(onClose, "Listening history", tall = true) { close ->
         val s = sessions; if (s == null) { Loading(); return@Sheet }
         problem?.let { Notice(it, Lu.CloudOff, action = "Try again", onAction = { turn++ }); Gap() }
         val live = Player.liveSession?.let { (_, start) -> val total = Player.total.coerceAtLeast(1); LiveSitting(start, Player.liveSeconds, Player.liveFrom, Player.position * 100.0 / total, Player.current?.title.orEmpty(), true) }
         TimelineContent(s.filter { it.str("sessionType") == "listen" && it.s("startedAt")?.let { i -> instant(i)?.toEpochMilli()?.div(1000) } != live?.startedAt?.div(1000) }, live, Player.position * 100.0 / Player.total.coerceAtLeast(1), { p -> Player.seek((p / 100 * Player.total).toLong()); close() }) {
-            if (moments.isNotEmpty()) { Gap(14.dp); Rows { Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("On this phone", style = T.rowBold); Ic(if (open) Lu.ChevronUp else Lu.ChevronDown, if (open) "Fold" else "Unfold", pal.text2, 18.dp) }
+            if (moments.isNotEmpty()) { Gap(14.dp); Rows { Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("Plays and pauses", style = T.rowBold); Ic(if (open) Lu.ChevronUp else Lu.ChevronDown, if (open) "Fold" else "Unfold", pal.text2, 18.dp) }
                 if (open) moments.take(25).forEach { m -> Line(); Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("${m.kind.replaceFirstChar(Char::uppercase)} ${millisTime(m.at)}", style = T.button); Text("${clock(m.position)} ${m.chapter.orEmpty()}", style = T.small, color = pal.text2, maxLines = 1) }; TextBtn("Go back", icon = Lu.Undo2) { Player.seek(m.position); close() } } } } }
         }
     }

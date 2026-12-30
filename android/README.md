@@ -9,7 +9,7 @@ called Perigee. Its package and the code still are, because a phone only takes a
 
 | | |
 |---|---|
-| Phones | Tested on Android 16 and 17. It installs on Android 8.0 and later, but older versions are not tested |
+| Phones | Tested on Android 17, up to 1.6.1 also on 16. It installs on Android 8.0 and later, but older versions are not tested |
 | Server | This fork gives the app every feature, both `main` with [PR 1](https://github.com/theBissonBison/bookorbit/pull/1) and the branch `release/3.13.0-full-api`. The original BookOrbit 3.13.0 works with [fewer features](#which-server) |
 | Licence | AGPL-3.0, like the rest of this repository |
 
@@ -182,7 +182,7 @@ release `v3.13.0-full-api.2` on. An older one still answers in the Dictionary ta
 | Audiobooks from the server | They start within seconds, also on a weak connection. A book you start is downloaded behind that over Wi-Fi, and the copy on the phone takes over. Switch it off under Settings > Downloads |
 | Books you open | They come to the phone by themselves over Wi-Fi, behind the reading. A download you remove stays away. Switch it off under Settings > Downloads |
 | Offline | Downloads by hand or automatically. Places, highlights, notes, ratings and status changes made offline are sent later |
-| Looks | 20 sets of colours including **Nord**, light and dark, wallpaper colours, 17 app icons, nine drawn covers |
+| Looks | 20 sets of colours including **Nord**, light and dark, wallpaper colours, eight app icons in 51 colours in all, nine drawn covers |
 
 Nord uses the official palette: Polar Night, one step darker for more contrast, with Snow Storm text in the dark, the reverse in the light, Frost
 for everything that can be tapped, and Aurora for states. Choose it under Settings > Appearance > Colours.
@@ -279,6 +279,8 @@ address with `-e server`, test the release build with `-e app dev.bisson.books`,
 | `ReadyTest` | Home shows its books although the server is silent, a book and an audiobook in progress open without a connection and without a download, a place from another device is found late, nothing large over mobile data, Wiktionary and Wikipedia |
 | `WishesTest` | What the owner asked for since 1.4.0: the sky in the cover's colour, covers of one height, tabs that stay, the word wall, options for all books or one, the small player, the side bar, no goals, matte icons, one contents button in the reader |
 | `VersionsTest` | Three recordings become one book by themselves, the app asks once and remembers, each keeps its place, one taken out stays out, all of it without a connection. Also the tabs, the pages that moved, and the word on Home |
+| `BackupTest` | Settings and words on the server: a new phone, two phones of one user, two users on one phone, changes without a connection, nonsense from the server |
+| `UpgradeTest` | One method at a time, from outside: 1.6.1, the update over it, and then the update of an older server |
 | `MoreTest` | The menu on covers, several books at once, sorting, Up Next, the sleep timer, notes, the word wall, automatic downloads, widget |
 | `PagesTest` | Every other page opens with content and without an error, and Nord shows only its own colours |
 | `TrafficTest` | The phone's firewall counts what the app sends: everything to the server, nothing to anywhere else |

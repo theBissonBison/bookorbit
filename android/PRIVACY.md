@@ -16,9 +16,10 @@ service, usually Google's. It can't read them, and you can switch it off.
 
 - The address of your server, and your key or sign-in, encrypted with the phone's keystore.
 - Books, covers and sound that you download or that the app keeps so that they open quickly.
-- Your place in books, highlights, notes and settings.
+- Your place in books, highlights, notes, settings and word wall.
 
-Signing out removes your account, books and downloads from the phone. Recent searches and the layout of the home screen stay until you uninstall the app.
+Signing out removes your account, books and downloads from the phone. Your settings stay until
+somebody else signs in or you uninstall the app.
 
 ## What goes to your server
 
@@ -26,6 +27,7 @@ The app sends this only to the server you signed in to:
 
 - your key or your user name and password, to sign in,
 - your place in books, reading and listening times, highlights, notes, bookmarks, ratings, shelves and requests,
+- your settings, the words on your word wall, recent searches, and when you started and paused an audiobook, so that a new phone starts where the old one was,
 - books and pictures you choose to upload,
 - words you look up,
 - text read from a photo when you scan a book or a page. The photo itself stays on the phone, unless you turn on "AI" for scans in the settings,

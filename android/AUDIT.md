@@ -1,7 +1,7 @@
 # Function audit
 
 Every function of the build spec (screens, buttons, menus, server calls) was compared with the app, and then tried. This file says how each one was checked, and
-what was not. Last run: December 26, 2026, version 1.3.0.
+what was not. Last run: December 30, 2026, version 1.7.0.
 
 ## How
 
@@ -59,6 +59,22 @@ what was not. Last run: December 26, 2026, version 1.3.0.
 | Nord | Only colours of the palette | Unit, Auto |
 | Privacy | Nothing is sent to anyone but the server, also while scanning | Auto |
 | Making a story guide or Read Along on the server | The buttons and their state | No: the work itself is done by the server's AI |
+
+## 1.7.0: what is remembered, and where
+
+Everything the app writes down was listed and followed to the server: settings, database tables and files. Highlights, progress, times, bookmarks and shelves had
+always been there. The settings of the app, the word wall, the choices for single books and the history of an audiobook were only on the phone. They now go to the
+server for each user, see [ARCHITECTURE.md](ARCHITECTURE.md#what-the-server-keeps-for-each-user), which also names what stays on the phone.
+
+| Tried on Android 17 | Checked |
+|---|---|
+| A choice reaches the server, a new phone starts where the old one was, two phones follow each other, changes wait for a connection | Auto |
+| Two users on one phone: neither gets the other's settings or words | Auto |
+| 1.6.1 updated to 1.7.0, still signed in, with an icon that is no longer offered | Auto (`UpgradeTest`) |
+| A server without `app-data`, which is then updated | Auto (`UpgradeTest`) |
+| The regular tests, all but azw3 (no file to test with), and 91 destructive ones | Auto |
+
+Android 16 had the regular tests on the build before the last. From this version on only Android 17 is tested. Not tried: a real phone or car.
 
 ## Compatibility
 

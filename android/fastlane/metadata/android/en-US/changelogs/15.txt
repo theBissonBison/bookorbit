@@ -1,0 +1,9 @@
+Your settings, your word wall and what you chose for single books are now saved on your server, for each user.
+
+- A new phone starts where the old one was, as soon as you sign in.
+- Several phones of one user follow each other.
+- Six new app icons, each in six colours, under Settings > Appearance.
+- Requests show when a download has stalled.
+- You > Account shows when everything was last saved.
+
+Your server needs the update of the same day for this.

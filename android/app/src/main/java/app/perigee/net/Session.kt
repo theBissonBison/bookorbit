@@ -87,7 +87,9 @@ object Session : Credentials {
         Secrets.put("key", null)
     }
 
+    /** Who it is and what the server can do. Signed in is only who also called [enter]. */
     fun signedIn(me: J, appInfo: J, level: Access, keyDetails: J = EMPTY) {
+        app.perigee.core.Prefs.belongTo("${Server.instanceId}:${me.s("id")?.toIntOrNull() ?: 0}")
         user.value = me
         info.value = appInfo
         access.value = level
@@ -96,8 +98,8 @@ object Session : Credentials {
         Db.put("info", appInfo.toString())
         Db.put("access", level.name)
         Db.put("keyInfo", keyDetails.toString())
-        state.value = State.In
     }
+    fun enter() { state.value = State.In }
 
     fun updateUser(me: J) {
         if (me == user.value) return

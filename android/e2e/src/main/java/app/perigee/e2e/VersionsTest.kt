@@ -16,6 +16,8 @@ class VersionsTest : Base() {
     private fun heard(name: String): Double = runCatching { Server.get("/audiobooks/${Server.id(name)}/playback-state").optDouble("percentage", 0.0) }.getOrDefault(0.0)
     /** As if nobody had ever linked, chosen or heard any of them, on a phone that never saw them. */
     private fun anew(link: Boolean) {
+        // A new phone would remember which version was chosen.
+        Phone.stop(); if (!Server.plain) Server.send("PATCH", "/app-data", JSONObject().put("entries", org.json.JSONArray(listOf("pref:versions", "pref:versionsApart").map { JSONObject().put("key", it).put("value", JSONObject.NULL).put("at", System.currentTimeMillis()) })))
         Phone.stop(); for (i in ids()) Server.call("DELETE", "/books/$i/link"); all.forEach(Server::reset); check(linked(jonah).isEmpty()) { "The server still links them" }
         if (link) Server.send("POST", "/books/links", JSONObject().put("bookIds", org.json.JSONArray(ids()))); Phone.open(clear = true); home()
     }

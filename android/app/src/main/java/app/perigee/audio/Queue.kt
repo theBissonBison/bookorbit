@@ -34,6 +34,9 @@ object Queue {
         if (shared && Outbox.waiting("queue").isEmpty()) runCatching { items.value = read(Api.live("/audiobooks/up-next").objOrEmpty()); keep() }
     }
 
+    /** Another phone changed it. */
+    fun again() { items.value = read(parseObj(Db.get("queue"))) }
+
     private fun keep() { val v = items.value; AppScope.launch(Dispatchers.IO) { Db.put("queue", jo("items" to v.map { jo("bookId" to it.id, "title" to it.title, "author" to it.author, "coverVersion" to it.version, "durationMs" to it.length) }).toString()) } }
 
     fun set(list: List<Queued>) {

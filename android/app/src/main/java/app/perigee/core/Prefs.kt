@@ -8,9 +8,17 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import app.perigee.sync.Backup
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 
-/** One setting kept on this phone. Reading it in a composable with [now] redraws when it changes. */
+/** One setting. It is kept on this phone and, through [app.perigee.sync.Backup], on the server. Reading it in a composable with [now] redraws when it changes. */
 class Pref<T>(
     private val store: SharedPreferences,
     val key: String,
@@ -25,12 +33,18 @@ class Pref<T>(
         set(v) {
             store.edit { write(v) }
             state.value = v
+            if (Prefs.travels(key)) Backup.note("pref:$key", key in Prefs.busy)
         }
     val changed: Boolean get() = value != default
     fun reset() {
-        store.edit { remove(key) }
-        state.value = default
+        if (!store.contains(key)) return
+        forget()
+        if (Prefs.travels(key)) Backup.note("pref:$key")
     }
+    /** Back to the default on this phone only. */
+    fun forget() { store.edit { remove(key) }; state.value = default }
+    /** The stored value was replaced from outside. */
+    fun again() { state.value = if (store.contains(key)) runCatching { store.read() }.getOrDefault(default) else default }
 
     @Composable
     fun now(): T {
@@ -39,17 +53,19 @@ class Pref<T>(
     }
 }
 
+private const val OWNER = "owner"
+
 fun Pref<Boolean>.toggle() { value = !value }
 
 object Prefs {
     private lateinit var store: SharedPreferences
-    private val all = mutableListOf<Pref<*>>()
+    private val all = java.util.concurrent.ConcurrentHashMap<String, Pref<*>>()
 
     fun init(context: Context) {
         store = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     }
 
-    private fun <T> add(p: Pref<T>): Pref<T> = p.also { all += it }
+    private fun <T> add(p: Pref<T>): Pref<T> = p.also { all[it.key] = it }
     private fun flag(key: String, default: Boolean) = add(Pref(store, key, default, { getBoolean(key, default) }, { putBoolean(key, it) }))
     private fun text(key: String, default: String) = add(Pref(store, key, default, { getString(key, default)!! }, { putString(key, it) }))
     private fun num(key: String, default: Int) = add(Pref(store, key, default, { getInt(key, default) }, { putInt(key, it) }))
@@ -220,7 +236,39 @@ object Prefs {
 
     /** Signing out keeps recent searches and the Home layout, and nothing that belongs to the account. */
     fun clearAccount() {
-        listOf(voice, bookSpeeds, lastPlayed, lastHeard, ways, libraryId, uploadTargets, webPlaceholder, homePinned, versions, versionsApart).forEach { it.reset() }
+        listOf(voice, bookSpeeds, lastPlayed, lastHeard, ways, libraryId, uploadTargets, webPlaceholder, homePinned, versions, versionsApart).forEach { it.forget() }
+    }
+
+    // On the server
+
+    /** Of use to this phone only: what Android was asked, which app brings messages, and what is fetched from the server anyway. */
+    private val stays = setOf("pushBy", "notesAsked", "notesRequested", "coverEpoch", "webPlaceholder", "autoAudio", "none", OWNER)
+    /** Changes with nearly every book that is opened, so it is sent less often. */
+    internal val busy = setOf("lastPlayed", "lastHeard", "ways")
+    /** Two phones of one user differ in these. A new phone starts with them all the same. */
+    internal val ownHere = setOf("lastPlayed", "lastHeard", "pageLight", "libColumns")
+    /** Collections, which are put together when two phones changed them. */
+    internal val grows = setOf("bookSpeeds", "ways", "versions", "versionsApart")
+    fun travels(key: String): Boolean = key !in stays
+    fun names(): Set<String> = store.all.keys.filterTo(HashSet(), ::travels)
+
+    /** A setting with its kind, so that it can be written back as what it was. Null when it was never changed. */
+    fun export(key: String): J? = when (val v = store.all[key]) { is Boolean -> jo("b" to v); is Int -> jo("i" to v); is Long -> jo("l" to v); is Float -> jo("f" to v); is String -> jo("s" to v); else -> null }
+    fun import(key: String, value: JsonElement) {
+        val (kind, v) = (value as? J)?.entries?.firstOrNull()?.let { it.key to (it.value as? JsonPrimitive ?: return) } ?: ("" to null)
+        store.edit { when (kind) {
+            "b" -> putBoolean(key, v!!.booleanOrNull ?: return); "i" -> putInt(key, v!!.intOrNull ?: return); "l" -> putLong(key, v!!.longOrNull ?: return)
+            "f" -> putFloat(key, v!!.floatOrNull ?: return); "s" -> putString(key, v!!.content); else -> if (value == JsonNull) remove(key) else return
+        } }
+        all[key]?.again()
+        if (key == "appIcon") app.perigee.system.useIcon(app.perigee.App.it, appIcon.value)
+    }
+
+    /** The settings belong to one user. When somebody else signs in, the app starts as new. */
+    fun belongTo(owner: String) {
+        val was = store.getString(OWNER, null); if (was == owner) return
+        if (was != null) { val gone = names(); store.edit { gone.forEach(::remove) }; gone.forEach { all[it]?.again() }; if ("appIcon" in gone) app.perigee.system.useIcon(app.perigee.App.it, appIcon.value) }
+        store.edit { putString(OWNER, owner) }
     }
 
     fun raw(): SharedPreferences = store

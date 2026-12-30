@@ -127,8 +127,33 @@ BookOrbit keeps every recording as a book of its own, and can link books that ar
 ## The word wall
 
 Looking a word up keeps nothing. The button with the plus puts it on the wall, with its meaning, the passage around it and its exact place in the book (`WordWall`,
-table `words`). The passage is the paragraph, or in a long one the sentence and its neighbours, as `contextOf` in `reader.js` finds them. The words stay on the phone,
-because the server has no place for them. Signing out deletes them, and says so.
+table `words`). The passage is the paragraph, or in a long one the sentence and its neighbours, as `contextOf` in `reader.js` finds them. The words go to
+the server like the settings do.
+
+## What the server keeps for each user
+
+Everything somebody would miss on a new phone is on the server, apart for each user. What has a place of its own there goes to it: progress, reading and listening
+times, highlights, notes, bookmarks, shelves, Up Next, ratings, story edits, requests, and the reader settings that the web reader has too. The rest goes through
+`sync/Backup.kt` to `/api/v1/app-data`, as entries with a name and the time of their last change:
+
+| Name | What |
+|---|---|
+| `pref:…` | Every setting in `Prefs`, also those made up for one page, such as how a shelf is sorted |
+| `kv:…` | What was chosen for one book: voice, turned pages, reader settings the web has no field for, how far its characters may be told, the consent to reading help, and Up Next on servers without a list of their own |
+| `word:…` | A word on the word wall |
+| `moments:…` | The last 60 starts, pauses and jumps in an audiobook |
+
+| Rule | Where | Why |
+|---|---|---|
+| The newest change wins, removals too | table `backup`, column `at` | Phones of one user follow each other without asking |
+| Collections are put together | `Prefs.grows` | Two phones that each chose a speed for another book both keep theirs |
+| Last book, brightness and columns differ from phone to phone | `Prefs.ownHere` | A new phone starts with them, and then keeps its own |
+| Settings belong to one user | `Prefs.belongTo` | When somebody else signs in, the app starts as new, and nothing of the first user goes to the second |
+| A server put back to an older day gets everything again | `Backup.pull` | It says how many entries it has |
+| An older server is left alone | `Backup.able`, feature `app-data` | Changes are noted all the same and sent after its update. You > Account says so |
+
+These stay on the phone: the key and the addresses of the server, which are needed before anything can be fetched, downloads and prepared files, which come from the
+server anyway, dictionaries somebody brought along, uploads under way, and what Android was asked or which push service it uses.
 
 ## Colours and Nord
 

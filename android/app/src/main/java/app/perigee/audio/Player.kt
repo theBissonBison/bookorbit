@@ -467,13 +467,14 @@ object Player {
         )
     }
 
-    /** Every start, pause and jump is kept on this phone, so a place lost by accident can be found again. */
+    /** Every start, pause and jump is kept, so a place lost by accident can be found again. */
     private fun moment(kind: String) {
         val b = book ?: return
         val v = values("book" to b.id, "session" to (session ?: ""), "kind" to kind, "position" to position, "chapter" to current?.title, "at" to System.currentTimeMillis())
         AppScope.launch(Dispatchers.IO) {
             Db.it.writableDatabase.insert("moments", null, v)
             Db.it.writableDatabase.execSQL("DELETE FROM moments WHERE book = ${b.id} AND id NOT IN (SELECT id FROM moments WHERE book = ${b.id} ORDER BY id DESC LIMIT 400)")
+            app.perigee.sync.Backup.note("moments:${b.id}", quietly = true)
         }
     }
 

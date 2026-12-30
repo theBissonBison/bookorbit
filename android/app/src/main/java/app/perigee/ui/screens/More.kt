@@ -32,6 +32,7 @@ import app.perigee.net.KeyShape
 import app.perigee.net.Server
 import app.perigee.net.Session
 import app.perigee.net.SignIn
+import app.perigee.sync.Backup
 import app.perigee.sync.Outbox
 import app.perigee.ui.*
 import app.perigee.ui.kit.*
@@ -92,6 +93,8 @@ private fun AccountPage(e: Entry) {
             LinkRow("Connection addresses", count(addresses.size, "address", "addresses"), Lu.Waypoints) { nav.open(addressesScreen()) }; Line(); CardRow("Server", null, Lu.Server, now?.label)
             if (Session.withKey) { Line(); CardRow("API key", listOfNotNull(Session.keyHint, when (access) { Access.Full -> "Full access"; Access.OldServer -> "Read and write. This server has no full access keys"; else -> "Can't do everything" }, key.s("expiresAt")?.let { d -> localDay(d)?.let { "Expires ${it.monthDayYear()}" } } ?: if (key.isNotEmpty()) "Never expires" else null).joinToString(" · "), Lu.KeyRound) { TextBtn("Replace") { replace = true } } }
         }
+        val saved = Backup.last.nowState(); val open = Backup.left.nowState(); Session.info.nowState()
+        Gap(16.dp); Rows { CardRow("Settings and words", when { !Backup.able -> "Only on this phone. Your server needs an update to keep them."; open > 0 && Api.offline.nowState() -> "${count(open, "change")} ${if (open == 1) "waits" else "wait"} for a connection"; open > 0 -> "${count(open, "change")} to save"; saved > 0 -> "Saved on your server ${ago(saved)}"; else -> "Not saved yet" }, if (Backup.able) Lu.Server else Lu.CloudOff, onClick = if (Backup.able) ({ scope.launch { Toasts.show(if (Backup.sync()) "Saved on your server" else "Your server can't be reached right now") } }) else null) }
         if (Session.withKey && access == Access.Limited) Footnote("Activity and Notebook need a key with full access. Create one in the web app under Settings > You > API keys, then tap Replace.")
         if (!Session.withKey) { Gap(16.dp); Rows { LinkRow("Change password", null, Lu.Lock) { password = true } } }
         Gap(16.dp); Rows { ActionRow("Sign out", Lu.LogOut, danger = true) { out = true } }
@@ -104,8 +107,8 @@ private fun AccountPage(e: Entry) {
 /** Says what is lost before the phone forgets the server. */
 @Composable
 fun SignOutConfirm(onClose: () -> Unit) {
-    val left = Outbox.pending.nowState(); val sending = Uploads.all.nowState().count { it.open }; val words = wallCount()
-    Confirm("Sign out?", listOfNotNull(if (left > 0) "${count(left, "change")} ${if (left == 1) "has" else "have"} not reached the server yet and will be lost." else null, if (sending > 0) "${count(sending, "upload")} will stop." else null, if (words > 0) "Your word wall with ${count(words, "word")} is only on this phone and will be deleted. To keep the words, share them first." else null, "Downloads and saved pages are removed from this phone. Recent searches and the Home layout stay.", if (Session.withKey) "Your key keeps working until you revoke it on the web, under Settings > You > API keys." else null).joinToString("\n\n"), "Sign out", onClose = onClose) { AppScope.launch { App.signOut() } }
+    val left = Outbox.pending.nowState(); val sending = Uploads.all.nowState().count { it.open }; val words = if (Backup.able && Backup.last.nowState() > 0) 0 else wallCount(); val unsaved = if (Backup.able && Api.offline.nowState()) Backup.left.nowState() else 0
+    Confirm("Sign out?", listOfNotNull(if (left > 0) "${count(left, "change")} ${if (left == 1) "has" else "have"} not reached the server yet and will be lost." else null, if (sending > 0) "${count(sending, "upload")} will stop." else null, if (words > 0) "Your word wall with ${count(words, "word")} is only on this phone and will be deleted. To keep the words, share them first." else null, "Downloads and saved pages are removed from this phone.", if (!Backup.able) "Your settings stay on it." else if (unsaved > 0) "${count(unsaved, "change")} to your settings and words can't be saved without a connection and will be lost." else "Your settings and words come back when you sign in again.", if (Session.withKey) "Your key keeps working until you revoke it on the web, under Settings > You > API keys." else null).joinToString("\n\n"), "Sign out", onClose = onClose) { AppScope.launch { App.signOut() } }
 }
 
 @Composable

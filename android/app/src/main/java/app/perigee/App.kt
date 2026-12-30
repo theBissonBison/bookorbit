@@ -25,6 +25,7 @@ import app.perigee.notify.Notify
 import app.perigee.reader.Paper
 import app.perigee.speech.Speech
 import app.perigee.speech.Voices
+import app.perigee.sync.Backup
 import app.perigee.sync.Outbox
 import app.perigee.system.Shortcuts
 import app.perigee.system.Widget
@@ -74,10 +75,10 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         Notify.init()
         app.perigee.data.afterOrder = Notify::ordered
         AppScope.launch(Dispatchers.Default) { app.perigee.data.Versions.watch() }
-        AppScope.launch(Dispatchers.IO) { Notes.channels(this@App); if (Session.state.value == Session.State.In) Queue.load(); Outbox.init(); Db.trimCache() }
+        AppScope.launch(Dispatchers.IO) { Notes.channels(this@App); if (Session.state.value == Session.State.In) Queue.load(); Outbox.init(); Backup.init(); app.perigee.system.replaceGone(this@App); Db.trimCache() }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = arrived()
-            override fun onStop(owner: LifecycleOwner) { Notify.left(); AppScope.launch(Dispatchers.IO) { Looks.save() }; AppScope.launch { Outbox.flush(); delay(20_000); if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) { Live.close(); Ahead.stop() } } }
+            override fun onStop(owner: LifecycleOwner) { Notify.left(); AppScope.launch(Dispatchers.IO) { Looks.save() }; AppScope.launch { Outbox.flush(); Backup.sync(); delay(20_000); if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) { Live.close(); Ahead.stop() } } }
         })
     }
 
@@ -108,6 +109,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     launch { runCatching { Api.obj("/user-preferences/display").let { p -> (p.s("placeholderCoverStyle") ?: (p["settings"] as? app.perigee.core.J)?.s("placeholderCoverStyle"))?.let { Prefs.webPlaceholder.value = it } } } }
                 }
                 withContext(Dispatchers.IO) { Live.connect(); Shortcuts.update(App.it) }
+                Backup.sync()
                 Widget.update(App.it)
                 Notify.arrived(first)
                 Ahead.go()
@@ -115,8 +117,10 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         }
         private var met = false
 
-        /** Removes everything of the account from this phone. Recent searches and the Home layout stay. */
+        /** Removes everything of the account from this phone. The settings stay for whoever used them, and go when somebody else signs in. */
         suspend fun signOut() {
+            withTimeoutOrNull(6000) { Outbox.flush(); Backup.sync() }
+            Backup.rest()
             Ahead.stop()
             Notify.leave()
             Player.close()
@@ -137,7 +141,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             Prefs.clearAccount(); app.perigee.data.Versions.forget()
             Queue.items.value = emptyList()
             Server.clear()
-            Session.forget()
+            Session.forget(); Backup.init()
             Notify.forget()
             Shortcuts.clear(App.it)
             Widget.update(App.it)

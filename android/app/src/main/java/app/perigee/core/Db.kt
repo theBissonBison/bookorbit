@@ -5,11 +5,12 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import app.perigee.sync.Backup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Everything this phone remembers beyond settings: saved answers, waiting changes, transfers and words. */
-class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 2) {
+class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 3) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.enableWriteAheadLogging()
     }
@@ -27,6 +28,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 2) {
             "CREATE TABLE kv (key TEXT PRIMARY KEY, body TEXT NOT NULL)",
             "CREATE TABLE dictionaries (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, folder TEXT NOT NULL, words INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, at INTEGER NOT NULL)",
             "CREATE TABLE dictionary_words (dict INTEGER NOT NULL, word TEXT NOT NULL COLLATE NOCASE, off INTEGER NOT NULL, len INTEGER NOT NULL)",
+            BACKUP,
             "CREATE INDEX dictionary_words_by_word ON dictionary_words (word, dict)",
             "CREATE INDEX moments_by_book ON moments (book, at)",
         ).forEach(db::execSQL)
@@ -35,10 +37,13 @@ class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 2) {
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
         // The place in the book a word was found at.
         if (old < 2) db.execSQL("ALTER TABLE words ADD COLUMN cfi TEXT")
+        if (old < 3) db.execSQL(BACKUP)
     }
 
     companion object {
         lateinit var it: Db
+        /** When each thing was last changed, and whether the server has yet to hear of it. */
+        private const val BACKUP = "CREATE TABLE backup (name TEXT PRIMARY KEY, at INTEGER NOT NULL, dirty INTEGER NOT NULL)"
         fun init(context: Context) {
             // Android replaces a damaged database by itself, but not a folder in its place, and then the app would never start again.
             context.getDatabasePath("perigee.db").let { f -> if (f.isDirectory) f.deleteRecursively() }
@@ -58,14 +63,20 @@ class Db(context: Context) : SQLiteOpenHelper(context, "perigee.db", null, 2) {
         }
 
         fun put(key: String, body: String?) {
+            val news = Backup.keeps(key) && (get(key) ?: "{}") != (body ?: "{}")
+            store(key, body)
+            if (news) Backup.note("kv:$key", key.startsWith("reach:"))
+        }
+        /** Only on this phone. */
+        fun store(key: String, body: String?) {
             if (body == null) it.writableDatabase.delete("kv", "key = ?", arrayOf(key))
             else it.writableDatabase.insertWithOnConflict("kv", null, values("key" to key, "body" to body), SQLiteDatabase.CONFLICT_REPLACE)
         }
         fun get(key: String): String? = it.readableDatabase.rows("SELECT body FROM kv WHERE key = ?", key) { getString(0) }.firstOrNull()
 
-        /** Signing out removes everything of the account, words and dictionaries included. */
+        /** Signing out removes everything of the account, the words included. */
         fun clearAccount() {
-            listOf("cache", "outbox", "downloads", "download_files", "uploads", "moments", "places", "kv", "words").forEach { t -> it.writableDatabase.delete(t, null, null) }
+            listOf("cache", "outbox", "downloads", "download_files", "uploads", "moments", "places", "kv", "words", "backup").forEach { t -> it.writableDatabase.delete(t, null, null) }
         }
     }
 }

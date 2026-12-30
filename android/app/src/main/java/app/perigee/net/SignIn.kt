@@ -20,7 +20,9 @@ import app.perigee.core.with
 import app.perigee.audio.Queue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -103,7 +105,7 @@ object SignIn {
     private suspend fun accept(answer: J, keep: Boolean) {
         Session.useTokens(answer.with("user" to null))
         if (keep) trade(answer)
-        try { finish() } catch (e: Exception) { Session.forget(); throw e }
+        try { finish() } catch (e: Exception) { if (Session.state.value != Session.State.In) Session.forget(); throw e }
     }
 
     private suspend fun trade(answer: J) {
@@ -129,8 +131,14 @@ object SignIn {
         val info = Api.live("/app-info").objOrEmpty()
         val (level, details) = capability(info)
         Session.signedIn(me, info, level, details)
-        Queue.load()
-        App.arrived()
+        // A new phone looks right from the first moment. A slow server is not waited for. The sign-in page goes as soon as somebody is signed in,
+        // and must not take the rest of this with it.
+        withContext(NonCancellable) {
+            withTimeoutOrNull(6000) { app.perigee.sync.Backup.sync(entering = true) }
+            Session.enter()
+            Queue.load()
+            App.arrived()
+        }
     }
 
     suspend fun capability(info: J): Pair<Access, J> {

@@ -7,8 +7,10 @@ import app.perigee.core.Db
 import app.perigee.core.J
 import app.perigee.core.a
 import app.perigee.core.b
+import app.perigee.core.i
 import app.perigee.core.jo
 import app.perigee.core.joSet
+import app.perigee.core.l
 import app.perigee.core.lng
 import app.perigee.core.num
 import app.perigee.core.plain
@@ -19,6 +21,7 @@ import app.perigee.core.values
 import app.perigee.net.Api
 import app.perigee.net.ApiError
 import app.perigee.net.Session
+import app.perigee.sync.Backup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -38,7 +41,7 @@ data class Part(val name: String, val language: String?, val meanings: List<Mean
 data class Looked(val word: String, val sound: String?, val parts: List<Part>, val summary: String?, val link: String?, val from: String)
 data class Dict(val id: Int, val name: String, val folder: String, val words: Int, val on: Boolean)
 
-/** The words a reader picked, each with the passage it stood in and what it means. They stay on this phone: the server has no place for them. */
+/** The words a reader picked, each with the passage it stood in and what it means. They are kept on the server too, by [Backup]. */
 object WordWall {
     val changed = MutableStateFlow(0)
     suspend fun all(): List<Word> = Db.io { rows("SELECT * FROM words ORDER BY at DESC") { Word(str("word")!!, str("meaning"), str("sentence"), if (isNull(getColumnIndexOrThrow("book"))) null else num("book"), str("bookTitle"), num("known") == 1, lng("at"), str("cfi")) } }
@@ -46,12 +49,22 @@ object WordWall {
     suspend fun count(since: Long = 0): Int = Db.io { rows("SELECT COUNT(*) AS n FROM words WHERE at >= $since") { num("n") }.firstOrNull() ?: 0 }
     suspend fun add(w: Word) {
         Db.io { insertWithOnConflict("words", null, values("word" to w.word, "meaning" to w.meaning?.take(900), "sentence" to w.passage?.ifBlank { null }?.take(900), "book" to w.book, "bookTitle" to w.bookTitle, "known" to w.known, "at" to w.at, "cfi" to w.cfi), android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE) }
+        told(w.word)
+    }
+    private fun told(word: String) { changed.value++; Backup.note("word:$word") }
+    /** Fills in the meaning of a word that was added before the dictionary had answered. */
+    suspend fun explain(word: String, meaning: String) { if (Db.io { update("words", values("meaning" to meaning.take(900)), "word = ? COLLATE NOCASE AND meaning IS NULL", arrayOf(word)) } > 0) named(word).forEach(::told) }
+    private suspend fun named(word: String): List<String> = Db.io { rows("SELECT word FROM words WHERE word = ? COLLATE NOCASE", word) { str("word")!! } }
+    suspend fun remove(word: String) { val gone = named(word); Db.io { delete("words", "word = ? COLLATE NOCASE", arrayOf(word)) }; gone.forEach(::told) }
+    suspend fun known(word: String, on: Boolean) { Db.io { update("words", values("known" to on), "word = ?", arrayOf(word)) }; told(word) }
+
+    /** A word as the server keeps it, and back. */
+    fun saved(word: String): J? = Db.it.readableDatabase.rows("SELECT * FROM words WHERE word = ?", word) { joSet("meaning" to str("meaning"), "passage" to str("sentence"), "book" to if (isNull(getColumnIndexOrThrow("book"))) null else num("book"), "bookTitle" to str("bookTitle"), "known" to (num("known") == 1), "at" to lng("at"), "cfi" to str("cfi")) }.firstOrNull()
+    fun restore(word: String, w: J?) {
+        if (w == null) Db.it.writableDatabase.delete("words", "word = ?", arrayOf(word))
+        else Db.it.writableDatabase.insertWithOnConflict("words", null, values("word" to word, "meaning" to w.s("meaning"), "sentence" to w.s("passage"), "book" to w.i("book"), "bookTitle" to w.s("bookTitle"), "known" to w.b("known"), "at" to (w.l("at") ?: 0), "cfi" to w.s("cfi")), android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
         changed.value++
     }
-    /** Fills in the meaning of a word that was added before the dictionary had answered. */
-    suspend fun explain(word: String, meaning: String) { if (Db.io { update("words", values("meaning" to meaning.take(900)), "word = ? COLLATE NOCASE AND meaning IS NULL", arrayOf(word)) } > 0) changed.value++ }
-    suspend fun remove(word: String) { Db.io { delete("words", "word = ? COLLATE NOCASE", arrayOf(word)) }; changed.value++ }
-    suspend fun known(word: String, on: Boolean) { Db.io { update("words", values("known" to on), "word = ?", arrayOf(word)) }; changed.value++ }
 }
 
 object LookUp {
