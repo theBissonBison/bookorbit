@@ -27,6 +27,8 @@ export const SERVER_FEATURES = [
   "dictionary",
   /** `GET /dictionary` accepts `source`, and answers a `WikipediaSummary` for `source=wikipedia`. */
   "dictionary-sources",
+  /** `GET` and `PATCH /app-data` keep an app's own settings and words for each user. */
+  "app-data",
   /**
    * `POST .../grab` accepts `holdForReview`, release candidates carry `infoUrl`, and a held
    * review reports `heldOnRequest`, `releaseInfoUrl`, `edition` and `hasCover` with a cover route.

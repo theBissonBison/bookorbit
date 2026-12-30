@@ -332,6 +332,7 @@ This fork of [bookorbit/bookorbit](https://github.com/bookorbit/bookorbit) opens
 - **Full access API keys.** A new key acts as its owner on every route and never expires by default, so an app needs only a server address and a key. Limited keys are still there for scripts. [API keys](docs/API_KEYS.md)
 - **No app attestation.** Routes that upstream answers only for its official apps answer any signed-in session or API key. [App attestation](docs/APP_ATTESTATION.md)
 - **Everything under `/api/v1`.** Live updates are served at `/api/v1/socket.io` as well as `/socket.io`, and word lookups at `/api/v1/dictionary`. [Word lookup and voices](docs/API_KEYS.md#word-lookup-and-voices)
+- **A place for an app's own data.** `/api/v1/app-data` keeps the settings and words of an app for each user, in a table BookOrbit already has. [Settings and words of an app](docs/API_KEYS.md#settings-and-words-of-an-app)
 - **Simpler passwords.** A password needs six characters and nothing else.
 - **Pick an edition, and be asked first.** An app can order one version of a book by narrator, publisher and year. The server finds a release, sends a push message that compares the two, and downloads it only after a yes. [Picking an edition](docs/EDITION_REQUESTS.md)
 
