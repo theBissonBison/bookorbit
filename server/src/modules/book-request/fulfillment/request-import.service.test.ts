@@ -88,6 +88,7 @@ async function makeHarness(options: { useHardlinks?: boolean; stagesLocally?: bo
   vi.spyOn(pathMappings, 'assertWithinRoot');
 
   const confirmation = new RequestConfirmationService();
+  const stalled = { unusableFiles: vi.fn().mockResolvedValue(new Set<string>()) };
   if (options.chosenPath !== undefined) confirmation.register({ chooseUnit: vi.fn().mockResolvedValue(options.chosenPath) } as never);
 
   const service = new RequestImportService(
@@ -108,6 +109,7 @@ async function makeHarness(options: { useHardlinks?: boolean; stagesLocally?: bo
     removal as never,
     audit as never,
     confirmation,
+    stalled as never,
   );
   await service.onApplicationBootstrap();
 
@@ -126,6 +128,7 @@ async function makeHarness(options: { useHardlinks?: boolean; stagesLocally?: bo
     downloadsPath,
     directDownloadsPath,
     pathMappings,
+    stalled,
   };
 }
 
@@ -177,6 +180,47 @@ async function makeFile(dir: string, name: string, contents = 'book'): Promise<s
   await writeFile(path, contents);
   return path;
 }
+
+describe('RequestImportService with a torrent that was finished without some of its files', () => {
+  const torrent = (path: string) => download(path, { source: 'magnet', clientKey: 'a'.repeat(40) });
+
+  it('takes the book and leaves what never arrived in full', async () => {
+    const harness = await makeHarness();
+    const folder = join(harness.downloadsPath, 'Neverwhere');
+    await makeFile(folder, '01.mp3');
+    await makeFile(folder, '02.mp3');
+    await makeFile(folder, 'cover.jpg', 'full of holes');
+    await makeFile(folder, 'back.jpg.!qB', 'full of holes');
+    harness.stalled.unusableFiles.mockResolvedValue(new Set(['cover.jpg', 'back.jpg']));
+
+    await expect(harness.service.importDownload(torrent(folder))).resolves.toBe(true);
+
+    const [unit] = await readdir(harness.bookDockPath);
+    expect((await readdir(join(harness.bookDockPath, unit!))).sort()).toEqual(['01.mp3', '02.mp3']);
+  });
+
+  it('imports everything when the client cannot be asked', async () => {
+    const harness = await makeHarness();
+    const folder = join(harness.downloadsPath, 'Neverwhere');
+    await makeFile(folder, '01.mp3');
+    await makeFile(folder, 'cover.jpg');
+    harness.stalled.unusableFiles.mockRejectedValue(new Error('down'));
+
+    await expect(harness.service.importDownload(torrent(folder))).resolves.toBe(true);
+
+    const [unit] = await readdir(harness.bookDockPath);
+    expect((await readdir(join(harness.bookDockPath, unit!))).sort()).toEqual(['01.mp3', 'cover.jpg']);
+  });
+
+  it('does not ask about downloads that are no torrents', async () => {
+    const harness = await makeHarness();
+    const source = await makeFile(harness.downloadsPath, 'book.epub');
+
+    await harness.service.importDownload(download(source, { source: 'nzb_file' }));
+
+    expect(harness.stalled.unusableFiles).not.toHaveBeenCalled();
+  });
+});
 
 describe('RequestImportService.importDownload', () => {
   it('refuses an existing request after its destination becomes read-only', async () => {

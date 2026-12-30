@@ -10,13 +10,14 @@ import type { AddressInfo } from 'net';
 import { mkdir } from 'fs/promises';
 import { dirname, join } from 'path';
 
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { Permission, type EditionOrder, type PushPayload } from '@bookorbit/types';
 
 import * as schema from '../src/db/schema';
 import { QbittorrentAdapter } from '../src/modules/book-request/download-clients/adapters/qbittorrent.adapter';
-import type { DownloadStatus } from '../src/modules/book-request/download-clients/download-client-adapter';
+import type { DownloadClientFile, DownloadStatus } from '../src/modules/book-request/download-clients/download-client-adapter';
 import { RequestConfirmationService } from '../src/modules/book-request/fulfillment/request-confirmation.service';
+import { RequestWatchdogService } from '../src/modules/book-request/fulfillment/request-watchdog.service';
 import { EditionOrderEngine } from '../src/modules/edition-request/edition-order-engine.service';
 import { edition } from '../src/modules/edition-request/testing/edition';
 import { PushService } from '../src/modules/push/push.service';
@@ -483,4 +484,110 @@ describe('Edition requests (e2e)', () => {
     },
     SCENARIO_TIMEOUT_MS,
   );
+
+  describe('a torrent that stands still', () => {
+    /** What the client says has arrived of each file, by info hash. */
+    const files = new Map<string, DownloadClientFile[]>();
+    const leftOut: Array<[string, readonly number[]]> = [];
+    const removed: Array<[string, boolean]> = [];
+    const arrived = (...entries: Array<[string, boolean]>): DownloadClientFile[] =>
+      entries.map(([path, complete], index) => ({ index, path, sizeBytes: 100, wanted: true, complete }));
+
+    beforeAll(() => {
+      const client = ctx.app.get(QbittorrentAdapter, { strict: false });
+      vi.spyOn(client, 'files').mockImplementation((key) => Promise.resolve(files.get(key) ?? null));
+      vi.spyOn(client, 'leaveOut').mockImplementation((key, indexes) => Promise.resolve(void leftOut.push([key, indexes])));
+      vi.spyOn(client, 'remove').mockImplementation((key, _config, { deleteFiles }) => Promise.resolve(void removed.push([key, deleteFiles])));
+    });
+
+    /** Accepts what is offered and leaves it standing for as long as given. */
+    async function stuck(requestId: number, hours: number): Promise<void> {
+      const { offer } = await reaches(requestId, 'offered');
+      await call('POST', `/edition-requests/${requestId}/accept`, reader, { offerId: offer!.id });
+      await reaches(requestId, 'downloading');
+      inClient.set(added.at(-1)!, { state: 'downloading', progressPercent: 50, downloadedBytes: 50 });
+      await waitForCondition(async () => expect((await get(requestId)).progressPercent).toBe(50));
+      const since = new Date(Date.now() - hours * 60 * 60 * 1000);
+      await ctx.db
+        .update(schema.bookRequestDownloads)
+        .set({ lastProgressAt: since })
+        .where(and(eq(schema.bookRequestDownloads.requestId, requestId), inArray(schema.bookRequestDownloads.status, ['queued', 'downloading'])));
+    }
+    const sweep = () => ctx.app.get(RequestWatchdogService, { strict: false }).sweep();
+    const finished = async (name: string) =>
+      dirname(await createM4bFixture(join(ctx.fixture.rootPath, 'downloads'), `${randomUUID()}/${name}`, { title: name }));
+
+    it(
+      'is shown as stalled after an hour, and finished without the extras after a day',
+      async () => {
+        const title = `The Paper Harbour ${randomUUID().slice(0, 8)}`;
+        feed = [{ title: `${title} - Ada Quill [M4B]` }];
+        const hash = hashOf(feed[0]!);
+        files.set(hash, arrived(['Book/disc.m4b', true], ['Book/cover.jpg', false]));
+        const { requestId } = await order(title);
+
+        await stuck(requestId, 2);
+        expect((await get(requestId)).stalledSince).toEqual(expect.any(String));
+        const website = (await call('GET', `/book-requests/${requestId}`, reader)).json() as { download: { stalledSince: string | null } };
+        expect(website.download.stalledSince).toEqual(expect.any(String));
+        await sweep();
+        expect(leftOut).toEqual([]);
+
+        await ctx.db
+          .update(schema.bookRequestDownloads)
+          .set({ lastProgressAt: new Date(Date.now() - 25 * 60 * 60 * 1000) })
+          .where(eq(schema.bookRequestDownloads.requestId, requestId));
+        await sweep();
+        expect(leftOut).toEqual([[hash, [1]]]);
+        const note = 'The download stalled, but the book itself had arrived. Left out: cover.jpg.';
+        expect(await get(requestId)).toMatchObject({ state: 'downloading', stalledSince: null, note });
+
+        inClient.set(hash, { state: 'completed', progressPercent: 100, contentPath: await finished('disc.m4b') });
+        expect(await reaches(requestId, 'available', reader, 60_000)).toMatchObject({ note, bookId: expect.any(Number) });
+      },
+      SCENARIO_TIMEOUT_MS,
+    );
+
+    it(
+      'is replaced when part of the book is missing, used after all when it is finished first, and removed when it is not',
+      async () => {
+        const incomplete = arrived(['Book/01.mp3', true], ['Book/02.mp3', false]);
+        const giveUp = async (title: string) => {
+          feed = [{ title: `${title} - Ada Quill [MP3]`, narrator: 'Simon Vance' }, { title: `${title} - Ada Quill [M4B]` }];
+          const [first, second] = feed.map(hashOf) as [string, string];
+          files.set(first, incomplete);
+          const { requestId } = await order(title);
+          await stuck(requestId, 25);
+          await sweep();
+          const next = await reaches(requestId, 'offered');
+          expect(next.note).toBe('The download failed: Nothing new arrived for 24 hours, and 1 of the 2 files of the book is incomplete.');
+          expect(next.offer).toMatchObject({ format: 'm4b', others: 0 });
+          return { requestId, first, second, offerId: next.offer!.id };
+        };
+
+        const back = await giveUp(`The Tin Meadow ${randomUUID().slice(0, 8)}`);
+        inClient.set(back.first, { state: 'completed', progressPercent: 100, contentPath: await finished('disc.m4b') });
+        files.set(back.first, arrived(['Book/disc.m4b', true]));
+        await sweep();
+        const late = await call('POST', `/edition-requests/${back.requestId}/accept`, reader, { offerId: back.offerId });
+        expect(late.statusCode).toBe(409);
+        await reaches(back.requestId, 'available', reader, 60_000);
+        const states = await ctx.db.execute(sql`select guid, state from edition_order_releases where request_id = ${back.requestId} order by id`);
+        expect(states.rows.map((row) => row.state)).toEqual(['accepted', 'candidate']);
+
+        const replaced = await giveUp(`The Glass Orchard ${randomUUID().slice(0, 8)}`);
+        await call('POST', `/edition-requests/${replaced.requestId}/accept`, reader, { offerId: replaced.offerId });
+        await reaches(replaced.requestId, 'downloading');
+        await sweep();
+        expect(removed).toEqual([]);
+        inClient.set(replaced.second, { state: 'completed', progressPercent: 100, contentPath: await finished('disc.m4b') });
+        await reaches(replaced.requestId, 'available', reader, 60_000);
+        await sweep();
+        expect(removed).toEqual([[replaced.first, true]]);
+        await sweep();
+        expect(removed).toHaveLength(1);
+      },
+      2 * SCENARIO_TIMEOUT_MS,
+    );
+  });
 });

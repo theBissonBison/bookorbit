@@ -170,7 +170,8 @@ function readAlongReasonText(item: Pick<JobListItem, 'status' | 'reason' | 'extr
 
 /** The step a running job is on, as its type names it, or what a running queue has left. */
 export function jobPhaseText(item: Pick<JobListItem, 'type' | 'shape' | 'kind' | 'status' | 'phase' | 'done' | 'total'>): string | null {
-  if (item.status !== 'running') return null
+  // A torrent that never found anybody to load from is still queued, and stalled all the same.
+  if (item.status !== 'running' && !(item.status === 'queued' && item.phase === 'stalled')) return null
   if (item.type === 'story-guide') return storyGuidePhaseText(storyGuidePhase({ phase: item.phase, done: item.done ?? 0, total: item.total ?? 0 }))
   if (item.type === 'read-along') return t(stageLabelKey(item.phase))
   if (item.shape === 'queue') return remainingText(item)

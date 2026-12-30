@@ -335,6 +335,7 @@ This fork of [bookorbit/bookorbit](https://github.com/bookorbit/bookorbit) opens
 - **A place for an app's own data.** `/api/v1/app-data` keeps the settings and words of an app for each user, in a table BookOrbit already has. [Settings and words of an app](docs/API_KEYS.md#settings-and-words-of-an-app)
 - **Simpler passwords.** A password needs six characters and nothing else.
 - **Pick an edition, and be asked first.** An app can order one version of a book by narrator, publisher and year. The server finds a release, sends a push message that compares the two, and downloads it only after a yes. [Picking an edition](docs/EDITION_REQUESTS.md)
+- **Stalled torrents take care of themselves.** After an hour without data they are shown as stalled. After a day the server imports the book if only extras are missing, and otherwise looks for another release. [Stalled torrents](docs/EDITION_REQUESTS.md#stalled-torrents)
 
 The links, badges, and container images elsewhere on this page belong to the original project. Its images do not contain these changes; build this version from its [Dockerfile](Dockerfile).
 

@@ -17,6 +17,7 @@ import { AUDIT_EVENT, AuditEventsService } from '../audit/audit-events.service';
 import type { JobAccess, JobSource, JobViewer, SourceActionResult, SourceCountQuery, SourceListQuery, SourceRow } from '../jobs/job-source';
 import { JobSourceRegistry } from '../jobs/job-source.registry';
 import { BookRequestService } from './book-request.service';
+import { STALLED_FAILURE_CODE, STALLED_SETTLED_FAILURE_CODE, stalledSince } from './fulfillment/stalled-download';
 import {
   CANCELLED_DOWNLOAD_FAILURE_CODES,
   RequestDownloadJobRepository,
@@ -73,7 +74,8 @@ function status(row: Attempt): JobStatus {
 
 function reason(row: Attempt): string | null {
   if (row.status === 'needs_review') return 'review';
-  if (row.status === 'failed') return row.failureCode;
+  // What has become of the torrent since is no news to anybody.
+  if (row.status === 'failed') return row.failureCode === STALLED_SETTLED_FAILURE_CODE ? STALLED_FAILURE_CODE : row.failureCode;
   return null;
 }
 
@@ -127,7 +129,7 @@ export class RequestDownloadJobSource implements JobSource<RequestDownloadJobRow
         shape: 'job',
         status: status(job),
         reason: reason(job),
-        phase: PHASES[job.status] ?? null,
+        phase: stalledSince(job) ? 'stalled' : (PHASES[job.status] ?? null),
         // Byte counts are not a count of work done, so only the percentage is shown.
         done: null,
         total: null,

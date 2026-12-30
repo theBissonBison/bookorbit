@@ -80,6 +80,7 @@ import { RequestCompanionService } from './fulfillment/request-companion.service
 import { RequestConfirmationService } from './fulfillment/request-confirmation.service';
 import { RequestVerificationService } from './fulfillment/request-verification.service';
 import { RequestWatchdogService } from './fulfillment/request-watchdog.service';
+import { StalledDownloadService } from './fulfillment/stalled-download.service';
 
 /**
  * The dependency on `BookDockModule` is one way and must stay that way. The dock must not learn
@@ -191,6 +192,7 @@ import { RequestWatchdogService } from './fulfillment/request-watchdog.service';
     RequestAutomationService,
     DownloadMonitorService,
     RequestWatchdogService,
+    StalledDownloadService,
   ],
   exports: [
     BookRequestService,

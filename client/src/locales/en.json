@@ -12926,6 +12926,8 @@
         "other": "{requester} asked for this book. Choose where it files, then approve or reject."
       },
       "transferredIn": "{done} of {total} in {client}",
+      "stalled": "Stalled",
+      "stalledSentence": "The last data arrived {time}. After a day without any, the book is used if it is complete. If part of it is missing, another download is looked for.",
       "unreadableTitle": "Could not file the download",
       "unreadableSeeding": "{client} finished the download and is still seeding it, but BookOrbit could not read the files at this path:",
       "unreadableClient": "{client} finished the download, but BookOrbit could not read the files at this path:",
@@ -13761,6 +13763,7 @@
         "status": {
           "ready": "Ready to read",
           "downloading": "Downloading",
+          "stalled": "Stalled",
           "looking": "Looking for a copy",
           "filing": "Adding it to the library",
           "waiting": "Waiting for approval",
@@ -19584,6 +19587,7 @@
         "label": "Request download",
         "phases": {
           "downloading": "Downloading",
+          "stalled": "Stalled, no new data for over an hour",
           "downloaded": "Downloaded, waiting to import",
           "importing": "Importing"
         },
@@ -19592,6 +19596,7 @@
         "reasons": {
           "review": "Downloaded. Review it before it is imported.",
           "removed": "Removed before it finished.",
+          "stalled": "Gave up: no new data for a day.",
           "discarded": "Discarded at review."
         }
       },

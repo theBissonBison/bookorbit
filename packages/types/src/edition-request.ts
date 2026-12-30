@@ -111,6 +111,8 @@ export interface EditionOrder {
   searchedAt: string | null;
   nextSearchAt: string | null;
   progressPercent: number | null;
+  /** While downloading: when the last data arrived, once that is over an hour ago. */
+  stalledSince: string | null;
   bookId: number | null;
   createdAt: string;
   updatedAt: string;

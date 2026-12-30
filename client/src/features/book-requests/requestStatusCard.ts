@@ -4,6 +4,7 @@ import {
   currentRequestProgress,
   requestPipelineState,
   requestPresentationStatus,
+  requestStalledSince,
   REQUEST_PIPELINE_STEPS,
   type RequestPipelineTone,
 } from './requestPipeline'
@@ -188,6 +189,17 @@ export function requestCardModel(input: RequestCardInput): RequestCardModel {
       const current = currentRequestProgress(request, live)
       const downloadStatus = current?.status ?? request.download?.status ?? 'queued'
       const percent = current?.progressPercent ?? request.download?.progressPercent ?? 0
+      const stalledSince = requestStalledSince(request, live)
+      if (stalledSince) {
+        return {
+          ...base,
+          tone: 'waiting',
+          icon: 'paused',
+          headline: t('bookRequests.statusCard.stalled'),
+          sentence: t('bookRequests.statusCard.stalledSentence', { time: input.relativeTime(stalledSince) }),
+          percent: clampPercent(percent),
+        }
+      }
       return {
         ...base,
         icon: 'download',

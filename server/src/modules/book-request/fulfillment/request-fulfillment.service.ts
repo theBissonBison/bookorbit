@@ -82,6 +82,7 @@ import type { InspectBookRequestReleaseDto } from '../dto/inspect-book-request-r
 import type { GrabBookRequestDto } from '../dto/grab-book-request.dto';
 import type { SearchBookRequestReleasesDto } from '../dto/search-book-request-releases.dto';
 import { resolveEffectiveSeedGoals } from './indexer-seed-policy';
+import { STALLED_FAILURE_CODE } from './stalled-download';
 
 /** One metadata lookup against the source, spent only on the release an approver actually picked. */
 const RESOLVE_FILE_TIMEOUT_MS = 20_000;
@@ -477,6 +478,20 @@ export class RequestFulfillmentService {
    * only adds a code a client can translate, so a client that does not know it still has the prose.
    */
   async failDownload(download: BookRequestDownloadRow, reason: string, failure?: ClassifiedRequestFailure): Promise<void> {
+    await this.endDownload(download, reason, failure);
+  }
+
+  /** `failDownload` for a torrent that stood still too long, which stays in its client and may be finished there yet. */
+  async giveUpStalled(download: BookRequestDownloadRow, reason: string): Promise<void> {
+    await this.endDownload(download, reason, undefined, STALLED_FAILURE_CODE);
+  }
+
+  private async endDownload(
+    download: BookRequestDownloadRow,
+    reason: string,
+    failure?: ClassifiedRequestFailure,
+    attemptCode?: string,
+  ): Promise<void> {
     // Both writes are conditional, and both callers are sweeps over rows read some time ago: the
     // poll loop and the watchdog. An attempt somebody already settled keeps the reason it settled
     // for, and a request somebody already cancelled, rejected or filed stays that way rather than
@@ -485,6 +500,7 @@ export class RequestFulfillmentService {
       !(await this.downloads.updateIf(download.id, UNSETTLED_BOOK_REQUEST_DOWNLOAD_STATUSES, {
         status: 'failed',
         errorMessage: reason,
+        ...(attemptCode ? { failureCode: attemptCode } : {}),
         ...(download.source === 'direct_url' ? { directUrl: null, directEtag: null, directLastModified: null } : {}),
       }))
     ) {

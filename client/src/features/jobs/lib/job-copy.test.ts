@@ -69,6 +69,8 @@ describe('job copy', () => {
 
   it('words merges, chapter changes, duplicate scans and downloads in their own terms', () => {
     expect(jobPhaseText(job({ type: 'book-merge', status: 'running', phase: 'moving' }))).toBe('Moving files')
+    expect(jobPhaseText(job({ type: 'request-download', status: 'queued', phase: 'stalled' }))).toBe('Stalled, no new data for over an hour')
+    expect(jobPhaseText(job({ type: 'request-download', status: 'queued', phase: null }))).toBeNull()
     expect(jobReasonText(job({ type: 'book-merge', status: 'failed', reason: 'FILE_CHANGED' }))).toBe('A file changed on disk while the merge ran.')
     expect(jobReasonText(job({ type: 'book-merge', status: 'failed', reason: 'rolled-back' }))).toBe('Undone, nothing was changed.')
     expect(jobPhaseText(job({ type: 'chapter-edit', status: 'running', kind: 'write' }))).toBe('Writing chapters into the files')

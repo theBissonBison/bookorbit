@@ -7,6 +7,7 @@ export interface RequestProgress {
   status: BookRequestStatus;
   matchedBookId: number | null;
   progressPercent: number | null;
+  stalledSince: Date | null;
   updatedAt: Date;
 }
 
@@ -82,6 +83,7 @@ export function toOrder(
     searchedAt: order.searchedAt?.toISOString() ?? null,
     nextSearchAt: state === 'waiting' ? (order.nextActionAt?.toISOString() ?? null) : null,
     progressPercent: state === 'downloading' ? progress.progressPercent : null,
+    stalledSince: state === 'downloading' ? (progress.stalledSince?.toISOString() ?? null) : null,
     bookId: progress.matchedBookId,
     createdAt: order.createdAt.toISOString(),
     updatedAt: (progress.updatedAt > order.updatedAt ? progress.updatedAt : order.updatedAt).toISOString(),

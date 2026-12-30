@@ -117,6 +117,16 @@ export class MemoryOrders implements Omit<EditionOrderRepository, 'onModuleInit'
     return Promise.resolve(this.releases.filter((release) => release.requestId === requestId && release.state === 'accepted').at(-1));
   }
 
+  findFetched(requestId: number, indexerId: number | null, guid: string | null): Promise<EditionOrderReleaseRow | undefined> {
+    return Promise.resolve(this.releases.find((r) => r.requestId === requestId && r.indexerId === indexerId && r.guid === guid));
+  }
+
+  async acceptAgain(requestId: number, indexerId: number | null, guid: string | null): Promise<void> {
+    for (const release of this.releases) if (release.requestId === requestId && release.state === 'accepted') release.state = 'candidate';
+    const release = await this.findFetched(requestId, indexerId, guid);
+    if (release) Object.assign(release, { state: 'accepted', reason: null });
+  }
+
   findSpent(requestId: number): Promise<EditionOrderReleaseRow[]> {
     return Promise.resolve(this.releases.filter((release) => release.requestId === requestId && ['refused', 'failed'].includes(release.state)));
   }
@@ -151,7 +161,10 @@ export class MemoryOrders implements Omit<EditionOrderRepository, 'onModuleInit'
     const settled = this.releases.find((release) => release.id === settle.releaseId);
     if (settled) Object.assign(settled, { state: settle.state, reason: settle.reason });
     const candidates = this.releases.filter((release) => release.requestId === requestId && release.state === 'candidate');
-    for (const release of candidates) if (settle.triedKeys?.includes(`${release.indexerId}:${release.guid}`)) release.state = 'failed';
+    for (const release of candidates) {
+      if (settle.triedKeys?.includes(`${release.indexerId}:${release.guid}`)) release.state = 'failed';
+      if (release.infoHash && settle.triedHashes?.includes(release.infoHash)) release.state = 'failed';
+    }
     const next = candidates.find((release) => release.state === 'candidate' && (!settled?.infoHash || release.infoHash !== settled.infoHash));
     if (next) return Promise.resolve(this.show(requestId, next.id, ifOffered));
     return Promise.resolve(this.patch(requestId, { offerId: null, offeredAt: null, remindedAt: null, ...ifNone }));

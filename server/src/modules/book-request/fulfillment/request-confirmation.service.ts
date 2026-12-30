@@ -30,14 +30,23 @@ export interface RequestConfirmationHandler {
   requestIdsInCare(): Promise<number[]>;
   /** An approval, a retry or a sweep reached this request. True when it is in care, and picked up where it waits. */
   pickUp(request: BookRequestRow): Promise<boolean>;
-  /** Automation is about to grab for this request. True when its owner is asked instead. */
-  adopt(request: BookRequestRow): Promise<boolean>;
+  /**
+   * Automation is about to grab for this request. True when its owner is asked instead. `again` when
+   * a release was fetched before: whoever picked that one is not in front of the picker any more.
+   */
+  adopt(request: BookRequestRow, again: boolean): Promise<boolean>;
   /** True when what happens after this failure is decided there. */
   downloadFailed(download: BookRequestDownloadRow): Promise<boolean>;
   /** Null for a release nobody was asked about, which is verified as ever. */
   prepareImport(download: BookRequestDownloadRow, file: ConfirmedImportFile): Promise<ConfirmedImport | null>;
   /** The primary path of the one book in a confirmed release that clearly is the wanted one. */
   chooseUnit(download: BookRequestDownloadRow, units: readonly ReleaseUnit[]): Promise<string | null>;
+  /** Something the person who ordered should read about a download that goes on. */
+  explain(download: BookRequestDownloadRow, note: string): Promise<void>;
+  /** False when the order has been changed to something this release was not fetched for. */
+  stillWanted(download: BookRequestDownloadRow): Promise<boolean>;
+  /** A release that had been given up is being used after all. */
+  revived(download: BookRequestDownloadRow): Promise<void>;
 }
 
 /**
@@ -63,8 +72,8 @@ export class RequestConfirmationService {
     return (await this.handler?.pickUp(request)) ?? false;
   }
 
-  async adopt(request: BookRequestRow): Promise<boolean> {
-    return (await this.handler?.adopt(request)) ?? false;
+  async adopt(request: BookRequestRow, again = false): Promise<boolean> {
+    return (await this.handler?.adopt(request, again)) ?? false;
   }
 
   async downloadFailed(download: BookRequestDownloadRow): Promise<boolean> {
@@ -78,6 +87,18 @@ export class RequestConfirmationService {
 
   async chooseUnit(download: BookRequestDownloadRow, units: readonly ReleaseUnit[]): Promise<string | null> {
     return this.guarded(download, 'choose_unit', () => this.handler?.chooseUnit(download, units));
+  }
+
+  async explain(download: BookRequestDownloadRow, note: string): Promise<void> {
+    await this.guarded(download, 'explain', async () => (await this.handler?.explain(download, note)) ?? null);
+  }
+
+  async stillWanted(download: BookRequestDownloadRow): Promise<boolean> {
+    return (await this.handler?.stillWanted(download)) ?? true;
+  }
+
+  async revived(download: BookRequestDownloadRow): Promise<void> {
+    await this.guarded(download, 'revived', async () => (await this.handler?.revived(download)) ?? null);
   }
 
   private async guarded<T>(download: BookRequestDownloadRow, step: string, run: () => Promise<T | null> | undefined): Promise<T | null> {

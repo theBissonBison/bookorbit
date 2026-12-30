@@ -765,3 +765,112 @@ describe('chooseWantedUnit', () => {
     expect(chooseWantedUnit(edition(), units)).toBe(path);
   });
 });
+
+describe('a download that stands still', () => {
+  const A = 'a'.repeat(40);
+  const B = 'b'.repeat(40);
+  const attempt = (w: ReturnType<typeof world>, index = 0) => w.downloads[index] as BookRequestDownloadRow;
+  /** Gives the attempt what the real pipeline knows about it. */
+  const running = async (w: ReturnType<typeof world>, clientKey: string) => {
+    Object.assign(w.downloads.at(-1)!, { clientKey, source: 'magnet', indexerId: 3, status: 'downloading', lastProgressAt: new Date() });
+    w.setStatus(REQUEST, 'downloading');
+    await w.settle();
+  };
+  const ordered = async (...found: ReleaseCandidate[]) => {
+    const w = world();
+    w.state.found = found;
+    const { offer } = await w.order();
+    await w.yes(offer!.id);
+    await running(w, A);
+    return w;
+  };
+
+  it('says since when, from the first hour on', async () => {
+    const w = await ordered(release('a'));
+    const last = attempt(w).lastProgressAt!.toISOString();
+    vi.setSystemTime(Date.now() + 59 * MINUTE);
+    expect(await w.get()).toMatchObject({ state: 'downloading', stalledSince: null });
+    vi.setSystemTime(Date.now() + 2 * MINUTE);
+    expect(await w.get()).toMatchObject({ state: 'downloading', stalledSince: last });
+    w.setStatus(REQUEST, 'importing');
+    expect(await w.get()).toMatchObject({ state: 'importing', stalledSince: null });
+  });
+
+  it('is followed by a question about the next one, and never about the same torrent from another source', async () => {
+    const w = await ordered(release('a'), release('a2', 'good', { infoHash: A }), release('b', 'plain', { infoHash: B }));
+
+    await w.fail('Nothing new arrived for 24 hours, and 1 of the 6 files of the book is incomplete');
+
+    const order = await w.get();
+    expect(order).toMatchObject({
+      state: 'offered',
+      note: 'The download failed: Nothing new arrived for 24 hours, and 1 of the 6 files of the book is incomplete.',
+    });
+    expect(w.orders.releases.map(({ guid, state }) => [guid, state])).toEqual([
+      ['a', 'failed'],
+      ['a2', 'failed'],
+      ['b', 'candidate'],
+    ]);
+    expect(w.fulfillment.grab).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not found again by the search either, whichever source lists it', async () => {
+    const w = await ordered(release('a'));
+    w.state.found = [release('elsewhere', 'good', { indexerId: 8, infoHash: A.toUpperCase() })];
+
+    attempt(w).failureCode = 'stalled';
+    await w.fail('Nothing arrived for 24 hours');
+    await w.pass(MINUTE);
+
+    expect(await w.get()).toMatchObject({
+      state: 'waiting',
+      offer: null,
+      note: 'The only download that fits is stuck. If the rest of it still arrives, it is used.',
+    });
+  });
+
+  it('withdraws the question when the first one is finished after all, and files it as the release that was agreed to', async () => {
+    const w = await ordered(release('a'), release('b', 'plain'));
+    await w.fail('Nothing new arrived for 24 hours, and part of the book is missing');
+    const question = await w.get();
+    expect(question.state).toBe('offered');
+
+    w.setStatus(REQUEST, 'downloading');
+    attempt(w).status = 'downloading';
+    await w.confirmation.revived(attempt(w));
+    await w.settle();
+
+    expect(await w.get()).toMatchObject({ state: 'downloading', offer: null });
+    expect(w.told('answered').at(-1)).toMatchObject({ userId: 1, offerId: question.offer!.id });
+    expect((await w.orders.findAccepted(REQUEST))?.guid).toBe('a');
+    await expect(w.service.accept(REQUEST, { offerId: question.offer!.id }, ALICE)).rejects.toThrow(ConflictException);
+  });
+
+  it('is only wanted back while the order is for the same edition', async () => {
+    const w = await ordered(release('a'));
+    await w.fail('Nothing arrived for 24 hours');
+    expect(await w.confirmation.stillWanted(attempt(w))).toBe(true);
+
+    await w.service.create({ edition: { ...FRY }, replace: true }, ALICE);
+    await w.settle();
+    expect(await w.confirmation.stillWanted(attempt(w))).toBe(false);
+    // One that somebody fetched by hand was for the book, whichever edition is wanted now.
+    expect(await w.confirmation.stillWanted({ ...attempt(w), releaseGuid: 'by hand' })).toBe(true);
+  });
+
+  it('says on the order what was left out of it', async () => {
+    const w = await ordered(release('a'));
+    await w.confirmation.explain(attempt(w), 'The download stalled, but the book itself had arrived. Left out: cover.jpg.');
+    expect(await w.get()).toMatchObject({
+      state: 'downloading',
+      note: 'The download stalled, but the book itself had arrived. Left out: cover.jpg.',
+    });
+  });
+
+  it('asks whoever picked the first one on the website, once that one is given up', async () => {
+    const w = world();
+    const request = w.newRequest(REQUEST, 1, { selfServe: true, status: 'failed' });
+    expect(await w.confirmation.adopt(request)).toBe(false);
+    expect(await w.confirmation.adopt(request, true)).toBe(true);
+  });
+});

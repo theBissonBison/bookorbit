@@ -1,16 +1,19 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { CronExpression } from '@nestjs/schedule';
-import { AuditAction, AuditResource } from '@bookorbit/types';
+import { AuditAction, AuditResource, DELIVERY_BY_DOWNLOAD_SOURCE } from '@bookorbit/types';
 import type { BookRequestDownloadStatus, BookRequestStatus } from '@bookorbit/types';
 
 import { SystemCron } from '../../../common/decorators/system-cron.decorator';
 import { sanitizeLogValue } from '../../../common/utils/log-sanitize.utils';
+import type { BookRequestDownloadRow } from '../../../db/schema';
 import { AUDIT_EVENT, AuditEventsService } from '../../audit/audit-events.service';
 import { BookRequestGateway } from '../book-request.gateway';
 import { BookRequestRepository } from '../book-request.repository';
 import { BookRequestDownloadRepository } from './book-request-download.repository';
 import { DirectDownloadService } from './direct-download.service';
 import { RequestFulfillmentService } from './request-fulfillment.service';
+import { lastMovedAt } from './stalled-download';
+import { StalledDownloadService } from './stalled-download.service';
 
 /**
  * A torrent with no seeders can sit at zero for a long time and still be worth waiting for, so
@@ -18,6 +21,8 @@ import { RequestFulfillmentService } from './request-fulfillment.service';
  * told, not to enforce a service level.
  */
 const STALL_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+/** Whoever shares a torrent may be online only in the evening, so it gets a whole day. */
+const TORRENT_STALL_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const UPLOAD_STALL_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 /** Import is local filesystem work plus a metadata fetch. An hour is already pathological. */
 const IMPORT_TIMEOUT_MS = 60 * 60 * 1000;
@@ -62,6 +67,7 @@ export class RequestWatchdogService implements OnApplicationBootstrap {
     private readonly gateway: BookRequestGateway,
     private readonly auditEvents: AuditEventsService,
     private readonly direct: DirectDownloadService,
+    private readonly stalled: StalledDownloadService,
   ) {}
 
   /**
@@ -115,6 +121,7 @@ export class RequestWatchdogService implements OnApplicationBootstrap {
     try {
       await this.failStalled();
       await this.failStuckImports();
+      await this.stalled.followGivenUp();
       await this.cancelAbandonedSelfServe();
       await this.releaseStrandedSearches(new Date(Date.now() - SEARCH_TIMEOUT_MS), 'timeout');
     } catch (error) {
@@ -183,7 +190,12 @@ export class RequestWatchdogService implements OnApplicationBootstrap {
   private async failStalled(): Promise<void> {
     const rows = await this.downloads.findByStatusOlderThan(STALLABLE, new Date(Date.now() - STALL_TIMEOUT_MS), 'progress');
     const uploadCutoff = Date.now() - UPLOAD_STALL_TIMEOUT_MS;
+    const torrentCutoff = Date.now() - TORRENT_STALL_TIMEOUT_MS;
     for (const row of rows) {
+      if (DELIVERY_BY_DOWNLOAD_SOURCE[row.source] === 'torrent') {
+        if (lastMovedAt(row).getTime() <= torrentCutoff) await this.settleStalled(row);
+        continue;
+      }
       if (row.source !== 'upload') {
         await this.fulfillment.failDownload(row, 'The download made no progress for 12 hours');
         continue;
@@ -192,6 +204,18 @@ export class RequestWatchdogService implements OnApplicationBootstrap {
       // torrent client never does, so it is given a day rather than half of one.
       if ((row.lastProgressAt ?? row.updatedAt).getTime() > uploadCutoff) continue;
       await this.fulfillment.failDownload(row, 'The upload made no progress for 24 hours');
+    }
+  }
+
+  /** One torrent nobody can decide about must not keep the sweep from the others. */
+  private async settleStalled(row: BookRequestDownloadRow): Promise<void> {
+    try {
+      await this.stalled.settle(row);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `[book_request.watchdog] [fail] requestId=${row.requestId} downloadId=${row.id} error="${sanitizeLogValue(message)}" - could not settle a stalled torrent`,
+      );
     }
   }
 

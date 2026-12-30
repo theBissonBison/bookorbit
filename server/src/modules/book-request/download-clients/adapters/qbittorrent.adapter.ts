@@ -5,6 +5,7 @@ import { ensureSafeUrl } from '../../../../common/utils/ssrf.utils';
 import { sanitizeLogValue } from '../../../../common/utils/log-sanitize.utils';
 import type {
   DownloadClientAdapter,
+  DownloadClientFile,
   DownloadState,
   DownloadStatus,
   GrabPayload,
@@ -52,6 +53,9 @@ interface QbTorrentInfo {
   name?: string;
   state?: string;
   progress?: number;
+  /** Bytes of the wanted files that are there. */
+  completed?: number;
+  /** Everything ever received, including what was thrown away and fetched again. */
   downloaded?: number;
   size?: number;
   total_size?: number;
@@ -64,6 +68,22 @@ interface QbTorrentInfo {
   uploaded?: number;
 }
 
+interface QbTorrentFile {
+  /** Missing before 4.4, where the position in the list is the index. */
+  index?: number;
+  name?: string;
+  size?: number;
+  /** 0 to 1, counting only pieces that passed their check. */
+  progress?: number;
+  /** 0 is "do not download". */
+  priority?: number;
+  /** First and last piece the file lies in. Its ends usually share a piece with its neighbours. */
+  piece_range?: [number, number];
+}
+
+/** What `torrents/pieceStates` calls a piece that arrived and passed its check. */
+const PIECE_COMPLETE = 2;
+
 /**
  * qBittorrent reports a state machine, not a boolean. Only the seeding and paused-after-complete
  * states mean the bytes are on disk; `checking*` in particular looks idle but is not finished.
@@ -73,6 +93,8 @@ const COMPLETED_STATES = new Set(['uploading', 'stalledUP', 'queuedUP', 'forcedU
 const SEEDING_STATES = new Set(['uploading', 'stalledUP', 'queuedUP', 'forcedUP', 'checkingUP']);
 const FAILED_STATES = new Set(['error', 'missingFiles']);
 const QUEUED_STATES = new Set(['queuedDL', 'allocating', 'metaDL', 'checkingDL', 'checkingResumeData', 'moving', 'pausedDL', 'stoppedDL']);
+/** Waiting for the client's own queue, or for work it does on files it already has. */
+const BUSY_STATES = new Set(['queuedDL', 'allocating', 'checkingDL', 'checkingResumeData', 'moving']);
 /**
  * Not an error state as far as qBittorrent is concerned: a torrent whose tracker refuses the
  * announce sits here indefinitely, looking exactly like one that simply has no peers yet.
@@ -270,6 +292,32 @@ export class QbittorrentAdapter implements DownloadClientAdapter {
     });
   }
 
+  async files(clientKey: string, config: ResolvedClientConfig): Promise<DownloadClientFile[] | null> {
+    const entry = (await this.findTorrents([clientKey], config)).get(clientKey.toLowerCase());
+    if (!entry) return null;
+    const hash = encodeURIComponent(entry.hash!.toLowerCase());
+    const files = await this.readList<QbTorrentFile>(config, `/api/v2/torrents/files?hash=${hash}`);
+    const pieces = await this.readList<number>(config, `/api/v2/torrents/pieceStates?hash=${hash}`);
+    return files.flatMap((file, position) => (file.name ? [toClientFile(file, position, pieces)] : []));
+  }
+
+  async leaveOut(clientKey: string, fileIndexes: readonly number[], config: ResolvedClientConfig): Promise<void> {
+    if (fileIndexes.length === 0) return;
+    const entry = (await this.findTorrents([clientKey], config)).get(clientKey.toLowerCase());
+    if (!entry) return;
+    await this.call(config, '/api/v2/torrents/filePrio', {
+      method: 'POST',
+      body: new URLSearchParams({ hash: entry.hash!.toLowerCase(), id: fileIndexes.join('|'), priority: '0' }),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    });
+  }
+
+  private async readList<T>(config: ResolvedClientConfig, path: string): Promise<T[]> {
+    const payload = await readClientJson<unknown>(await this.call(config, path, { method: 'GET' }), LABEL);
+    if (!Array.isArray(payload)) throw new BadRequestException(`qBittorrent returned an invalid answer for ${path.split('?')[0]}`);
+    return payload as T[];
+  }
+
   async test(config: ResolvedClientConfig): Promise<DownloadClientTestResult> {
     try {
       const response = await this.call(config, '/api/v2/app/version', { method: 'GET' });
@@ -377,11 +425,25 @@ function toDownloadStatus(hash: string, entry: QbTorrentInfo): DownloadStatus {
     clientKey: hash,
     state,
     progressPercent: Math.max(0, Math.min(100, Math.round((entry.progress ?? 0) * 100))),
-    downloadedBytes: entry.downloaded ?? 0,
+    // Not `downloaded`: a piece that fails its check over and over would count as progress forever.
+    downloadedBytes: entry.completed ?? entry.downloaded ?? 0,
     totalBytes: typeof totalBytes === 'number' && totalBytes > 0 ? totalBytes : null,
     contentPath: entry.content_path ?? entry.save_path ?? null,
     seed: toSeedInfo(entry),
     errorMessage: state === 'failed' ? `qBittorrent reported state "${entry.state ?? 'unknown'}"` : undefined,
+    ...(entry.state !== undefined && BUSY_STATES.has(entry.state) ? { busy: true } : {}),
+  };
+}
+
+function toClientFile(file: QbTorrentFile, position: number, pieces: readonly number[]): DownloadClientFile {
+  const [first, last] = file.piece_range ?? [0, pieces.length - 1];
+  const range = pieces.slice(first, last + 1);
+  return {
+    index: file.index ?? position,
+    path: file.name!.replaceAll('\\', '/'),
+    sizeBytes: file.size ?? 0,
+    wanted: file.priority !== 0,
+    complete: file.size === 0 || ((file.progress ?? 0) >= 1 && range.length > 0 && range.every((state) => state === PIECE_COMPLETE)),
   };
 }
 

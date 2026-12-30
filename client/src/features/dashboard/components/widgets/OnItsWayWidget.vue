@@ -13,7 +13,7 @@ import WidgetCard from '../WidgetCard.vue'
 import WidgetCover from '../WidgetCover.vue'
 import WidgetRow from '../WidgetRow.vue'
 
-type Stage = 'ready' | 'downloading' | 'looking' | 'filing' | 'waiting' | 'review'
+type Stage = 'ready' | 'downloading' | 'stalled' | 'looking' | 'filing' | 'waiting' | 'review'
 
 const STAGES: Partial<Record<BookRequestStatus, Stage>> = {
   available: 'ready',
@@ -23,7 +23,15 @@ const STAGES: Partial<Record<BookRequestStatus, Stage>> = {
   pending: 'waiting',
   needs_review: 'review',
 }
-const STAGE_ICONS = { looking: Search, downloading: Download, filing: Download, waiting: Hourglass, review: Hourglass, ready: Download }
+const STAGE_ICONS = {
+  looking: Search,
+  downloading: Download,
+  stalled: Hourglass,
+  filing: Download,
+  waiting: Hourglass,
+  review: Hourglass,
+  ready: Download,
+}
 
 /** Loaded by the page, which leaves the card out while nothing is coming. */
 const props = defineProps<{ data: OnItsWayWidgetData }>()
@@ -33,8 +41,11 @@ const { progressByRequest } = useBookRequestProgress()
 
 const rows = computed(() =>
   props.data.books.map((request) => {
-    const stage: Stage = request.book ? 'ready' : (STAGES[request.status] ?? 'looking')
-    const progress = stage === 'downloading' ? (progressByRequest.value[request.requestId]?.progressPercent ?? request.downloadProgress) : null
+    const live = progressByRequest.value[request.requestId]
+    const reached: Stage = request.book ? 'ready' : (STAGES[request.status] ?? 'looking')
+    const stalled = live?.stalledSince === undefined ? request.downloadStalled : live.stalledSince !== null
+    const stage: Stage = reached === 'downloading' && stalled ? 'stalled' : reached
+    const progress = reached === 'downloading' ? (live?.progressPercent ?? request.downloadProgress) : null
     return {
       request,
       stage,

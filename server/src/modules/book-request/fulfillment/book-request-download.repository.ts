@@ -8,7 +8,7 @@ import {
   IN_FLIGHT_BOOK_REQUEST_DOWNLOAD_STATUSES,
   UNSETTLED_BOOK_REQUEST_DOWNLOAD_STATUSES,
 } from '@bookorbit/types';
-import type { BookRequestDownloadStatus, DownloadClientType, IndexerColor } from '@bookorbit/types';
+import type { BookRequestDownloadStatus, BookRequestStatus, DownloadClientType, IndexerColor } from '@bookorbit/types';
 
 import { DB } from '../../../db';
 import * as schema from '../../../db/schema';
@@ -24,6 +24,7 @@ import {
   type NewBookRequestDownloadRow,
 } from '../../../db/schema';
 import { publicReleaseGuid } from '../indexers/release-guid';
+import { STALLED_FAILURE_CODE } from './stalled-download';
 
 /** Newest first, and bounded: an attempt list is something a person reads, not a full history. */
 const MAX_ATTEMPTS_PER_REQUEST = 20;
@@ -76,6 +77,12 @@ const uploadFilesReceived = sql<
 export interface ReconciliationAttemptRow {
   download: BookRequestDownloadRow;
   requestTitle: string;
+}
+
+/** An attempt whose torrent stood still too long, and where its request stands now. */
+export interface GivenUpAttempt {
+  download: BookRequestDownloadRow;
+  requestStatus: BookRequestStatus;
 }
 
 class AdoptionRaceError extends Error {}
@@ -307,7 +314,7 @@ export class BookRequestDownloadRepository {
     downloadId: number,
     clientId: number,
     clientKey: string,
-    data: Pick<NewBookRequestDownloadRow, 'status' | 'progressPercent' | 'downloadedBytes' | 'totalBytes' | 'contentPath'>,
+    data: Pick<NewBookRequestDownloadRow, 'status' | 'progressPercent' | 'downloadedBytes' | 'totalBytes' | 'contentPath' | 'lastProgressAt'>,
   ): Promise<BookRequestDownloadRow | undefined> {
     try {
       return await this.db.transaction(async (tx) => {
@@ -332,6 +339,25 @@ export class BookRequestDownloadRepository {
       if (error instanceof AdoptionRaceError) return undefined;
       throw error;
     }
+  }
+
+  /** Attempts that were given up as stalled, with their torrent still in its client. The newest first, and bounded. */
+  async findGivenUp(limit: number): Promise<GivenUpAttempt[]> {
+    const rows = await this.db
+      .select({ download: bookRequestDownloads, requestStatus: bookRequests.status })
+      .from(bookRequestDownloads)
+      .innerJoin(bookRequests, eq(bookRequests.id, bookRequestDownloads.requestId))
+      .where(
+        and(
+          eq(bookRequestDownloads.status, 'failed'),
+          eq(bookRequestDownloads.failureCode, STALLED_FAILURE_CODE),
+          isNotNull(bookRequestDownloads.downloadClientId),
+          isNotNull(bookRequestDownloads.clientKey),
+        ),
+      )
+      .orderBy(desc(bookRequestDownloads.id))
+      .limit(limit);
+    return rows.map((row) => ({ download: row.download, requestStatus: row.requestStatus as BookRequestStatus }));
   }
 
   /**
@@ -373,6 +399,22 @@ export class BookRequestDownloadRepository {
     return rows.map((row) => row.clientKey).filter((key): key is string => key !== null);
   }
 
+  /** Whether a torrent fetched for this request is stuck in its client, where it may still be finished. */
+  async hasStuckTorrent(requestId: number): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: bookRequestDownloads.id })
+      .from(bookRequestDownloads)
+      .where(
+        and(
+          eq(bookRequestDownloads.requestId, requestId),
+          eq(bookRequestDownloads.status, 'failed'),
+          eq(bookRequestDownloads.failureCode, STALLED_FAILURE_CODE),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
+  }
+
   /** How many times the automation has already tried this request, which is what bounds retries. */
   async countAutomatedForRequest(requestId: number): Promise<number> {
     const [row] = await this.db
@@ -403,6 +445,21 @@ export class BookRequestDownloadRepository {
       if (digested !== row.releaseGuid) keys.add(`${row.indexerId}:${digested}`);
     }
     return keys;
+  }
+
+  /** The torrents behind those attempts, because one torrent is often listed by several sources. */
+  async findTriedHashes(requestId: number): Promise<Set<string>> {
+    const rows = await this.db
+      .select({ clientKey: bookRequestDownloads.clientKey })
+      .from(bookRequestDownloads)
+      .where(
+        and(
+          eq(bookRequestDownloads.requestId, requestId),
+          inArray(bookRequestDownloads.source, ['magnet', 'torrent_file']),
+          isNotNull(bookRequestDownloads.clientKey),
+        ),
+      );
+    return new Set(rows.map((row) => row.clientKey!.toLowerCase()));
   }
 
   /**
